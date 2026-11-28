@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { advancingSlash, type Attack, type AttackId, type WeaponData, type WeaponStrike } from './config'
+import { advancingSlash, greatswordCharge, type Attack, type AttackId, type WeaponData, type WeaponStrike } from './config'
 import type { Arena } from './world'
 import type { Controls } from './input'
 import type { Effects } from './effects'
@@ -344,12 +344,13 @@ export class Battle {
       }
     }
     if (this.playerState==='charge') {
-      this.chargeValue=clamp(this.pt/1.16,.015,1); phase=this.chargeValue
+      const charge=greatswordCharge
+      this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
       this.moveEntity(this.p,dir,dt*1.1,.44,this.m,this.bossGroundRadius)
       pose='charge'
-      if (releasedCharge || !input.held('charge') || this.pt>=1.92) {
-        this.power=this.pt>=1.12?2.12:this.pt>=.52?1.60:1
+      if (releasedCharge || !input.held('charge') || this.pt>=charge.autoReleaseTime) {
+        this.power=this.chargeValue===1?charge.fullPower:this.pt>=charge.partialTime?charge.partialPower:1
         this.beginSwing(3,true)
       }
     }
