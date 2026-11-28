@@ -1,5 +1,10 @@
 import type { MonsterData, Motion } from '../config'
 
+export const kouperVoices = {
+  intro: 'kouper-voice-intro', rush: 'kouper-voice-rush', sweep: 'kouper-voice-sweep',
+  leap: 'kouper-voice-leap', ultimate: 'kouper-voice-ultimate', defeat: 'kouper-voice-defeat',
+} as const
+
 export const motions = {
   idle: 'Idle', walk: 'Slither', run: 'FastSlither', turn: 'TurnLeft', turnRight: 'TurnRight',
   paperStrafe: 'Strafe', paperBack: 'Back', paperHead: 'Headbutt', paperDouble: 'DoubleSlam', paperDoubleRight:'DoubleSlamRight',

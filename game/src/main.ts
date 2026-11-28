@@ -34,7 +34,7 @@ import { minion, revotenshi, variant } from './revotenshi/config'
 import { ShikoukiBattle } from './shikouki/battle'
 import { shikouki } from './shikouki/config'
 import { KouperBattle } from './kouper/battle'
-import { kouper } from './kouper/config'
+import { kouper, kouperVoices } from './kouper/config'
 import { KogobonBattle } from './kogobon/battle'
 import { kogobon } from './kogobon/config'
 import { RavenBattle } from './raven/battle'
@@ -115,7 +115,7 @@ const atTitle=()=>screen==='title'
 
 function switchTo(next: Screen | null) {
   if(next===null && landscape.matches) audio.resume()
-  else { audio.pauseMusic(); audio.stopEffects() }
+  else { audio.pauseMusic(); audio.stopEffects(next==='victory'?kouperVoices.defeat:undefined) }
   screen=next
   input.clear(); input.enabled=next===null && landscape.matches
   accumulator=0
@@ -268,6 +268,7 @@ async function startHunt() {
     const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
     if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
+    if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     const [next,model,fieldLoaded]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
