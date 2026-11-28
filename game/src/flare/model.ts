@@ -1,7 +1,8 @@
-import { AnimationMixer, Box3, Group, LoopOnce, type AnimationAction, type Object3D } from 'three'
+import { AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Quaternion, QuaternionKeyframeTrack, Vector3, type AnimationAction, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { gunzip } from 'three/addons/libs/fflate.module.js'
+import { createPotionBottle, healingPotion, posePotion, potionSip } from '../potion'
 
 const modelParts=9
 
@@ -11,6 +12,11 @@ export class FlareModel {
   private mixer: AnimationMixer
   private actions = new Map<string,AnimationAction>()
   private current?: AnimationAction
+  private potion = createPotionBottle()
+  private potionHand = new Vector3()
+  private potionMouth = new Vector3()
+  private wrist: Object3D
+  private mouth: Object3D
 
   static async load() {
     const base=import.meta.env.BASE_URL+'models/flare/'
@@ -42,8 +48,32 @@ export class FlareModel {
     this.root.scale.setScalar(2.1/height)
     asset.scene.position.y=-bounds.min.y
     this.hand=asset.scene.getObjectByName('hand1') ?? asset.scene
+    this.wrist=asset.scene.getObjectByName('Wrist_1')!
+    this.mouth=asset.scene.getObjectByName('mouth')!
+    this.root.add(this.potion)
     this.mixer=new AnimationMixer(asset.scene)
     for(const clip of asset.animations) this.actions.set(clip.name,this.mixer.clipAction(clip))
+    const drink=this.drinkClip(asset.scene)
+    this.actions.set(drink.name,this.mixer.clipAction(drink))
+  }
+
+  private drinkClip(scene:Object3D) {
+    const arm=scene.getObjectByName('arm1')!
+    const forearm=scene.getObjectByName('forearm1')!
+    const head=scene.getObjectByName('head')!
+    // The elbow points forward while the wrist comes up and in toward the mouth.
+    const armUp=new Quaternion().setFromUnitVectors(forearm.position.clone().normalize(),new Vector3(.046,-.06,.195).normalize())
+    const wristDirection=new Vector3(-.11,.17,.048).normalize().applyQuaternion(armUp.clone().invert())
+    const elbowUp=new Quaternion().setFromUnitVectors(this.wrist.position.clone().normalize(),wristDirection)
+    const palmUp=new Quaternion().setFromUnitVectors(new Vector3(0,-1,0),new Vector3(-.37,.85,.38).normalize())
+    const wristUp=armUp.clone().multiply(elbowUp).invert().multiply(palmUp)
+    const headUp=new Quaternion().setFromAxisAngle(new Vector3(1,0,0),-.22)
+    const {duration,raiseTime,lowerTime}=healingPotion
+    const times=[0,raiseTime,lowerTime,duration]
+    const track=(node:Object3D,raised:Quaternion)=>new QuaternionKeyframeTrack(
+      node.name+'.quaternion',times,[...node.quaternion.toArray(),...raised.toArray(),...raised.toArray(),...node.quaternion.toArray()],
+    )
+    return new AnimationClip('Drink',duration,[track(arm,armUp),track(forearm,elbowUp),track(this.wrist,wristUp),track(head,headUp)])
   }
 
   reset() {
@@ -52,7 +82,19 @@ export class FlareModel {
     this.pose('Idle',0)
   }
 
+  hidePotion() { this.potion.visible=false }
+
+  drink(time:number) {
+    this.pose('Drink',0,time)
+    this.potion.visible=true
+    this.wrist.localToWorld(this.potionHand.set(0,-.061,.025))
+    this.root.worldToLocal(this.potionHand)
+    this.root.worldToLocal(this.mouth.getWorldPosition(this.potionMouth))
+    posePotion(this.potion,this.potionHand,this.potionMouth,potionSip(time))
+  }
+
   pose(name:string,dt:number,time?:number) {
+    if(name!=='Drink') this.hidePotion()
     const next=this.actions.get(name)!
     if(next!==this.current || time===0) {
       this.current?.stop()

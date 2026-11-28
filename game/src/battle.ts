@@ -8,8 +8,9 @@ import { emberHop, flareSpells, FlareCombat, type HitVolume } from './flare/comb
 import type { FlareModel } from './flare/model'
 import { MonsterModel } from './monster-model'
 import { clamp, flatDistance, forward, pointSegmentSquared, smooth, wrap, yawTo } from './math'
+import { healingPotion } from './potion'
 
-type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'down' | 'rise'
+type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'down' | 'rise' | 'drink'
 export const battleStep = 1/60
 export const dodgeTiming = { duration: .59, invincibleFrom: .016, invincibleFor: .275, slowdown: .66 }
 const rollTravelTime = Array.from({length:Math.ceil(dodgeTiming.duration/battleStep)+1},(_,tick)=>
@@ -28,6 +29,7 @@ export class Battle {
   private lockedMonster?: MonsterModel
   callout = ''
   chargeValue = 0
+  remainingPotions: number = healingPotion.uses
   reverseMovement = 0
   outcome: 'victory' | 'failure' | null = null
   outcomeTime = 0
@@ -88,6 +90,10 @@ export class Battle {
   protected mayStartAttack = true
 
   get skillCooldown() { return Math.max(0,this.skillReadyAt-this.elapsed) }
+  get drinking() { return this.playerState==='drink' }
+  get canDrinkPotion() {
+    return !this.outcome && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
+  }
   get flare() { return this.flareModel ? this.magic : undefined }
   selectHunter(model?:FlareModel) {
     this.flareModel?.root.removeFromParent()
@@ -112,6 +118,7 @@ export class Battle {
     this.p.set(this.arena.data.playerSpawn[0],0,this.arena.data.playerSpawn[1]); this.arena.resolve(this.p,.44)
     this.m.set(this.arena.data.monsterSpawn[0],0,this.arena.data.monsterSpawn[1]); this.arena.resolve(this.m,this.monster.data.radius)
     this.hp=this.weapon.hp; this.stamina=this.weapon.stamina; this.bossHp=this.monster.data.hp
+    this.remainingPotions=healingPotion.uses
     this.playerYaw=Math.PI; this.bossYaw=0; this.rage=false; this.elapsed=0; this.outcome=null; this.outcomeTime=0; this.lockedMonster=undefined
     this.windPushDistance=0
     this.pt=this.bt=this.immune=this.staminaDelay=this.poise=this.legDamage=this.recentlyStaggered=0
@@ -131,6 +138,7 @@ export class Battle {
   update(dt: number, input: Controls, viewYaw: number) {
     this.controls=input
     if (this.outcome) {
+      if (this.drinking) this.setPlayer('free')
       input.clearCombatBuffer()
       this.outcomeTime += dt
       if (this.outcome === 'victory') this.animateBossDefeat(dt)
@@ -142,8 +150,12 @@ export class Battle {
       return
     }
     this.elapsed += dt
-    if (input.take('lock')) this.lockedMonster = this.lockedMonster ? undefined : this.defaultLockTarget()
     this.pt += dt; this.bt += dt
+    if (input.take('potion') && this.canDrinkPotion) {
+      this.remainingPotions--
+      this.setPlayer('drink')
+    }
+    if (input.take('lock') && !this.drinking) this.lockedMonster = this.lockedMonster ? undefined : this.defaultLockTarget()
     this.immune=Math.max(0,this.immune-dt)
     this.staminaDelay=Math.max(0,this.staminaDelay-dt)
     this.recentlyStaggered=Math.max(0,this.recentlyStaggered-dt)
@@ -218,7 +230,7 @@ export class Battle {
   get reticleTargets(): readonly MonsterModel[] { return [this.monster] }
 
   selectLockTarget(monster: MonsterModel, toggle = false) {
-    if (this.outcome || !this.reticleTargets.includes(monster)) return
+    if (this.outcome || this.drinking || !this.reticleTargets.includes(monster)) return
     this.lockedMonster = toggle && this.lockedMonster===monster ? undefined : monster
   }
 
@@ -239,6 +251,7 @@ export class Battle {
         return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay)-this.pt):0
       }
       case 'skill': return Math.max(0,(this.flare?emberHop.duration:advancingSlash.dodgeAfter)-this.pt)
+      case 'drink': return Math.max(0,healingPotion.duration-this.pt)
       case 'dodge': return Math.max(0,dodgeTiming.duration-this.pt)
       case 'hit': return Math.max(0,.42-this.pt)
       case 'down': return Math.max(0,1.28-this.pt)
@@ -253,7 +266,14 @@ export class Battle {
   protected get guarding() { return this.playerHost?.guard??this.guard }
   protected get attackDamageMultiplier() { return this.monster.data.power*(this.rage?1.1:1) }
 
-  private setPlayer(state: FighterState) { this.playerState=state; this.pt=0 }
+  private setPlayer(state: FighterState) {
+    if(this.drinking) {
+      this.hunter.hidePotion()
+      this.flareModel?.hidePotion()
+    }
+    this.playerState=state
+    this.pt=0
+  }
   protected setBoss(state: BossState) { this.bossState=state; this.bt=0 }
   private useStamina(cost: number) {
     if (this.stamina < cost) return false
@@ -285,6 +305,19 @@ export class Battle {
     const wasGuarding=this.guard
     this.guard=false
     this.chargeValue=0
+    if (this.drinking) {
+      input.clearCombatBuffer()
+      if (this.pt+1e-9>=healingPotion.duration) {
+        const restored=Math.min(healingPotion.hp,this.weapon.hp-this.hp)
+        this.hp+=restored
+        this.setPlayer('free')
+        this.fx.heal(this.p,restored)
+        if(this.flareModel) this.flareModel.pose('Idle',0)
+        else this.hunter.pose('idle',0,dt,0,0)
+      } else if(this.flareModel) this.flareModel.drink(this.pt)
+      else this.hunter.pose('drink',this.pt/healingPotion.duration,dt,0,0)
+      return
+    }
     const requestedSkill=input.take('skill')
     if(this.playerState==='skill' && this.pt+1e-9>=(magic ? emberHop.duration : advancingSlash.duration)) {
       this.setPlayer('free')
@@ -420,7 +453,7 @@ export class Battle {
         }
       } else {
         magic.cast=undefined
-        const clip = { idle:'Idle',run:'Run',guard:'Guard',dodge:'Dodge',hit:'Hit',down:'Hit',rise:'Idle',swing:'Idle',charge:'Idle' }[pose]
+        const clip = { idle:'Idle',run:'Run',guard:'Guard',dodge:'Dodge',hit:'Hit',down:'Hit',rise:'Idle',swing:'Idle',charge:'Idle',drink:'Drink' }[pose]
         const time=pose==='dodge'?(this.dodgeBack?1-phase:phase)*.65:undefined
         if (this.flareModel!.pose(clip,dt,time) && magnitude > .18) {
           this.fx.sound('footstep',this.p,.75+.25*magnitude)

@@ -37,6 +37,9 @@ export class Interface {
   private skillTimer=this.skillButton.querySelector('small')!
   private attackButton=document.querySelector<HTMLButtonElement>('[data-action="attack"]')!
   private specialButton=document.querySelector<HTMLButtonElement>('[data-action="charge"]')!
+  private potionButton=select<HTMLButtonElement>('potion')
+  private potionLabel=this.potionButton.querySelector('span')!
+  private potionCount=this.potionButton.querySelector('small')!
   private keyHint=select('key-hint')
   private bossName=select('boss-name')
   private bossHp=select('boss-hp')
@@ -109,7 +112,7 @@ export class Interface {
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
-    this.keyHint.textContent=`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 Q ロックオン`
+    this.keyHint.textContent=`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout') return
     const button = (cmd: Command, name: string, primary=false) => `<button class="${primary?'primary':'secondary'}" data-cmd="${cmd}">${name}${primary?'<span aria-hidden="true">→</span>':''}</button>`
     const volume = (bus: 'bgm' | 'sfx', label: string) => {
@@ -357,6 +360,13 @@ export class Interface {
     if (this.current && this.current!=='paused' && this.current!=='layout') return
     this.gauge(this.hp,b.hp,this.weapon.hp)
     this.gauge(this.stamina,Math.floor(b.stamina),this.weapon.stamina)
+    const drinking=this.current!=='layout' && b.drinking
+    const potionLabel=drinking?'服用中':'回復薬'
+    this.write(this.potionLabel,potionLabel)
+    this.write(this.potionCount,`残り${b.remainingPotions}`)
+    this.potionButton.classList.toggle('drinking',drinking)
+    this.potionButton.setAttribute('aria-label',`${potionLabel} 残り${b.remainingPotions}回`)
+    this.potionButton.setAttribute('aria-disabled',String(this.current!=='layout' && !b.canDrinkPotion))
     this.write(this.bossName,b.monster.data.name)
     if(b.flare) {
       const energy=Math.floor(b.flare.energy)

@@ -375,7 +375,7 @@ function frame(now: number) {
     else if(screen==='paused') switchTo(null)
   }
   if(screen===null) {
-    const lookX=input.lookX
+    const lookX=battle.drinking?0:input.lookX
     input.lookX=0
     audio.setListener(battle.p,camera.yaw)
     accumulator+=dt
@@ -395,7 +395,7 @@ function frame(now: number) {
     if(battle.outcome==='victory' && rankingRun && !rankingResult) {
       rankingResult=finishRun(rankingRun).catch(()=>null)
     }
-    camera.update(dt,battle,lookX,fx.shake)
+    camera.update(dt,battle,battle.drinking?0:lookX,fx.shake)
     fx.update(dt,p=>p.project(camera.camera))
     targeting.render(battle)
     uiTimer+=dt

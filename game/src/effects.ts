@@ -84,16 +84,27 @@ export class Effects {
       cue: SoundCue = playerHit ? 'hit-player' : 'hit-flesh') {
     this.sound(cue,p,heavy ? 1 : .79)
     this.burst(p,color,heavy)
+    this.showNumber(p,String(value),caption,playerHit ? 'hurt-number' : heavy ? 'heavy-number' : '')
+    this.shake = Math.max(this.shake,heavy ? .32 : .14)
+    this.hitstop = Math.max(this.hitstop,heavy ? .082 : .042)
+  }
+
+  heal(position:Vector3,value:number) {
+    this.ring(position,.45,1.55,.55,0x81f0a6)
+    this.burst(position,0x81f0a6,false,.32)
+    this.showNumber(position,`+${value}`,'回復','heal-number',1.55)
+  }
+
+  private showNumber(p:Vector3,value:string,caption:string,className:string,height=0) {
     const number = this.numbers.find(n => !n.life) ?? this.numbers[0]
     number.p.copy(p); number.life = .88
-    number.node.textContent = String(value)
+    number.p.y+=height
+    number.node.textContent = value
     if (caption) {
       const label = document.createElement('small')
       label.textContent = caption; number.node.append(label)
     }
-    number.node.className = playerHit ? 'hurt-number' : heavy ? 'heavy-number' : ''
-    this.shake = Math.max(this.shake,heavy ? .32 : .14)
-    this.hitstop = Math.max(this.hitstop,heavy ? .082 : .042)
+    number.node.className = className
   }
   private spawn(e: Fx,p: Vector3,life: number,from: number,to: number,color: number,opacity: number) {
     e.life=e.total=life; e.size=from; e.end=to; e.strength=opacity

@@ -1,6 +1,6 @@
-const actions = ['attack','charge','skill','dodge','guard','lock','pause'] as const
+const actions = ['attack','charge','skill','dodge','guard','lock','pause','potion'] as const
 export type Action = (typeof actions)[number]
-const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause' }
+const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause', KeyH: 'potion' }
 const movement = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
 const combatBufferMs = 200
 type StickPoint = { clientX: number; clientY: number }
@@ -82,9 +82,13 @@ export class Controls {
     stickZone.onpointerup = stickZone.onpointercancel = stickZone.onlostpointercapture = endStick
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
       const action = button.dataset.action as Action
+      if (action==='potion') button.onclick = e => {
+        if (this.enabled && e.detail===0 && button.getAttribute('aria-disabled')!=='true') this.press(action)
+      }
       button.onpointerdown = e => {
         if (!this.enabled) return
         e.preventDefault()
+        if (action==='potion' && button.getAttribute('aria-disabled')==='true') return
         button.setPointerCapture(e.pointerId)
         this.pointers.set(e.pointerId,action)
         this.press(action)
