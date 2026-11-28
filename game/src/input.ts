@@ -3,6 +3,7 @@ export type Action = (typeof actions)[number]
 const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause' }
 const movement = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
 const combatBufferMs = 200
+type StickPoint = { clientX: number; clientY: number }
 
 export class Controls {
   enabled = false
@@ -13,7 +14,7 @@ export class Controls {
   private buffered = new Map<Action, number>()
   private chargeCancelled = false
   private chargeReleased = false
-  private stickId: number | null = null
+  private stickInput: { kind: 'touch' | 'pointer'; id: number } | null = null
   private lookId: number | null = null
   private stickX = 0
   private stickY = 0
@@ -48,29 +49,36 @@ export class Controls {
     })
     document.addEventListener('contextmenu', e => { if (this.enabled) e.preventDefault() })
     document.addEventListener('gesturestart', e => { if (this.enabled) e.preventDefault() }, { passive: false })
-    stickZone.onpointerdown = e => {
-      if (!this.enabled || this.stickId !== null) return
-      this.stickId = e.pointerId
-      stickZone.setPointerCapture(e.pointerId)
-      const bounds = this.stick.getBoundingClientRect()
-      const zone = stickZone.getBoundingClientRect()
-      const radius = bounds.width / 2
-      const centerX = bounds.left + radius, centerY = bounds.top + radius
-      const onStick = Math.hypot(e.clientX-centerX,e.clientY-centerY)<=radius
-      this.stickOriginX = onStick ? centerX : e.clientX
-      this.stickOriginY = onStick ? centerY : e.clientY
-      this.stickRange = Math.max(24,radius*.49)
-      if (!onStick) {
-        const viewport = stickZone.parentElement!.getBoundingClientRect()
-        const x = Math.max(Math.max(zone.left,viewport.left)+radius,Math.min(Math.min(zone.right,viewport.right)-radius,e.clientX))
-        const y = Math.max(Math.max(zone.top,viewport.top)+radius,Math.min(Math.min(zone.bottom,viewport.bottom)-radius,e.clientY))
-        this.stick.style.translate = `${x-centerX}px ${y-centerY}px`
-      }
-      this.stick.classList.add('steering')
-      this.steer(e)
+    // A held finger still sends Touch Events if its Pointer Events capture is lost.
+    const useTouchEvents = 'ontouchstart' in window
+    if (useTouchEvents) {
+      stickZone.addEventListener('touchstart', e => {
+        const touch = e.changedTouches[0]
+        if (!this.enabled || this.stickInput || !touch) return
+        if (e.cancelable) e.preventDefault()
+        this.stickInput = { kind: 'touch', id: touch.identifier }
+        this.startStick(stickZone,touch)
+      }, { passive: false })
+      stickZone.addEventListener('touchmove', e => {
+        const touch = this.changedStickTouch(e)
+        if (!touch) return
+        if (e.cancelable) e.preventDefault()
+        this.steer(touch)
+      }, { passive: false })
+      const endTouch = (e: TouchEvent) => { if (this.changedStickTouch(e)) this.resetStick() }
+      stickZone.addEventListener('touchend',endTouch)
+      stickZone.addEventListener('touchcancel',endTouch)
     }
-    stickZone.onpointermove = e => { if (e.pointerId === this.stickId) this.steer(e) }
-    const endStick = (e: PointerEvent) => { if (e.pointerId === this.stickId) this.resetStick() }
+    const matchesPointer = (e: PointerEvent) =>
+      this.stickInput?.kind === 'pointer' && e.pointerId === this.stickInput.id
+    stickZone.onpointerdown = e => {
+      if (!this.enabled || this.stickInput || (useTouchEvents && e.pointerType === 'touch')) return
+      stickZone.setPointerCapture(e.pointerId)
+      this.stickInput = { kind: 'pointer', id: e.pointerId }
+      this.startStick(stickZone,e)
+    }
+    stickZone.onpointermove = e => { if (matchesPointer(e)) this.steer(e) }
+    const endStick = (e: PointerEvent) => { if (matchesPointer(e)) this.resetStick() }
     stickZone.onpointerup = stickZone.onpointercancel = stickZone.onlostpointercapture = endStick
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
       const action = button.dataset.action as Action
@@ -112,7 +120,36 @@ export class Controls {
     canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = endLook
   }
 
-  private steer(e: PointerEvent) {
+  private changedStickTouch(e: TouchEvent) {
+    const stick = this.stickInput
+    if (stick?.kind !== 'touch') return
+    for (let i=0; i<e.changedTouches.length; i++) {
+      const touch = e.changedTouches[i]
+      if (touch.identifier === stick.id) return touch
+    }
+  }
+
+  private startStick(stickZone: HTMLElement, point: StickPoint) {
+    const { clientX, clientY } = point
+    const bounds = this.stick.getBoundingClientRect()
+    const zone = stickZone.getBoundingClientRect()
+    const radius = bounds.width / 2
+    const centerX = bounds.left + radius, centerY = bounds.top + radius
+    const onStick = Math.hypot(clientX-centerX,clientY-centerY)<=radius
+    this.stickOriginX = onStick ? centerX : clientX
+    this.stickOriginY = onStick ? centerY : clientY
+    this.stickRange = Math.max(24,radius*.49)
+    if (!onStick) {
+      const viewport = stickZone.parentElement!.getBoundingClientRect()
+      const x = Math.max(Math.max(zone.left,viewport.left)+radius,Math.min(Math.min(zone.right,viewport.right)-radius,clientX))
+      const y = Math.max(Math.max(zone.top,viewport.top)+radius,Math.min(Math.min(zone.bottom,viewport.bottom)-radius,clientY))
+      this.stick.style.translate = `${x-centerX}px ${y-centerY}px`
+    }
+    this.stick.classList.add('steering')
+    this.steer(point)
+  }
+
+  private steer(e: StickPoint) {
     const x=e.clientX-this.stickOriginX, y=e.clientY-this.stickOriginY
     const length=Math.hypot(x,y)
     const strength=Math.min(1,Math.max(0,(length-3)/(this.stickRange-3)))
@@ -122,7 +159,7 @@ export class Controls {
     this.knob.style.translate = `${this.stickX*this.stickRange}px ${this.stickY*this.stickRange}px`
   }
   private resetStick() {
-    this.stickId = null
+    this.stickInput = null
     this.stickX = this.stickY = 0
     this.stick.classList.remove('steering')
     this.stick.style.translate = ''
