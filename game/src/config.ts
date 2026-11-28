@@ -78,6 +78,11 @@ export interface WeaponData {
   swings: [WeaponStrike, WeaponStrike, WeaponStrike]
   charge: WeaponStrike
 }
+export const greatswordCharge = {
+  partialTime:.52, fullTime:1.12, autoReleaseTime:1.92,
+  partialPower:1.60, fullPower:4.50,
+} as const
+
 export const advancingSlash = {
   distanceRatio:1, moveDuration:.34, windup:.32, activeUntil:.42,
   dodgeAfter:.48, duration:.55, cooldown:5, damageRatio:1.2,

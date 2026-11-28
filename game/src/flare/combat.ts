@@ -4,14 +4,14 @@ import type { Arena } from '../world'
 
 export const emberHop = {
   distanceRatio:1, moveDuration:.36, duration:.42, cooldown:8,
-  delay:.60, radius:1.5, damageRatio:.3, color:0xff792c,
+  delay:.60, radius:1.5, damageRatio:.4, color:0xff792c,
 } as const
 
 export const maxEnergy = 300
 export const flareSpells = [
-  { name:'フレアⅠ', sound:'flare-1', clip:'Flare1', cost:75, damage:140, radius:2.5, release:.20, duration:.50, dodgeDelay:.18, color:0xff792c },
-  { name:'フレアⅡ', sound:'flare-2', clip:'Flare2', cost:180, damage:400, radius:4, release:.60, duration:1.20, dodgeDelay:.30, color:0xef183b },
-  { name:'フレアⅢ', sound:'flare-3', clip:'Flare3', cost:300, damage:880, radius:6, release:1.20, duration:2.20, dodgeDelay:.45, color:0xffbc42 },
+  { name:'フレアⅠ', sound:'flare-1', clip:'Flare1', cost:75, damage:180, radius:2.5, release:.20, duration:.50, dodgeDelay:.18, color:0xff792c },
+  { name:'フレアⅡ', sound:'flare-2', clip:'Flare2', cost:180, damage:500, radius:4, release:.60, duration:1.20, dodgeDelay:.30, color:0xef183b },
+  { name:'フレアⅢ', sound:'flare-3', clip:'Flare3', cost:300, damage:1100, radius:6, release:1.20, duration:2.20, dodgeDelay:.45, color:0xffbc42 },
 ] as const
 export type Spell = (typeof flareSpells)[number]
 type Cast = {
@@ -22,8 +22,8 @@ export type HitVolume = (center:Vector3,radius:number)=>number
 const shotRange = 8
 const shotSpeed = 25
 const shotFullDamageRange = 2
-const shotMaxDamage = 40
-const shotMinDamage = 1
+const shotMaxDamage = 56
+const shotMinDamage = 10
 
 export class FlareCombat {
   energy = 0

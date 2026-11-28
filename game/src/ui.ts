@@ -387,7 +387,7 @@ export class Interface {
     this.write(this.rage,b.rageLabel)
     this.charge.hidden=b.chargeValue===0
     this.charge.style.setProperty('--value',String(b.chargeValue))
-    this.charge.classList.toggle('full',b.chargeValue>=.98)
+    this.charge.classList.toggle('full',b.chargeValue===1)
     this.banner.hidden=this.current==='layout' || b.elapsed>2.1 || b.outcome!==null
     this.write(this.banner,'クエスト開始')
   }
