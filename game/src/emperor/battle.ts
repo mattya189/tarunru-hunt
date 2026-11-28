@@ -124,6 +124,7 @@ export class EmperorBattle extends Battle {
     this.strikeIndex = 0
     this.cooldownsByMove[id] = this.elapsed + emperorMoves[id].cooldown
     this.beginStrike(id, dt)
+    this.fx.sound(emperorMoves[id].voice,this.m)
   }
 
   private beginStrike(id: EmperorMoveId, dt: number) {

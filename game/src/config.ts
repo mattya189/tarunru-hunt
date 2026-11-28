@@ -1,9 +1,11 @@
 import type { FieldId } from './fields'
+import type { SoundCue } from './battle-audio'
 
 export type Motion = 'paperStrafe' | 'paperBack' | 'paperHead' | 'paperDouble' | 'paperDoubleRight' | 'paperSlide' | 'paperSweep' | 'paperJump' | 'paperAir' | 'paperLand' | 'paperSpin' | 'paperChain' | 'paperScatter' | 'paperFinal' | 'paperRest' | 'paperRecover' | 'windPrep' | 'windHit' | 'sweepLeft' | 'sweepRight' | 'tailPrep' | 'clawPrep' | 'fissurePrep' | 'sweepLeftHit' | 'sweepRightHit' | 'leapHit' | 'tailHit' | 'clawHit' | 'fissureHit' | 'wandaBack' | 'wandaLeft' | 'wandaRight' | 'wandaWind' | 'wandaCross' | 'wandaBomb' | 'wandaPull' | 'wandaWave' | 'wandaBeam' | 'wandaDive' | 'wandaTornado' | 'wandaCollapse' | 'wandaJudgment' | 'emperorFang' | 'emperorCutoff' | 'emperorComboFirst' | 'emperorComboSecond' | 'emperorComboLast' | 'emperorRest' | 'fireShot' | 'featherDrop' | 'fireBreath' | 'ultimateCharge' | 'kouenchoRecovery' | 'ravenArms' | 'ravenArmsRage' | 'ravenLaser' | 'ravenFeathers' | 'ravenMarks' | 'kogobonJumpCharge' | 'kogobonJump' | 'kogobonScreamCharge' | 'kogobonScream' | 'kogobonSlamCharge' | 'kogobonSlam' | 'kogobonRecovery' | 'kogobonExhausted' | 'shikoukiPierce' | 'shikoukiBarrage' | 'shikoukiTakeoff' | 'shikoukiHover' | 'shikoukiBerserk' | 'beamPrep' | 'beamFire' | 'beamRecover' | 'spinRecover' | 'tornadoPrep' | 'tornadoRelease' | 'tornadoRecover' | 'summon' | 'barrierIdle' | 'barrierBreak' | 'downLoop' | 'rageIdle' | 'attack_01' | 'attack_05' | 'special_01' | 'enrage' | 'getUp' | 'turnRight' | 'leapPrep' | 'spinPrep' | 'idle' | 'walk' | 'run' | 'turn' | 'roar' | 'swipe' | 'rush' | 'spin' | 'leap' | 'special' | 'hit' | 'stagger' | 'fall' | 'defeat'
 export type AttackId = 'swipe' | 'rush' | 'spin' | 'leap' | 'special'
 export interface Attack {
   id: AttackId
+  voice?: SoundCue
   label: string
   tells: string
   damage: number
@@ -30,6 +32,7 @@ export interface MonsterData {
   radius: number
   parts: { name: string; bone: string; offset: [number, number, number]; radius: number; multiplier: number; stagger: number }[]
   attacks?: Record<AttackId, Attack>
+  rageVoice?: SoundCue
   ai: { wake: number; turnSpeed: number; stagger: number; topple: number; enabledAttacks: AttackId[] }
   motions: Partial<Record<Motion, { clip: string; speed?: number }>>
   extraPoses?: Partial<Record<Motion, readonly MonsterPose[]>>
@@ -54,11 +57,11 @@ export const tidebeast: MonsterData = {
     { name: '胴', bone: 'Root', offset: [0, .08, 0], radius: .99, multiplier: 1, stagger: 1 },
   ],
   attacks: {
-    swipe: { id: 'swipe', label: '腕薙ぎ', tells: '片腕を引いた', damage: 17, windup: .65, active: .28, recovery: .7, range: 3.35, cooldown: 2, knockdown: false },
-    rush: { id: 'rush', label: '突進', tells: '身を屈めた', damage: 29, windup: .95, active: .8, recovery: 1, range: 1.85, cooldown: 6, knockdown: true },
-    spin: { id: 'spin', label: '回転攻撃', tells: '身体を捻った', damage: 22, windup: .78, active: .62, recovery: .87, range: 3.65, cooldown: 5, knockdown: false },
-    leap: { id: 'leap', label: '跳躍プレス', tells: '着地点から離れろ', damage: 33, windup: .88, active: .91, recovery: 1.22, range: 3.3, cooldown: 8, knockdown: true },
-    special: { id: 'special', label: '潮鳴り震波', tells: '波の隙間を抜けろ', damage: 39, windup: 1.5, active: 1.64, recovery: 1.55, range: 13, cooldown: 14, knockdown: true },
+    swipe: { id: 'swipe', voice: 'tarunru-voice-swipe', label: '腕薙ぎ', tells: '片腕を引いた', damage: 17, windup: .65, active: .28, recovery: .7, range: 3.35, cooldown: 2, knockdown: false },
+    rush: { id: 'rush', voice: 'tarunru-voice-rush', label: '突進', tells: '身を屈めた', damage: 29, windup: .95, active: .8, recovery: 1, range: 1.85, cooldown: 6, knockdown: true },
+    spin: { id: 'spin', voice: 'tarunru-voice-spin', label: '回転攻撃', tells: '身体を捻った', damage: 22, windup: .78, active: .62, recovery: .87, range: 3.65, cooldown: 5, knockdown: false },
+    leap: { id: 'leap', voice: 'tarunru-voice-leap', label: '跳躍プレス', tells: '着地点から離れろ', damage: 33, windup: .88, active: .91, recovery: 1.22, range: 3.3, cooldown: 8, knockdown: true },
+    special: { id: 'special', voice: 'tarunru-voice-special', label: '潮鳴り震波', tells: '波の隙間を抜けろ', damage: 39, windup: 1.5, active: 1.64, recovery: 1.55, range: 13, cooldown: 14, knockdown: true },
   },
   ai: { wake: 22, turnSpeed: 4.2, stagger: 155, topple: 300, enabledAttacks: ['swipe','rush','spin','leap','special'] },
   motions: { idle: { clip: 'Idle' }, walk: { clip: 'Run', speed: .61 }, run: { clip: 'Run' }, roar: { clip: 'Roar' }, swipe: { clip: 'Attack' }, rush: { clip: 'Run', speed: 1.6 }, spin: { clip: 'Spin' }, leap: { clip: 'Jump' }, defeat: { clip: 'Defeat' } },

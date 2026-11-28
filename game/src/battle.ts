@@ -607,6 +607,7 @@ export class Battle {
     this.milestone=0; this.waveTime=0
     this.callout=attack.label+' · '+attack.tells
     this.setBoss('windup')
+    if(attack.voice) this.fx.sound(attack.voice,this.m)
   }
   private chooseAttack(dist: number, offset: number) {
     const r=this.rage, a=this.monster.data.attacks!
@@ -635,6 +636,7 @@ export class Battle {
       this.monster.setEnraged(true)
       this.cooldowns.special=Math.min(this.cooldowns.special,.9)
       this.setBoss('rage'); this.callout='怒り · 攻撃が激しくなる'
+      if(data.rageVoice) this.fx.sound(data.rageVoice,this.m)
       this.fx.ring(this.m,1,6,.82,0xff8152)
     }
     switch(this.bossState) {

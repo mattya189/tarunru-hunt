@@ -1,4 +1,5 @@
 import { tidebeast, type MonsterData, type Motion } from '../config'
+import type { SoundCue } from '../battle-audio'
 
 const base = tidebeast.attacks!
 
@@ -8,6 +9,7 @@ export const emperor: MonsterData = {
   name: 'タルンルソルクエンペラー',
   hp: 1450,
   speed: 3.7,
+  rageVoice: 'tarunru-voice-emperor-rage',
   attacks: {
     swipe: { ...base.swipe, damage: 45, windup: .51, recovery: .52, cooldown: 1.5 },
     rush: { ...base.rush, damage: 49, windup: .76, recovery: .74, cooldown: 4.9 },
@@ -80,6 +82,7 @@ export interface EmperorStrike {
 
 interface EmperorMove {
   label: string
+  voice: SoundCue
   strikes: readonly EmperorStrike[]
   recovery: number
   cooldown: number
@@ -87,7 +90,7 @@ interface EmperorMove {
 
 export const emperorMoves = {
   fang: {
-    label: '返し牙', recovery: .65, cooldown: 4.4,
+    label: '返し牙', voice: 'tarunru-voice-emperor-fang', recovery: .65, cooldown: 4.4,
     strikes: [{
       motion: 'emperorFang', windup: .47, active: .23, damageRatio: .36,
       warning: '半身をひねった · 追撃に備えろ',
@@ -95,7 +98,7 @@ export const emperorMoves = {
     }],
   },
   cutoff: {
-    label: '退路狩り', recovery: .76, cooldown: 5.5,
+    label: '退路狩り', voice: 'tarunru-voice-emperor-cutoff', recovery: .76, cooldown: 5.5,
     strikes: [{
       motion: 'emperorCutoff', windup: .58, active: .24, damageRatio: .38,
       warning: '後ろに衝撃波 · 横か斜め前へ',
@@ -103,7 +106,7 @@ export const emperorMoves = {
     }],
   },
   combo: {
-    label: '皇圧三連', recovery: 1.2, cooldown: 9,
+    label: '皇圧三連', voice: 'tarunru-voice-emperor-combo', recovery: 1.2, cooldown: 9,
     strikes: [
       {
         motion: 'emperorComboFirst', windup: .40, active: .17, damageRatio: .34,
