@@ -171,7 +171,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   z-index:2; pointer-events:none;
 }
 #touch #target-controls button {
-  border-radius:23%; pointer-events:auto; touch-action:manipulation; position:relative;
+  border-radius:23%; pointer-events:auto; touch-action:none; position:relative;
 }
 #target-controls img {
   display:block; object-fit:contain; width:calc(var(--control-size,48px) * .68);

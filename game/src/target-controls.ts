@@ -40,7 +40,15 @@ export class TargetControls {
         icon.alt=''
         icon.draggable=false
         button.append(icon)
-        button.onclick=()=>this.choose(model)
+        button.onpointerdown=event=>{
+          if(event.button!==0 || button.disabled) return
+          event.preventDefault()
+          this.choose(model)
+        }
+        // Keyboard and assistive activation still use click. Ignore pointer-generated clicks.
+        button.onclick=event=>{
+          if(event.detail===0 && !button.disabled) this.choose(model)
+        }
         return button
       })
       this.root.hidden=false
