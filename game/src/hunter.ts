@@ -1,7 +1,8 @@
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
 import { clamp, mix, smooth } from './math'
+import { createPotionBottle, healingPotion, posePotion, potionSip } from './potion'
 
-export type HunterPose = 'idle' | 'run' | 'dodge' | 'charge' | 'swing' | 'guard' | 'hit' | 'down' | 'rise'
+export type HunterPose = 'idle' | 'run' | 'dodge' | 'charge' | 'swing' | 'guard' | 'hit' | 'down' | 'rise' | 'drink'
 type Segment = { group: Group; length: number }
 const up = new Vector3(0,1,0)
 export class HunterModel {
@@ -11,6 +12,9 @@ export class HunterModel {
   private head = new Group()
   private scarf = new Group()
   private weapon = new Group()
+  private potion = createPotionBottle()
+  private potionHand = new Vector3()
+  private potionMouth = new Vector3(0,.82,.19)
   private grip = new Object3D()
   private secondGrip = new Object3D()
   private heel = new Object3D()
@@ -44,6 +48,7 @@ export class HunterModel {
     this.root.add(this.posture)
     this.posture.add(this.torso, this.weapon)
     this.torso.position.y = 1.04
+    this.torso.add(this.potion)
     oval(this.torso,cloth,.40,.51,.25,0,.28)
     oval(this.torso,iron,.42,.36,.25,0,.41,.065)
     box(this.torso,leather,.62,.135,.48,0,-.07,0)
@@ -105,6 +110,7 @@ export class HunterModel {
   }
 
   showSword(visible:boolean) { this.posture.visible=visible }
+  hidePotion() { this.potion.visible=false }
 
   pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false) {
     const lastStep=Math.floor((this.stride + Math.PI*.5) / Math.PI)
@@ -115,6 +121,7 @@ export class HunterModel {
     this.posture.position.y = -.05 + Math.abs(step) * .047
     this.posture.rotation.set(0,0,0)
     this.torso.rotation.set(run*.115,0,0)
+    this.head.rotation.x = 0
     this.head.rotation.y = step*.07
     this.scarf.rotation.x = -.35 - run*.75 + Math.sin(this.stride)*.10
     this.scarf.rotation.z = Math.cos(this.stride)*.12
@@ -123,6 +130,15 @@ export class HunterModel {
     this.shins[0].rotation.x = Math.max(0,-step)*.89
     this.shins[1].rotation.x = Math.max(0,step)*.89
     let wx = .60, wy = 1.17, wz = .13, pitch = -.56, bank = -.35
+    this.potion.visible=state==='drink'
+    if (state==='drink') {
+      const sip=potionSip(p*healingPotion.duration)
+      wy=mix(1.17,.98,sip)
+      pitch=mix(-.56,-.97,sip)
+      this.head.rotation.x=-.22*sip
+      this.potionHand.set(mix(-.43,-.12,sip),mix(-.14,.70,sip),mix(.10,.33,sip))
+      posePotion(this.potion,this.potionHand,this.potionMouth,sip)
+    }
     if (run) { wx = .56; wy = .99; wz = -.13; pitch = -1.02; bank = -.42 }
     if (state === 'swing') {
       // p = 0..1 windup, 1..2 active, 2..3 recovery.
@@ -169,13 +185,13 @@ export class HunterModel {
     this.weapon.rotation.set(pitch,0,bank,'YXZ')
     this.posture.updateMatrixWorld(true)
     this.placeArm(1,this.grip,false)
-    this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge')
+    this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',state==='drink'?this.potionHand:undefined)
     return run > .18 && lastStep !== Math.floor((this.stride + Math.PI*.5) / Math.PI)
   }
-  private placeArm(i: number, grip: Object3D, free: boolean) {
+  private placeArm(i: number, grip: Object3D, free: boolean, handTarget?:Vector3) {
     const side = i === 0 ? -1 : 1
     const shoulder = this.shoulder.set(side*.38,.45,0)
-    const hand = free ? this.hand.set(-.43,-.14,.05 + Math.sin(this.stride)*.08) : this.torso.worldToLocal(grip.getWorldPosition(this.hand))
+    const hand = handTarget ?? (free ? this.hand.set(-.43,-.14,.05 + Math.sin(this.stride)*.08) : this.torso.worldToLocal(grip.getWorldPosition(this.hand)))
     const elbow = this.elbow.copy(shoulder).lerp(hand,.49)
     elbow.x += side*.15; elbow.y -= .17; elbow.z -= .05
     this.placeSegment(this.shoulders[i], shoulder, elbow)

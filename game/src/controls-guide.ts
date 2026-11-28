@@ -26,6 +26,7 @@ export function controlsGuide() {
           <div><dt>視点</dt><dd>ボタンのない場所を左右になぞる。敵をロックオンすると視点が敵を追う。手動で視点を動かした直後は、しばらく手動操作が優先される。</dd></div>
           <div><dt>回避</dt><dd>スティックを倒したまま「回避」を押すと、その方向へ避ける。移動入力なしなら後ろへ下がる。大きな予告範囲からは早めに外へ出よう。</dd></div>
           <div><dt>ガード</dt><dd>攻撃が来る方向を向いて「ガード」を押し続ける。受けるとスタミナを消費する。連撃の直後は、次の回避に使う分を残そう。</dd></div>
+          <div><dt>回復薬</dt><dd>1戦闘で5回まで。1.5秒かけて飲み終えるとHPが最大40回復する。服用中は移動や回避ができない。被弾で中断されると薬は消費したままになる。</dd></div>
           <div><dt>戦闘情報</dt><dd>上の緑が体力、黄がスタミナ。敵の名前の横は敵の残り体力。予備動作の案内を見てから動き、攻撃が終わったら反撃する。</dd></div>
         </dl>
       </section>
@@ -64,6 +65,7 @@ export function controlsGuide() {
           <tr><th scope="row">攻撃／溜め・フレア</th><td>J／K</td></tr>
           <tr><th scope="row">踏み込み・残火</th><td>E</td></tr>
           <tr><th scope="row">回避／ガード</th><td>Space／L長押し</td></tr>
+          <tr><th scope="row">回復薬</th><td>H</td></tr>
           <tr><th scope="row">照準／一時停止</th><td>Qまたはアイコン／Esc・P</td></tr>
         </tbody></table>
         <p><a href="${import.meta.env.BASE_URL}licenses/ancient-temple.txt" target="_blank" rel="noopener">素材クレジット</a></p>

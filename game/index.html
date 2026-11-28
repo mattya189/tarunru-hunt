@@ -35,7 +35,7 @@
       <div id="charge-meter" hidden><i></i><b>溜め</b></div>
       <div id="quest-banner" hidden></div>
       <div id="numbers"></div>
-      <div id="key-hint">WASD 移動　 J 攻撃　 K 溜め　 E 踏み込み　 Space 回避　 L ガード　 Q ロックオン</div>
+      <div id="key-hint">WASD 移動　 J 攻撃　 K 溜め　 E 踏み込み　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン</div>
     </section>
     <section id="touch" hidden aria-label="タッチ操作">
       <div id="stick-zone" data-control="stick">
@@ -47,6 +47,7 @@
       <button data-action="dodge" data-control="dodge">回避</button>
       <button data-action="skill" data-control="skill" aria-label="踏み込み斬り">踏み込み<small></small></button>
       <button data-action="charge" data-control="charge">溜め斬り<small>長押し</small></button>
+      <button type="button" id="potion" data-action="potion" data-control="potion" aria-label="回復薬 残り5回" aria-disabled="true"><span>回復薬</span><small>残り5</small></button>
       <button id="pause" data-control="pause" aria-label="一時停止"></button>
     </section>
     <div id="shade"></div>
