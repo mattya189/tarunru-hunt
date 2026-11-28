@@ -468,7 +468,7 @@ async function init() {
     }
     window.addEventListener('pointerup',recoverAudio)
     window.addEventListener('keydown',recoverAudio)
-    switchTo(new URLSearchParams(location.search).has('guide')?'help':'title')
+    switchTo('title')
     audio.preload()
     requestAnimationFrame(frame)
   } catch(error) { fail(error) }
