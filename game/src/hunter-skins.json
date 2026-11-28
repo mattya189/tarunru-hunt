@@ -1,0 +1,12 @@
+[
+  {
+    "id": "moss_knight",
+    "name": "苔の騎士",
+    "hunterId": "greatsword",
+    "model": "models/hunter/moss_knight_greatsword.glb",
+    "unlock": {
+      "type": "event_quest",
+      "questId": null
+    }
+  }
+]
