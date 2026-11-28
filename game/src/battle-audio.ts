@@ -13,6 +13,8 @@ const cues = {
   'tarunru-voice-leap': .88, 'tarunru-voice-special': .90,
   'tarunru-voice-emperor-fang': .86, 'tarunru-voice-emperor-cutoff': .89,
   'tarunru-voice-emperor-rage': .90, 'tarunru-voice-emperor-combo': .90,
+  'kouper-voice-intro': .87, 'kouper-voice-rush': .85, 'kouper-voice-sweep': .87,
+  'kouper-voice-leap': .88, 'kouper-voice-ultimate': .90, 'kouper-voice-defeat': .90,
   'kogobon-voice-1': .80, 'kogobon-voice-2': .82, 'kogobon-voice-3': .86,
   'sabottenanbon-voice-1': .76, 'sabottenanbon-voice-2': .78, 'sabottenanbon-voice-3': .84,
   'sabottenanbon-voice-4': .78, 'sabottenanbon-voice-5': .83, 'sabottenanbon-voice-6': .75,
@@ -31,9 +33,12 @@ const cues = {
 export type SoundCue = keyof typeof cues
 type Bus = 'bgm' | 'sfx'
 type Point = { x: number; z: number }
-type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; tarunru:boolean }
-const isTarunruVoice = (cue:SoundCue) => cue.startsWith('tarunru-voice-')
-const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!isTarunruVoice(cue))
+type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; cue: SoundCue }
+const recordedVoiceGroup = (cue:SoundCue) => {
+  if(cue.startsWith('tarunru-voice-')) return 'tarunru'
+  if(cue.startsWith('kouper-voice-')) return 'kouper'
+}
+const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
@@ -53,7 +58,7 @@ async function loadClip(cue: SoundCue) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 7000)
   try {
-    const response = await fetch(base + 'sfx/' + cue + (isTarunruVoice(cue)?'.mp3':'.wav'), { signal: controller.signal })
+    const response = await fetch(base + 'sfx/' + cue + (recordedVoiceGroup(cue)?'.mp3':'.wav'), { signal: controller.signal })
     return response.ok ? await response.arrayBuffer() : undefined
   } catch { return undefined }
   finally { clearTimeout(timeout) }
@@ -190,8 +195,8 @@ export class BattleAudio {
     const now = context.currentTime
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
-    const tarunru=isTarunruVoice(cue)
-    if(tarunru) for(const voice of this.voices) if(voice.tarunru) this.fade(voice,now)
+    const group=recordedVoiceGroup(cue)
+    if(group) for(const voice of this.voices) if(recordedVoiceGroup(voice.cue)===group) this.fade(voice,now)
     if (this.voices.size >= maxVoices) this.fade(this.voices.values().next().value!, now)
     this.recent.set(cue, now)
 
@@ -206,7 +211,7 @@ export class BattleAudio {
     const falloff = 1 / (1 + .065 * Math.max(0, distance - 1.7))
     const cueGain = cues[cue] * (isEnemyVoice ? enemyVoiceGain : 1)
     gain.gain.value = cueGain * falloff * intensity * (.90 + this.variation() * .15)
-    const voice: Voice = { source, gain, tarunru }
+    const voice: Voice = { source, gain, cue }
     source.connect(gain)
     if (distance > .2 && typeof context.createStereoPanner === 'function') {
       voice.pan = context.createStereoPanner()
@@ -238,8 +243,10 @@ export class BattleAudio {
     this.voices.delete(voice)
   }
 
-  stopEffects() {
-    if (this.context) for (const voice of this.voices) this.fade(voice, this.context.currentTime)
+  stopEffects(keep?:SoundCue) {
+    if (this.context) for (const voice of this.voices) {
+      if(voice.cue!==keep) this.fade(voice, this.context.currentTime)
+    }
     this.recent.clear()
   }
 

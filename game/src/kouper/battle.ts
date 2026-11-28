@@ -1,9 +1,10 @@
 import { Vector3 } from 'three'
 import { Battle, dodgeTiming, type BossState } from '../battle'
+import type { SoundCue } from '../battle-audio'
 import type { Motion } from '../config'
 import { clamp, flatDistance, forward, wrap, yawTo } from '../math'
 import { DangerMap, HuntHistory, evaluate, type Candidate, type PlayerTrack } from './ai'
-import { attacks, attackIds, paper, tactics, ultimate, type PaperAttack } from './config'
+import { attacks, attackIds, kouperVoices, paper, tactics, ultimate, type PaperAttack } from './config'
 import { circle, contains, distance2, motionPosition, plannedPaper, put, ultimatePattern, walkable, type CursePaper, type Plan, type Zone } from './plan'
 import { PaperVisuals } from './visuals'
 
@@ -18,6 +19,10 @@ const cues = {
   head:'paper-head', double:'paper-double', slide:'paper-slide', sweep:'paper-sweep',
   leap:'paper-leap', spin:'paper-spin', chain:'paper-chain',
 } as const
+const attackVoices:Partial<Record<PaperAttack,SoundCue>> = {
+  head:kouperVoices.rush, slide:kouperVoices.rush, sweep:kouperVoices.sweep, leap:kouperVoices.leap,
+}
+const openingWait=1.55
 const paperColor=0xe9d9ba
 
 export class KouperBattle extends Battle {
@@ -57,7 +62,8 @@ export class KouperBattle extends Battle {
   private nextSense=0
   private nextThink=0
   private nextMove=0
-  private waitUntil=.35
+  private waitUntil=openingWait
+  private openingVoicePlayed=false
   private orbitSide=1
   private mode='索敵'
   private attachedUntil=0
@@ -104,7 +110,8 @@ export class KouperBattle extends Battle {
     this.nextThink=this.nextSense=this.nextMove=this.nearTime=this.farTime=this.nextUltimate=0
     this.firedUltimates=this.finishedUltimates=this.ultimateRound=0
     this.attachedUntil=this.removes=this.attachCooldown=0
-    this.guardingAt=-1; this.waitUntil=.35; this.orbitSide=1; this.mode='索敵'
+    this.guardingAt=-1; this.waitUntil=openingWait; this.orbitSide=1; this.mode='索敵'
+    this.openingVoicePlayed=false
     this.rageLight=this.terminated=false
     this.previous.copy(this.p); this.velocity.set(0,0,0)
     this.debugAt=0; this.debugScores=[]; this.debugPath=[]; this.debugZones=[]; this.selection=''
@@ -153,7 +160,10 @@ export class KouperBattle extends Battle {
     this.attachedUntil=0; this.rageLight=false
     this.monster.setFlightOffset(0)
     this.visuals.clear()
-    if(this.outcome==='victory') this.enter('Death')
+    if(this.outcome==='victory') {
+      this.enter('Death')
+      this.fx.sound(kouperVoices.defeat,this.m)
+    }
   }
 
   protected override onDodge(direction:Vector3) {
@@ -185,6 +195,10 @@ export class KouperBattle extends Battle {
   protected override updateBoss(dt:number) {
     if(this.elapsed>=this.nextSense) this.observe()
     if(this.outcome) return
+    if(!this.openingVoicePlayed) {
+      this.openingVoicePlayed=true
+      this.fx.sound(kouperVoices.intro,this.m)
+    }
     if(this.canInterruptBoss() && (this.bossState==='hit'||this.bossState==='stagger'||this.bossState==='fall')) {
       this.enter('Stagger',this.bossState==='hit'?'':this.callout)
     }
@@ -333,6 +347,8 @@ export class KouperBattle extends Battle {
     this.chainCount++
     this.enter('Windup',attacks[plan.id].name+' · '+attacks[plan.id].hint)
     this.fx.sound(cues[plan.id],this.m,.64)
+    const voice=attackVoices[plan.id]
+    if(voice) this.fx.sound(voice,this.m)
   }
 
   private attackMotion(plan:Plan):Motion {
@@ -475,6 +491,7 @@ export class KouperBattle extends Battle {
       for(const stamp of this.pattern.papers) stamp.strike+=serial
       this.callout=ultimate.name+' · 圧縮と呪紙散布'
       this.fx.sound('paper-ultimate',this.m)
+      this.fx.sound(kouperVoices.ultimate,this.m)
     }
     const pattern=this.pattern
     const time=this.elapsed-this.patternStart
