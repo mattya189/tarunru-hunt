@@ -38,6 +38,7 @@ const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
 const maxVoices = 14
+const enemyVoiceGain = 2
 
 function initialVolume(bus: Bus, fallback: number) {
   try {
@@ -196,13 +197,15 @@ export class BattleAudio {
 
     const source = context.createBufferSource()
     source.buffer = buffer
-    source.playbackRate.value = cue.includes('-voice-') ? 1 : .954 + this.variation() * .093
+    const isEnemyVoice = cue.includes('-voice-')
+    source.playbackRate.value = isEnemyVoice ? 1 : .954 + this.variation() * .093
     const gain = context.createGain()
     const { x, z, yaw } = this.listener
     const dx = (at?.x ?? x) - x, dz = (at?.z ?? z) - z
     const distance = Math.hypot(dx, dz)
     const falloff = 1 / (1 + .065 * Math.max(0, distance - 1.7))
-    gain.gain.value = cues[cue] * falloff * intensity * (.90 + this.variation() * .15)
+    const cueGain = cues[cue] * (isEnemyVoice ? enemyVoiceGain : 1)
+    gain.gain.value = cueGain * falloff * intensity * (.90 + this.variation() * .15)
     const voice: Voice = { source, gain, tarunru }
     source.connect(gain)
     if (distance > .2 && typeof context.createStereoPanner === 'function') {
