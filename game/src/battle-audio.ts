@@ -9,6 +9,10 @@ const cues = {
   'fire-wave': .82, 'wing-dive': .68, vortex: .69, 'beam-charge': .52, 'beam-release': .76,
   'shield-on': .62, 'shield-break': .79, summon: .68, 'metal-swipe': .63,
   'feather-volley': .59, crystal: .52, 'crystal-burst': .68,
+  'tarunru-voice-swipe': .83, 'tarunru-voice-rush': .87, 'tarunru-voice-spin': .87,
+  'tarunru-voice-leap': .88, 'tarunru-voice-special': .90,
+  'tarunru-voice-emperor-fang': .86, 'tarunru-voice-emperor-cutoff': .89,
+  'tarunru-voice-emperor-rage': .90, 'tarunru-voice-emperor-combo': .90,
   'kogobon-voice-1': .80, 'kogobon-voice-2': .82, 'kogobon-voice-3': .86,
   'sabottenanbon-voice-1': .76, 'sabottenanbon-voice-2': .78, 'sabottenanbon-voice-3': .84,
   'sabottenanbon-voice-4': .78, 'sabottenanbon-voice-5': .83, 'sabottenanbon-voice-6': .75,
@@ -27,8 +31,9 @@ const cues = {
 export type SoundCue = keyof typeof cues
 type Bus = 'bgm' | 'sfx'
 type Point = { x: number; z: number }
-type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode }
-const clipNames = Object.keys(cues) as SoundCue[]
+type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; tarunru:boolean }
+const isTarunruVoice = (cue:SoundCue) => cue.startsWith('tarunru-voice-')
+const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!isTarunruVoice(cue))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
@@ -47,7 +52,7 @@ async function loadClip(cue: SoundCue) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 7000)
   try {
-    const response = await fetch(base + 'sfx/' + cue + '.wav', { signal: controller.signal })
+    const response = await fetch(base + 'sfx/' + cue + (isTarunruVoice(cue)?'.mp3':'.wav'), { signal: controller.signal })
     return response.ok ? await response.arrayBuffer() : undefined
   } catch { return undefined }
   finally { clearTimeout(timeout) }
@@ -66,6 +71,7 @@ export class BattleAudio {
   private pending?: Map<SoundCue, Promise<ArrayBuffer | undefined>>
   private decoding = false
   private readonly buffers = new Map<SoundCue, AudioBuffer>()
+  private readonly voiceDownloads = new Map<SoundCue,Promise<void>>()
   private readonly voices = new Set<Voice>()
   private readonly recent = new Map<SoundCue, number>()
   private readonly listener = { x: 0, z: 0, yaw: 0 }
@@ -147,12 +153,26 @@ export class BattleAudio {
     }
   }
 
-  async ready() {
-    if (!this.preparing) return
+  private prepareVoice(cue:SoundCue,context:AudioContext) {
+    if(this.buffers.has(cue)) return
+    let pending=this.voiceDownloads.get(cue)
+    if(!pending) {
+      pending=loadClip(cue).then(async bytes=>{
+        if(bytes) this.buffers.set(cue,await context.decodeAudioData(bytes))
+      }).catch(()=>{}).finally(()=>this.voiceDownloads.delete(cue))
+      this.voiceDownloads.set(cue,pending)
+    }
+    return pending
+  }
+
+  async ready(voiceCues:readonly SoundCue[] = []) {
+    const context=this.context
+    if(!context || !this.preparing) return
+    const voices=voiceCues.map(cue=>this.prepareVoice(cue,context))
     let timer = 0
     try {
       // A slow or offline connection should never hold the quest on the loading screen.
-      await Promise.race([this.preparing, new Promise<void>(resolve => { timer = window.setTimeout(resolve, 950) })])
+      await Promise.race([Promise.all([this.preparing,...voices]), new Promise<void>(resolve => { timer = window.setTimeout(resolve, 950) })])
     } finally { window.clearTimeout(timer) }
   }
 
@@ -169,6 +189,8 @@ export class BattleAudio {
     const now = context.currentTime
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
+    const tarunru=isTarunruVoice(cue)
+    if(tarunru) for(const voice of this.voices) if(voice.tarunru) this.fade(voice,now)
     if (this.voices.size >= maxVoices) this.fade(this.voices.values().next().value!, now)
     this.recent.set(cue, now)
 
@@ -181,7 +203,7 @@ export class BattleAudio {
     const distance = Math.hypot(dx, dz)
     const falloff = 1 / (1 + .065 * Math.max(0, distance - 1.7))
     gain.gain.value = cues[cue] * falloff * intensity * (.90 + this.variation() * .15)
-    const voice: Voice = { source, gain }
+    const voice: Voice = { source, gain, tarunru }
     source.connect(gain)
     if (distance > .2 && typeof context.createStereoPanner === 'function') {
       voice.pan = context.createStereoPanner()

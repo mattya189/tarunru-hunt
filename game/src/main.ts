@@ -10,7 +10,7 @@ import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { defaultFieldId, fieldFor, type FieldId } from './fields'
 import { EmperorBattle } from './emperor/battle'
-import { emperor } from './emperor/config'
+import { emperor, emperorMoves } from './emperor/config'
 import { FlareModel } from './flare/model'
 import { HunterModel } from './hunter'
 import { Controls } from './input'
@@ -239,11 +239,14 @@ async function startHunt() {
   try {
     const field=arenaFor(selectedMonster.fieldId)
     const fieldReady=field.prepare()
+    const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
+    if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
+    if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     const [next,model,fieldLoaded]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
       fieldReady,
-      audio.ready(),
+      audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
     ])
     if(model) flareModel=model
