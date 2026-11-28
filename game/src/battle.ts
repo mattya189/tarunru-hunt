@@ -61,6 +61,7 @@ export class Battle {
   private lastAttack?: AttackId
   private cooldowns: Record<AttackId,number> = { swipe:0,rush:1,spin:2,leap:3,special:6 }
   private move = {x:0,y:0}
+  private walkVisual?: { target: number; remaining: number }
   private direction = new Vector3()
   protected delta = new Vector3()
   private target = new Vector3()
@@ -132,6 +133,7 @@ export class Battle {
     this.magic?.reset(); this.flareModel?.reset()
     if(this.flareModel) this.flareModel.root.position.y=0
     this.fx.clear(); this.setPlayer('free'); this.setBoss('idle')
+    this.walkVisual=undefined
     this.hunter.root.rotation.y=this.playerYaw; this.hunter.pose('idle',0,0,0,0)
     this.monster.root.rotation.y=this.bossYaw; this.monster.setEnraged(false); this.monster.animate('idle',0)
   }
@@ -337,7 +339,7 @@ export class Battle {
         input.clearCombatBuffer()
         this.beginSkill(dir,magnitude)
       } else {
-        if (magnitude>.045 || this.lock) {
+        if (magnitude>0 || this.lock) {
           const aim=this.lock ? angle : Math.atan2(dir.x,dir.z)
           this.playerYaw += wrap(aim-this.playerYaw)*Math.min(1,dt*16)
         }
@@ -361,7 +363,7 @@ export class Battle {
           this.setPlayer('charge')
           this.fx.sound('sword-charge',this.p)
         } else {
-          pose=this.guard?'guard':magnitude>.045?'run':'idle'
+          pose=this.guard?'guard':magnitude>0?'run':'idle'
           this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk)*dt,.44,this.m,this.bossGroundRadius)
         }
       }
@@ -423,7 +425,7 @@ export class Battle {
       } else if (pose!=='rise' && this.pt<.24) this.moveEntity(this.p,this.shove,(pose==='down'?5:3)*dt,.44,this.m,this.bossGroundRadius)
       if (phase>=1) this.setPlayer(pose==='down'?'rise':'free')
     }
-    this.hunter.root.rotation.y=this.playerYaw
+    this.orientPlayerModel(pose,dir,dt)
     if(magic) {
       const hopProgress=clamp(this.pt/emberHop.moveDuration,0,1)
       this.flareModel!.root.position.y=this.playerState==='skill' ? .32*Math.sin(Math.PI*hopProgress) : 0
@@ -466,6 +468,24 @@ export class Battle {
     this.hunter.blade(this.bladeA,this.bladeB)
     if (pose==='swing' && phase>.98 && phase<1.99) this.fx.blade(this.bladeA,this.bladeB,this.charged && this.power>1)
     else this.fx.endBlade()
+  }
+  private orientPlayerModel(pose:HunterPose, direction:Vector3, dt:number) {
+    const rotation=this.hunter.root.rotation
+    if (this.lock || this.playerState!=='free' || (pose!=='run' && pose!=='idle')) {
+      this.walkVisual=undefined
+      rotation.y=this.playerYaw
+      return
+    }
+    if (pose==='run') {
+      const heading=Math.atan2(direction.x,direction.z)
+      if (!this.walkVisual || Math.abs(wrap(heading-this.walkVisual.target))>.08) {
+        this.walkVisual={target:heading,remaining:.065}
+      } else this.walkVisual.target=heading
+    }
+    if (!this.walkVisual) return
+    const {target,remaining}=this.walkVisual
+    rotation.y+=wrap(target-rotation.y)*(remaining>dt?dt/remaining:1)
+    this.walkVisual.remaining=Math.max(0,remaining-dt)
   }
   private beginSkill(direction:Vector3,magnitude:number) {
     const magic=this.flare
@@ -549,7 +569,7 @@ export class Battle {
   private startDodge(direction: Vector3, magnitude: number) {
     this.setPlayer('dodge')
     this.fx.sound('dodge',this.p)
-    this.dodgeBack=magnitude<=.13
+    this.dodgeBack=magnitude===0
     if (this.dodgeBack) forward(this.playerYaw,this.roll).negate()
     else {
       this.roll.copy(direction).normalize()

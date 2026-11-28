@@ -4,6 +4,9 @@ import { BattleAudio } from './battle-audio'
 import { HuntCamera } from './camera'
 import { ContactShadow } from './contact'
 import { ControlLayout } from './control-layout'
+import { Joystick } from './joystick'
+import { JoystickEditor } from './joystick-editor'
+import { JoystickPreferences } from './joystick-settings'
 import { greatsword, tidebeast, type MonsterData } from './config'
 import { Effects } from './effects'
 import { DuoBattle } from './duo/battle'
@@ -47,7 +50,10 @@ const game=document.querySelector<HTMLElement>('#game')!
 const landscape=matchMedia('(orientation: landscape)')
 let portraitBlocked=false
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
-const input=new Controls(canvas)
+const joystickPreferences=new JoystickPreferences()
+const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,
+  document.querySelector('#stick')!,()=>input.enabled)
+const input:Controls=new Controls(canvas,joystick)
 const audio=new BattleAudio()
 const ratios={low:.78,medium:1.16,high:1.78}
 let quality: Quality=input.coarse?'low':'high'
@@ -88,7 +94,8 @@ const step=battleStep
 const ui=new Interface(tidebeast,greatsword,input.coarse,command,applyQuality,chooseDifficulty,chooseMonster,audio,chooseHunter)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
-const controlsLayout=new ControlLayout(() => switchTo('title'))
+const controlsLayout=new ControlLayout(() => switchTo('title'),joystickPreferences,joystick)
+const joystickEditor=new JoystickEditor(joystickPreferences,controlsLayout,()=>switchTo('settings'))
 const targeting=new TargetControls(model => {
   if (screen!==null || !landscape.matches) return
   battle.selectLockTarget(model,true)
@@ -97,6 +104,12 @@ updateViewport()
 landscape.addEventListener('change',updateViewport)
 window.addEventListener('resize',updateViewport)
 window.visualViewport?.addEventListener('resize',updateViewport)
+const resetForRotation=()=>{ input.clear(); joystickEditor.resetInput() }
+window.screen.orientation?.addEventListener('change',resetForRotation)
+window.addEventListener('orientationchange',resetForRotation)
+window.addEventListener('blur',()=>joystickEditor.resetInput())
+window.addEventListener('pagehide',()=>joystickEditor.resetInput())
+document.addEventListener('visibilitychange',()=>{ if(document.hidden) joystickEditor.resetInput() })
 
 const atTitle=()=>screen==='title'
 
@@ -109,6 +122,7 @@ function switchTo(next: Screen | null) {
   dirty=true
   targeting.clear()
   if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  joystickEditor.close()
   ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult)
   if (next==='layout') {
     targeting.render(battle)
@@ -117,6 +131,10 @@ function switchTo(next: Screen | null) {
   } else {
     controlsLayout.close()
     controlsLayout.refresh()
+  }
+  if (next==='joystick') {
+    const targetCount=settingsFrom==='paused'?Math.max(1,battle.sceneModels.length):2
+    joystickEditor.open(document.querySelector('#panel')!,targetCount)
   }
   if(next===null) targeting.render(battle)
   playStartCue()
@@ -331,6 +349,7 @@ function command(action: Command) {
         switchTo('settings')
       }
       break
+    case 'joystick': if(screen==='settings') switchTo('joystick'); break
     case 'back': switchTo(screen==='settings'?settingsFrom:helpFrom); break
   }
 }
@@ -338,6 +357,7 @@ function updateViewport() {
   const blocked=!landscape.matches
   if(blocked!==portraitBlocked) {
     portraitBlocked=blocked
+    joystickEditor.resetInput()
     game.inert=blocked
     input.clear()
     input.enabled=!blocked && screen===null
@@ -357,6 +377,7 @@ function updateViewport() {
 
 function resize() {
   controlsLayout.refresh()
+  joystickEditor.refresh()
   if(!renderer || !camera) return
   const w=game.clientWidth,h=game.clientHeight
   if (!w || !h) return
@@ -459,7 +480,7 @@ function fail(error: unknown) {
   console.error(error)
   audio.pauseMusic(); audio.stopEffects()
   screen='error'; input.clear(); input.enabled=false
-  targeting.clear(); controlsLayout.close()
+  targeting.clear(); controlsLayout.close(); joystickEditor.close()
   ui.show('error',quality,undefined,error instanceof Error?error.message:'3Dデータを読み込めなかった。')
 }
 async function init() {
