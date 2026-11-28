@@ -178,7 +178,7 @@ export class Battle {
     }
   }
 
-  // Paired hunts share one player controller. Each opponent keeps its own attack clock and HP.
+  // Multi-monster hunts share one player controller. Each opponent keeps its own attack clock and HP.
   stepAsOpponent(host:Battle,dt:number,mayStartAttack:boolean) {
     this.playerHost=host
     this.mayStartAttack=mayStartAttack
@@ -223,6 +223,7 @@ export class Battle {
   get questData() { return this.monster.data }
   get cameraMonster() { return this.monster }
   get sceneModels():readonly MonsterModel[] { return [this.monster] }
+  get primaryBossHealth() { return {name:this.monster.data.name,hp:this.bossHp,max:this.monster.data.hp} }
   get secondaryBossHealth(): {name:string; hp:number; max:number} | undefined { return undefined }
   protected get usesPrimaryHurtbox() { return true }
 

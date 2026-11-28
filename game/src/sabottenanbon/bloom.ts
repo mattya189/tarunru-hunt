@@ -33,11 +33,11 @@ export class BreathBloom {
     this.final.setPixelRatio(ratio)
     this.final.setSize(w,h)
   }
-  render(layer:Group,strength:number) {
+  render(layers:readonly Group[],strength:number) {
     const mask=this.camera.layers.mask
     const background=this.scene.background
     const shadows=this.renderer.shadowMap.needsUpdate
-    layer.traverse(object=>object.layers.enable(effectLayer))
+    for(const layer of layers) layer.traverse(object=>object.layers.enable(effectLayer))
     this.camera.layers.set(effectLayer)
     this.scene.background=black
     this.renderer.shadowMap.needsUpdate=false

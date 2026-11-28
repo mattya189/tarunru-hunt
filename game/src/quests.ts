@@ -9,6 +9,7 @@ import { kouencho } from './kouencho/config'
 import { wanda } from './wanda/config'
 import { kouper } from './kouper/config'
 import { paperAndRaven } from './duo/config'
+import { cactusRevenge } from './sabottenanbon/revenge-config'
 
 export const difficultyInfo = {
   1: { name: '★1', description: '初級' },
@@ -24,6 +25,7 @@ interface HuntQuest {
   monster: MonsterData
   name: string
   difficulty: Difficulty
+  event?: true
   icon: string
   companionIcon?:string
   targets?:readonly string[]
@@ -137,6 +139,15 @@ export const quests: readonly HuntQuest[] = [
       '三連天空波は足元に波が届く瞬間に回避。急降下は予告線の横に抜けるか、ガードでしのぐ。',
       '天空崩壊では青緑の安全地帯に入る。天皇終焉陣では光線と一緒に時計回りに動き、最後の紫の円から離れる。',
       'どちらの必殺技も、終了後に3秒の反撃チャンスがある。',
+    ],
+  },
+  {
+    monster: cactusRevenge, name:cactusRevenge.name, difficulty:4, event:true, icon:'sabottenanbon',
+    targets:['サボッテンアンボン（通常）×3'],
+    attacks:'三連棘、正面ブレス、回転ブレスと棘の一斉爆発',
+    advice:[
+      '3体が同時に出現する。移動は約2.6倍、攻撃は1.45倍速。直撃すると満タンからでも瀕死になる。',
+      '照準は番号付きで個別に切り替えられる。3体を視界に入れながら、1体ずつ倒して数を減らそう。',
     ],
   },
   {

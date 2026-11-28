@@ -6,7 +6,7 @@
     "model": "models/hunter/moss_knight_greatsword.glb",
     "unlock": {
       "type": "event_quest",
-      "questId": null
+      "questId": "cactus-revenge"
     }
   }
 ]

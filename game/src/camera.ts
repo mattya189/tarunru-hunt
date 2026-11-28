@@ -36,6 +36,12 @@ export class HuntCamera {
     this.manualLookHold = 0
     this.update(1,battle,0,0,true)
   }
+  previewHunter(position:Vector3) {
+    this.target.copy(position).add(new Vector3(0,1.14,0))
+    this.camera.position.set(position.x+1.1,position.y+1.75,position.z-4.6)
+    this.target.x+=this.camera.aspect*.86
+    this.camera.lookAt(this.target)
+  }
   update(dt: number, battle: Battle, lookX: number, shake: number, snap = false, showcase = 0) {
     const camera=this.camera, portrait=camera.aspect<1
     const fieldCamera=this.arena.data.camera

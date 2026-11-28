@@ -18,6 +18,7 @@ export class SabotBattle extends Battle {
   private rageAttacks=0
   private lastMove?:SabotAttack
   private standingUp=false
+  private opponentCleared=false
   private readonly previousHunter=new Vector3()
 
   attachRuntime(runtime:AttackRuntime) { this.runtime=runtime }
@@ -27,13 +28,21 @@ export class SabotBattle extends Battle {
   override reset() {
     super.reset()
     this.runtime?.clear()
+    this.opponentCleared=false
     this.readyAt={attack_01:0,attack_05:0,special_01:0}
     this.rageAttacks=0; this.lastMove=undefined; this.standingUp=false
   }
   override update(dt:number,input:Controls,yaw:number) {
-    this.previousHunter.copy(this.p)
+    this.trackHunter()
     super.update(dt,input,yaw)
     if(this.outcome && this.outcomeTime===0) this.runtime.clear()
+  }
+  trackHunter() { this.previousHunter.copy(this.p) }
+  protected override afterOpponentStep() {
+    if(this.outcome && !this.opponentCleared) {
+      this.runtime.clear()
+      this.opponentCleared=true
+    }
   }
   protected override canInterruptBoss() {
     const run=this.runtime.active
