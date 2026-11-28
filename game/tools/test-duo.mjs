@@ -6,7 +6,9 @@ const browser=await chromium.launch({
   executablePath,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader'],
 })
 try {
-  const context=await browser.newContext({...devices['iPhone 13'],viewport:{width:390,height:744}})
+  const portrait={width:390,height:744}
+  const landscape={width:744,height:390}
+  const context=await browser.newContext({...devices['iPhone 13'],viewport:portrait})
   const page=await context.newPage()
   const errors=[]
   const rankingCalls=[]
@@ -20,6 +22,9 @@ try {
     })
   })
   await page.goto((process.env.HUNT_URL??'http://127.0.0.1:5173')+'/?test')
+  await page.getByText('画面を横にしてください').waitFor()
+  assert.equal(await page.locator('#game').evaluate(game=>game.inert),true)
+  await page.setViewportSize(landscape)
   await page.getByRole('button',{name:'狩りに出る'}).click()
   await page.locator('[data-hunter="greatsword"]').click()
   await page.locator('[data-difficulty="4"]').click()
@@ -29,6 +34,14 @@ try {
   assert.match(await page.locator('#panel').innerText(),/古代神殿跡地/)
   await page.locator('[data-cmd="start"]').click()
   await page.locator('[data-action="dodge"]').waitFor({timeout:45000})
+  await page.setViewportSize(portrait)
+  await page.waitForFunction(()=>document.querySelector('#game').inert)
+  assert.equal(await page.evaluate(()=>huntTest.input.enabled),false)
+  const elapsed=await page.evaluate(()=>huntTest.battle.elapsed)
+  await page.evaluate(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))
+  assert.equal(await page.evaluate(()=>huntTest.battle.elapsed),elapsed)
+  await page.setViewportSize(landscape)
+  await page.waitForFunction(before=>huntTest.input.enabled && huntTest.battle.elapsed>before,elapsed)
   assert.equal(await page.locator('#boss-name').innerText(),'コウパートイパー')
   assert.equal(await page.locator('#second-boss-name').innerText(),'テラキュラーレイヴン')
   assert.equal(await page.locator('#boss-hp').getAttribute('aria-valuemax'),'2400')

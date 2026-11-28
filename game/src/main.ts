@@ -44,6 +44,7 @@ import './style.css'
 
 const game=document.querySelector<HTMLElement>('#game')!
 const landscape=matchMedia('(orientation: landscape)')
+let portraitBlocked=false
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
 const input=new Controls(canvas)
 const audio=new BattleAudio()
@@ -56,6 +57,7 @@ try {
 
 let screen: Screen | null='loading'
 let helpFrom: Screen='title'
+let settingsFrom: 'title' | 'paused'='title'
 let wideTouch=false
 let rankingFrom: 'title' | 'quest' | 'victory'='title'
 let difficulty: Difficulty=1
@@ -87,7 +89,7 @@ ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
 const controlsLayout=new ControlLayout(() => switchTo('title'))
 const targeting=new TargetControls(model => {
-  if (screen!==null) return
+  if (screen!==null || !landscape.matches) return
   battle.selectLockTarget(model,true)
 }, () => controlsLayout.refresh())
 updateViewport()
@@ -96,10 +98,10 @@ window.addEventListener('resize',updateViewport)
 window.visualViewport?.addEventListener('resize',updateViewport)
 
 function switchTo(next: Screen | null) {
-  if(next===null) audio.resume()
+  if(next===null && landscape.matches) audio.resume()
   else { audio.pauseMusic(); audio.stopEffects() }
   screen=next
-  input.clear(); input.enabled=next===null
+  input.clear(); input.enabled=next===null && landscape.matches
   accumulator=0
   dirty=true
   targeting.clear()
@@ -114,12 +116,14 @@ function switchTo(next: Screen | null) {
     controlsLayout.refresh()
   }
   if(next===null) targeting.render(battle)
-  if(next===null && startCuePending) {
-    startCuePending=false
-    audio.play('quest-start')
-  }
+  playStartCue()
   if(next==='victory') audio.play('quest-clear')
   if(next==='failure') audio.play('quest-failed')
+}
+function playStartCue() {
+  if (screen!==null || !landscape.matches || !startCuePending) return
+  startCuePending=false
+  audio.play('quest-start')
 }
 function arenaFor(id?:FieldId) {
   const config=fieldFor(id)
@@ -232,7 +236,7 @@ function chooseMonster(id:string) {
   switchTo('quest')
 }
 async function startHunt() {
-  if(screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure') return
+  if(!landscape.matches || (screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start()
@@ -280,6 +284,7 @@ async function startHunt() {
   } catch(error) { fail(error) }
 }
 function command(action: Command) {
+  if(!landscape.matches) return
   if(action==='refresh') { location.reload(); return }
   if(!battle) return
   switch(action) {
@@ -316,10 +321,27 @@ function command(action: Command) {
       if (screen==='title') switchTo('layout')
       break
     case 'help': helpFrom=screen==='paused'?'paused':'title'; switchTo('help'); break
-    case 'back': switchTo(helpFrom); break
+    case 'settings':
+      if(screen==='title' || screen==='paused') {
+        settingsFrom=screen
+        switchTo('settings')
+      }
+      break
+    case 'back': switchTo(screen==='settings'?settingsFrom:helpFrom); break
   }
 }
 function updateViewport() {
+  const blocked=!landscape.matches
+  if(blocked!==portraitBlocked) {
+    portraitBlocked=blocked
+    game.inert=blocked
+    input.clear()
+    input.enabled=!blocked && screen===null
+    accumulator=0
+    latest=performance.now()
+    if(blocked) { audio.pauseMusic(); audio.stopEffects() }
+    else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
+  }
   const next=input.coarse && landscape.matches
   if (next!==wideTouch) {
     wideTouch=next
@@ -331,7 +353,7 @@ function updateViewport() {
 
 function resize() {
   controlsLayout.refresh()
-  if(!renderer) return
+  if(!renderer || !camera) return
   const w=game.clientWidth,h=game.clientHeight
   if (!w || !h) return
   dirty=true
@@ -370,6 +392,7 @@ function frame(now: number) {
   if(screen==='error') return
   requestAnimationFrame(frame)
   const dt=Math.min(.07,Math.max(0,(now-latest)/1000)); latest=now
+  if(!landscape.matches) return
   if(input.take('pause') && battle && !battle.outcome) {
     if(screen===null) switchTo('paused')
     else if(screen==='paused') switchTo(null)
@@ -458,16 +481,16 @@ async function init() {
     applyQuality(quality)
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden) { audio.pauseMusic(); audio.stopEffects() }
-      else if(screen===null && !battle.outcome) audio.resume()
+      else if(screen===null && landscape.matches && !battle.outcome) audio.resume()
     })
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault()
       fail(new Error('WebGLの描画が停止した。再読み込みで復帰できる。'))
     })
-    document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&!battle.outcome) switchTo('paused') })
+    document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&landscape.matches&&!battle.outcome) switchTo('paused') })
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
     const recoverAudio=()=>{
-      if (screen===null && !battle.outcome) audio.resume()
+      if (screen===null && landscape.matches && !battle.outcome) audio.resume()
     }
     window.addEventListener('pointerup',recoverAudio)
     window.addEventListener('keydown',recoverAudio)

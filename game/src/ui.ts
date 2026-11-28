@@ -10,8 +10,8 @@ import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } fro
 import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'loading' | 'title' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout'
-export type Command = 'start' | 'resume' | 'title' | 'help' | 'back' | 'retry' | 'refresh' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout'
+export type Screen = 'loading' | 'title' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout'
+export type Command = 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い'}
@@ -65,12 +65,6 @@ export class Interface {
       if(display) display.value=`${this.audio.volume(bus)}%`
     })
     this.panel.addEventListener('click',e => {
-      const anchor=(e.target as HTMLElement).closest<HTMLAnchorElement>('.guide-header a')
-      if(anchor) {
-        e.preventDefault()
-        this.panel.querySelector(anchor.hash)?.scrollIntoView({block:'start'})
-        return
-      }
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if (!button) return
       const level=difficulties.find(level=>String(level)===button.dataset.difficulty)
@@ -126,9 +120,8 @@ export class Interface {
       <div class="volume-settings">${volume('bgm','BGM音量')}${volume('sfx','効果音音量')}</div></div>`
     if (screen==='loading') this.panel.innerHTML='<div class="eyebrow">MEGANE HUNT</div><h1>メガネハント</h1><p role="status">闘技場を読み込み中…</p><div class="loading-line"></div>'
     if (screen==='title') this.panel.innerHTML=`
-      <div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1>
-      <div class="menu-actions">${button('hunters','狩りに出る',true)}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('layout','操作配置')}</div>
-      <details class="menu-disclosure"><summary>画質・音量</summary>${settings}</details>`
+      <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
+      <div class="menu-actions title-actions">${button('hunters','狩りに出る',true)}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('layout','操作配置')}${button('settings','画質・音量')}</div>`
     const icon=(quest:(typeof quests)[number])=>{
       const [first,second]=questIcons(quest)
       return second
@@ -153,11 +146,11 @@ export class Interface {
       this.panel.innerHTML=`
         <h2>${difficultyInfo[difficulty].name}のモンスター</h2>
         <ul class="quest-list" data-difficulty="${difficulty}" aria-label="討伐対象"></ul>
-        <div class="menu-actions">${button('difficulty','戻る')}</div>`
+        <div class="selection-footer">${button('difficulty','戻る')}</div>`
       const candidates=quests.filter(quest=>quest.difficulty===difficulty)
       const list=this.panel.querySelector('.quest-list')!
       const counts=monsterPlayerCounts()
-      this.paginate(controls=>list.after(controls),candidates.length,6,this.monsterPage,(start,end,page)=>{
+      this.paginate(controls=>this.panel.querySelector('.selection-footer')!.append(controls),candidates.length,6,this.monsterPage,(start,end,page)=>{
         this.monsterPage=page
         list.innerHTML=candidates.slice(start,end).map(quest=>
           `<li><button class="secondary quest-row" data-monster="${quest.monster.id}">${icon(quest)}<span class="quest-name"><strong>${quest.name}</strong>${count(quest.monster.id)}</span></button></li>`).join('')
@@ -168,7 +161,7 @@ export class Interface {
       const dedicated=screen==='boss-rankings'
       this.panel.innerHTML=`
         <h2>世界ランキング</h2>
-        <div class="ranking-target">
+        <div class="ranking-filters"><div class="ranking-target">
           ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
             <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${quests.map(quest=>
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
@@ -176,9 +169,9 @@ export class Interface {
         </div>
         <div class="ranking-hunters settings"><div role="group" aria-label="ランキングの部門">${(Object.keys(hunterLabels) as HunterId[]).map(id=>
           `<button type="button" data-ranking-hunter="${id}" aria-pressed="${id===hunter}">${hunterLabels[id]}</button>`).join('')}</div></div>
+        <small class="ranking-rule">一時停止中も計測</small></div>
         <div id="ranking-list" aria-live="polite"></div>
-        <div class="ranking-footer">${button('ranking-back','戻る')}</div>
-        <small class="ranking-rule">一時停止中も計測</small>`
+        <div class="ranking-footer">${button('ranking-back','戻る')}</div>`
       const list=select('ranking-list')
       const footer=this.panel.querySelector('.ranking-footer')!
       const boss=this.panel.querySelector<HTMLSelectElement>('#ranking-boss')
@@ -214,27 +207,45 @@ export class Interface {
         </dl>
         <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${button('boss-rankings','ランキング')}${button('monsters','戻る')}</div>`
     }
-    if (screen==='quest-guide') this.panel.innerHTML=`
-      <h2>${selected.name}</h2>
-      ${selected.englishName?`<small>${selected.englishName}</small>`:''}
-      <dl class="quest-facts">
-        ${selected.species?`<div><dt>種族・属性</dt><dd>${selected.species}</dd></div>`:''}
-        <div><dt>主な攻撃</dt><dd>${selected.attacks}</dd></div>
-      </dl>
-      <ul class="quest-tips">${selected.advice.map(tip=>`<li>${tip}</li>`).join('')}</ul>
-      <div class="menu-actions">${button('quest','戻る')}</div>`
-    if (screen==='paused') this.panel.innerHTML=`<div class="eyebrow">PAUSE</div><h2>一時停止</h2><dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl><div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${button('title','タイトルへ')}</div>${settings}`
-    if (screen==='help') this.panel.innerHTML=controlsGuide()
+    if (screen==='quest-guide') {
+      this.panel.innerHTML=`
+        <h2>${selected.name}</h2>
+        <div class="quest-guide-content" aria-live="polite"></div>
+        <div class="selection-footer">${button('quest','戻る')}</div>`
+      const content=this.panel.querySelector('.quest-guide-content')!
+      const overview=`${selected.englishName?`<small>${selected.englishName}</small>`:''}
+        <dl class="quest-facts">
+          ${selected.species?`<div><dt>種族・属性</dt><dd>${selected.species}</dd></div>`:''}
+          <div><dt>主な攻撃</dt><dd>${selected.attacks}</dd></div>
+        </dl>`
+      const pages=[overview]
+      for(let start=0;start<selected.advice.length;start+=2) {
+        pages.push(`<ul class="quest-tips">${selected.advice.slice(start,start+2).map(tip=>`<li>${tip}</li>`).join('')}</ul>`)
+      }
+      this.paginate(controls=>this.panel.querySelector('.selection-footer')!.append(controls),pages.length,1,0,start=>{
+        content.innerHTML=pages[start]
+      })
+    }
+    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2><dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl><div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${button('title','タイトルへ')}${button('settings','画質・音量')}</div>`
+    if (screen==='settings') this.panel.innerHTML=`<h2>画質・音量</h2>${settings}<div class="menu-actions">${button('back','戻る')}</div>`
+    if (screen==='help') {
+      this.panel.innerHTML=controlsGuide()
+      const sections=[...this.panel.querySelectorAll<HTMLElement>('.guide-article section')]
+      this.paginate(controls=>this.panel.querySelector('.guide-footer')!.append(controls),sections.length,1,0,start=>{
+        sections.forEach((section,index)=>section.hidden=index!==start)
+        this.panel.scrollTop=0
+      })
+    }
     if (screen==='victory' || screen==='failure') {
       const victory=screen==='victory'
       const difference=clear?.previousBest===undefined?undefined:clear.time-clear.previousBest
       const record=difference===undefined?'初クリア':difference===0?'自己ベストと同タイム':
         difference<0?`自己ベスト更新 · −${rankingTime(-difference)}`:`自己ベストとの差 +${rankingTime(difference)}`
       this.panel.innerHTML=`
-        <h2>${victory?'討伐成功':'討伐失敗'}</h2>
-        <p class="result-target">${selected.name} · ${hunterLabels[hunter]}</p>
-        <p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
-        ${victory && clear?`<p class="result-record">${record}</p>`:''}
+        <div class="result-heading"><h2>${victory?'討伐成功':'討伐失敗'}</h2>
+        <p class="result-target">${selected.name} · ${hunterLabels[hunter]}</p></div>
+        <div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
+        ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>
         <div class="menu-actions compact-actions">${button('retry','再戦',true)}${button('monsters','選択へ')}${victory?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
         ${victory?'<div id="ranking-result"></div>':''}`
     }
@@ -301,7 +312,11 @@ export class Interface {
         for(let index=start;index<end;index++) {
           const score=scores[index]
           const row=body.insertRow()
-          for(const value of [String(index+1),score.nickname,rankingTime(score.time_ms)]) row.insertCell().textContent=value
+          row.insertCell().textContent=String(index+1)
+          const nickname=row.insertCell()
+          nickname.textContent=score.nickname
+          nickname.title=score.nickname
+          row.insertCell().textContent=rankingTime(score.time_ms)
         }
       })
     } catch {

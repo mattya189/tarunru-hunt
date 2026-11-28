@@ -19,7 +19,7 @@ html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; overscroll-
 body { position: fixed; inset: 0; display:grid; justify-items:center; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 body:not([data-screen="battle"]) { touch-action: pan-y; }
 #game {
-  position: relative; width: min(100%, 75vh); width: min(100%, 75dvh);
+  position: relative; width: 100%;
   height: 100%; height: 100dvh; overflow: hidden; isolation: isolate; container-type: inline-size;
 }
 #view, #shade, #hud, #menu { position: absolute; inset: 0; }
@@ -33,13 +33,44 @@ body:is([data-screen="paused"],[data-screen="help"],[data-screen="victory"],[dat
 }
 button { font: inherit; cursor: pointer; color: inherit; -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 2px solid #ffe3a6; outline-offset: 3px; }
-#menu { display:flex; align-items:flex-end; padding:var(--top) var(--right) max(56px,calc(var(--bottom) + 37px)) max(22px,var(--left)); }
-.menu-card { width: min(480px, 100%); max-height: calc(100dvh - var(--top) - max(56px,calc(var(--bottom) + 37px))); overflow-y: auto; overscroll-behavior: contain; padding: 4px; touch-action: pan-y; scrollbar-width: thin; }
-@media (orientation: landscape) {
-  .coarse #game { width:100%; }
-  .coarse #menu { padding-bottom:max(32px, calc(var(--bottom) + 17px)); }
-  .coarse .menu-card { max-height:calc(100dvh - var(--top) - max(32px, calc(var(--bottom) + 17px))); }
+#rotate-device { display:none; position:absolute; inset:0; }
+@media (orientation:portrait) {
+  #game { visibility:hidden; }
+  #rotate-device {
+    display:grid; align-content:center; justify-items:center; gap:16px; text-align:center;
+    padding:var(--top) var(--right) var(--bottom) var(--left);
+    background:radial-gradient(ellipse at center,#26362e,#111916 70%);
+  }
+  #rotate-device h1 { margin:0; font-size:clamp(21px,6vw,34px); line-height:1.25; }
+  #rotate-device p { margin:0; }
+  .rotate-icon {
+    display:block; width:60px; height:38px; border:2px solid var(--gold);
+    border-radius:8px; transform:rotate(-12deg); position:relative;
+  }
+  .rotate-icon::after {
+    content:""; position:absolute; right:4px; top:50%; width:3px; height:12px;
+    border-radius:2px; background:var(--gold); transform:translateY(-50%);
+  }
 }
+#menu {
+  display:grid; place-items:center; padding:var(--top) var(--right) var(--bottom) var(--left);
+}
+.menu-card {
+  width:min(860px,100%); max-height:100%; min-height:0; overflow-y:auto;
+  display:grid; gap:clamp(6px,2dvh,16px); align-content:start; overscroll-behavior:contain;
+  padding:clamp(10px,3dvh,24px) clamp(12px,3cqw,32px);
+  border:1px solid #d9bd8359; border-radius:10px;
+  background:linear-gradient(125deg,#202a24f5,#111916f5);
+  box-shadow:0 12px 45px #0b130d77; touch-action:pan-y;
+}
+.menu-card > h2 { margin:0; font-size:clamp(22px,8dvh,40px); line-height:1.15; }
+#menu:is([data-screen="title"],[data-screen="loading"]) { place-items:center start; }
+#menu:is([data-screen="title"],[data-screen="loading"]) .menu-card {
+  width:min(560px,100%); background:linear-gradient(125deg,#1c2723f5,#111916d9);
+}
+.title-heading h1 { margin:8px 0 0; font-size:clamp(32px,15dvh,68px); }
+.title-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.title-actions .primary { grid-column:1 / -1; }
 .eyebrow { display: flex; align-items: center; gap: 13px; color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: .22em; }
 .eyebrow::before { content:""; width: 31px; height: 1px; background: currentColor; }
 h1,h2 { margin: 17px 0 16px; font-family: "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif; font-weight: 800; color: var(--paper); text-shadow: 0 4px 24px #141b189c; }
@@ -53,15 +84,13 @@ p { color: var(--muted); font-size: .94rem; margin: 12px 0 22px; line-height: 1.
 .primary span { font-size: 1.15rem; }
 .primary:hover { background: #ffe0a9; }
 .secondary:hover { background: #414637; }
-.site-mark { position: absolute; bottom: var(--bottom); right: var(--right); font-size: 10px; font-weight: 850; letter-spacing: .28em; color:#faf0d8; opacity:.77; text-shadow: 0 2px 6px #152018; pointer-events: none; }
-.site-mark span { color: var(--gold); }
-.options { display:flex; flex-wrap:wrap; gap:8px 18px; margin-top:22px; }
+.options { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 18px; align-items:center; }
 .settings { display: flex; align-items: center; gap: 9px; color: #d0c7b0; font-size: 12px; }
 .settings div { display: flex; }
 .settings button { min-width: 36px; min-height: 35px; background: #252d248a; border: 1px solid #d9bd8345; }
 .settings button[aria-pressed="true"] { color: var(--ink); background: #d7b67f; }
 .bgm-settings button { min-width:44px; min-height:44px; }
-.volume-settings { display:grid; flex-basis:100%; max-width:320px; gap:3px; }
+.volume-settings { display:grid; grid-column:2; grid-row:1 / span 2; max-width:420px; gap:3px; }
 .volume-setting { display:grid; grid-template-columns:5.2rem minmax(72px,1fr) 4ch; align-items:center; column-gap:10px; font-size:.75rem; color:#d0c7b0; }
 .volume-setting input { width:100%; min-height:34px; margin:0; accent-color:var(--gold); touch-action:manipulation; }
 .volume-setting output { text-align:right; font-variant-numeric:tabular-nums; }
@@ -234,8 +263,9 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 }
 @media (prefers-reduced-motion: reduce) { .gauge i { transition:none; } }
 
-.difficulty-list,.quest-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:0 0 12px; }
-.difficulty-button { display:flex; align-items:center; gap:18px; text-align:left; }
+.difficulty-list,.quest-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; }
+#menu[data-screen="hunters"] .difficulty-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
+.difficulty-button { display:grid; align-content:center; gap:4px; min-height:clamp(50px,20dvh,104px); text-align:left; }
 .difficulty-button strong,.quest-level { color:#edc582; }
 .difficulty-button strong { font-size:1.08rem; }
 .quest-list { list-style:none; padding:0; }
@@ -247,37 +277,55 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .quest-name .player-count,.player-count-note { color:var(--muted); }
 .player-count-note { font-size:.76rem; margin:6px 0 12px; }
 .quest-heading,.ranking-monster { display:flex; align-items:center; gap:13px; }
-.quest-heading .quest-icon { width:clamp(66px,18cqw,90px); height:auto; flex:none; }
+.quest-heading .quest-icon { width:clamp(54px,20dvh,90px); height:auto; flex:none; }
 .quest-heading h2 { margin:3px 0 0; font-size:clamp(23px,4.5cqw,39px); line-height:1.16; letter-spacing:.01em; }
 .quest-level { font-weight:750; font-size:.9rem; }
-.quest-facts { max-width:none; margin:10px 0; }
+.quest-facts { max-width:none; margin:0; }
+#menu[data-screen="quest"] .quest-facts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:18px; }
+.quest-guide-content dd { font-size:.84rem; }
 .quest-facts div { padding:6px 0; }
 .quest-facts dd { overflow-wrap:anywhere; }
-.quest-tips { padding-inline-start:1.25rem; line-height:1.55; }
+.quest-tips { padding-inline-start:1.25rem; margin:0; font-size:.87rem; line-height:1.4; }
 .quest-tips li+li { margin-top:6px; }
-.compact-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; }
-.compact-actions .primary { grid-column:1 / -1; }
+.compact-actions { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.compact-actions .primary { min-width:0; gap:6px; }
 .compact-actions .secondary { padding-inline:4px; letter-spacing:0; }
 .page-controls { display:flex; align-items:center; justify-content:center; gap:12px; margin:8px 0 12px; }
+.selection-footer,.guide-footer { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+.selection-footer .page-controls,.guide-footer .page-controls { margin:0; }
 .page-controls button:disabled { opacity:.45; cursor:default; }
 .menu-disclosure { margin-top:8px; }
 .menu-disclosure summary { width:fit-content; min-height:44px; padding:12px 4px; color:var(--muted); font-size:.85rem; cursor:pointer; }
 .menu-disclosure .options { margin-top:4px; }
-.result-target,.result-record { margin:4px 0 12px; }
+.result-target,.result-record { margin:0; }
+.result-heading { display:flex; flex-wrap:wrap; gap:8px 16px; justify-content:space-between; align-items:baseline; }
+.result-heading h2 { margin:0; font-size:clamp(22px,8dvh,40px); }
+.result-summary { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 16px; }
 .result-time { margin:0; color:var(--paper); font-size:clamp(32px,11cqw,58px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1.12; }
-@media (max-width:380px) {
-  .difficulty-button { gap:6px; padding-inline:8px; }
+#menu:is([data-screen="rankings"],[data-screen="boss-rankings"]) .menu-card {
+  grid-template-columns:minmax(160px,1fr) minmax(0,2fr); align-items:start;
+}
+#menu:is([data-screen="rankings"],[data-screen="boss-rankings"]) h2,
+.ranking-footer { grid-column:1 / -1; }
+.ranking-field { text-overflow:ellipsis; }
+.ranking-table td:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.ranking-entry { margin:0; }
+.ranking-entry label { flex-basis:auto; }
+#menu[data-screen="paused"] dl { margin:0; }
+@media (orientation:landscape) and (max-height:330px) {
+  .ranking-table th,.ranking-table td { padding-block:3px; }
+  .ranking-hunters button,.ranking-target select { min-height:38px; }
+  .ranking-rule { margin-top:2px; }
+  .ranking-note { margin:2px 0 6px; }
+  .menu-disclosure,.menu-disclosure summary { margin:0; }
+  .menu-disclosure summary { min-height:38px; padding-block:8px; }
+}
+@media (orientation:landscape) and (max-width:520px) {
+  .quest-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .quest-row { grid-template-columns:30px minmax(0,1fr); }
   .quest-row .quest-icon { width:30px; height:30px; }
+  .compact-actions { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
-@media (orientation:portrait) {
-  #menu { padding-bottom:calc(var(--bottom) + 18px); padding-left:var(--left); justify-content:center; }
-  .menu-card { max-height:calc(100dvh - var(--top) - var(--bottom) - 18px); }
-  #menu:is([data-screen="hunters"],[data-screen="difficulty"],[data-screen="monsters"],[data-screen="quest-guide"],[data-screen="victory"],[data-screen="failure"],[data-screen="rankings"],[data-screen="boss-rankings"]) h2 {
-    margin:4px 0 12px; font-size:clamp(23px,6cqw,35px); line-height:1.15;
-  }
-}
-
 #flare-status:not([hidden]) { display:flex; align-items:center; gap:6px; }
 #flare-status .energy { flex:1; height:7px; }
 #energy-value { font-size:10px; font-weight:800; color:#ffe0d6; font-variant-numeric:tabular-nums; white-space:nowrap; }
@@ -316,37 +364,42 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .duo-quest-icon img:first-child { top:0; left:0; }
 .duo-quest-icon img:last-child { bottom:0; right:0; }
 
-#menu[data-screen="help"] {
-  align-items:stretch; justify-content:center;
-  padding:var(--top) var(--right) var(--bottom) var(--left);
+#menu[data-screen="help"] .menu-card { width:min(960px,100%); }
+
+.guide-article { line-height:1.4; }
+.guide-article section:has(.guide-photo) {
+  display:grid; grid-template-columns:minmax(0,1fr) minmax(0,2.6fr);
+  gap:6px 14px; align-items:start;
 }
-#menu[data-screen="help"] .menu-card { max-height:none; width:min(560px,100%); background:#171f1d; padding:0; }
-#menu[data-screen="help"] .site-mark { display:none; }
-.guide-header {
-  display:grid; grid-template-columns:1fr auto; align-items:center; gap:6px 12px;
-  position:sticky; top:0; z-index:1; background:#202b25; padding:8px 12px 3px;
-  border-bottom:1px solid #675943;
-}
-.guide-header h2 { margin:0; font-size:clamp(24px,7cqw,34px); }
-.guide-header nav { grid-column:1/-1; display:grid; grid-template-columns:repeat(5,1fr); }
-.guide-header a {
-  display:grid; place-items:center; min-height:44px; text-align:center; color:#ffe0a9;
-  font-size:clamp(.72rem,3.3cqw,.9rem); text-decoration:none;
-}
-.guide-header a:focus-visible { outline:2px solid #ffe3a6; outline-offset:-2px; }
-.guide-article { padding:12px; line-height:1.65; }
-.guide-article section { scroll-margin-top:108px; padding-bottom:16px; }
-.guide-article section+section { border-top:1px solid #5f533f; padding-top:14px; }
-.guide-article h3 { margin:0 0 8px; color:var(--paper); font-size:1.16rem; }
-.guide-photo { margin:8px auto 14px; max-width:310px; text-align:center; }
-.guide-photo img { display:block; width:100%; height:auto; border:1px solid #77644a; border-radius:6px; }
-.guide-photo figcaption { font-size:.78rem; color:var(--muted); padding-top:5px; }
+.guide-article h2 { margin:0 0 4px; grid-column:1 / -1; color:var(--gold); font-size:clamp(19px,7dvh,32px); }
+.guide-photo { margin:0; display:grid; justify-items:center; text-align:center; }
+.guide-photo img { display:block; width:100%; height:clamp(56px,39dvh,230px); object-fit:contain; }
+.guide-photo figcaption { font-size:.72rem; color:var(--muted); padding-top:4px; }
 .guide-article dl { max-width:none; margin:0; }
-.guide-article dl div { gap:9px; }
+.guide-article dl div { gap:9px; padding-block:4px; }
 .guide-article dt { min-width:4.4em; color:var(--gold); font-weight:750; }
-.guide-article dd { font-size:.86rem; font-weight:450; }
-.guide-article ol { margin-block:10px; padding-inline-start:1.4rem; font-size:.9rem; }
-.guide-article li+li { margin-top:7px; }
-.guide-article caption { text-align:left; color:var(--gold); font-weight:750; }
-.guide-article p { margin-bottom:12px; }
+.guide-article dd,.guide-article p { font-size:.82rem; font-weight:450; }
+.guide-article ol { margin:0; padding-inline-start:1.15rem; font-size:.82rem; }
+.guide-article li+li { margin-top:5px; }
+.guide-article p { margin:0; }
+.guide-article th,.guide-article td { padding-block:2px; }
 .guide-article a { color:var(--gold); }
+
+@media (orientation:landscape) and (min-width:530px) {
+  #menu[data-screen="difficulty"] .difficulty-list { grid-template-columns:repeat(5,minmax(0,1fr)); }
+  #menu[data-screen="difficulty"] .difficulty-button { padding-inline:8px; overflow-wrap:anywhere; }
+}
+@media (orientation:landscape) and (max-height:300px) {
+  .menu-card { gap:6px; padding-block:8px; }
+  .difficulty-button { min-height:46px; }
+  .quest-row { padding:5px; font-size:.76rem; }
+  .quest-name { gap:2px; }
+  .quest-name .player-count { font-size:.70rem; }
+  .guide-photo img { height:32dvh; }
+  .guide-article { line-height:1.24; }
+  .guide-article dl div { padding-block:2px; }
+  .guide-article p { line-height:1.35; }
+  .guide-article h2 { margin-bottom:2px; }
+  .guide-article table { line-height:1.12; }
+  .ranking-table { line-height:1.22; margin-block:3px; }
+}
