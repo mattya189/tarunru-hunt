@@ -5,15 +5,17 @@ import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
 import { clamp } from './math'
 import { bestClearTime } from './clear-times'
+import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { controlsGuide } from './controls-guide'
 import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } from './quests'
 import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'loading' | 'title' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
-export type Command = 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
+export type Screen = 'loading' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
+export type Command = 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
+type MenuState={choosingEvent?:boolean;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -54,7 +56,7 @@ export class Interface {
   private monsterPage=0
   private cache = new Map<HTMLElement,string>()
 
-  constructor(private data: MonsterData, private weapon: WeaponData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private chooseDifficulty: (level:Difficulty) => void, private choose: (id:string) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void) {
+  constructor(private data: MonsterData, private weapon: WeaponData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private chooseDifficulty: (level:Difficulty) => void, private choose: (id:string) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void) {
     document.documentElement.classList.toggle('coarse',coarse)
     this.panel.addEventListener('input',event=>{
       const slider=event.target as HTMLInputElement
@@ -69,6 +71,7 @@ export class Interface {
       if (!button) return
       const level=difficulties.find(level=>String(level)===button.dataset.difficulty)
       if (level) this.chooseDifficulty(level)
+      if (button.dataset.skin) this.chooseSkin(button.dataset.skin)
       if (button.dataset.hunter) this.chooseHunter(button.dataset.hunter)
       if (button.dataset.monster) this.choose(button.dataset.monster)
       if (button.dataset.cmd) this.send(button.dataset.cmd as Command)
@@ -85,7 +88,7 @@ export class Interface {
   selectMonster(data:MonsterData) {
     this.data=data
   }
-  show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, difficulty:Difficulty=1, hunter:HunterId='greatsword', clear?:ClearResult) {
+  show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, difficulty:Difficulty=1, hunter:HunterId='greatsword', clear?:ClearResult, state:MenuState={}) {
     if(screen==='monsters' && this.current==='difficulty') this.monsterPage=0
     this.current=screen
     this.menu.hidden=!screen || screen==='layout'
@@ -125,7 +128,19 @@ export class Interface {
     if (screen==='loading') this.panel.innerHTML='<div class="eyebrow">MEGANE HUNT</div><h1>メガネハント</h1><p role="status">闘技場を読み込み中…</p><div class="loading-line"></div>'
     if (screen==='title') this.panel.innerHTML=`
       <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
-      <div class="menu-actions title-actions">${button('hunters','狩りに出る',true)}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('layout','操作配置')}${button('settings','オプション')}</div>`
+      <div class="menu-actions title-actions">${button('hunters','狩りに出る',true)}${button('event','イベントクエスト')}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('layout','操作配置')}${button('settings','オプション')}</div>`
+    if (screen==='skins') {
+      const option=(id:string,name:string,available:boolean)=>{
+        const equipped=id===(state.equippedSkin??'default')
+        const description=equipped?'装備中':available?'装備する':'「サボテンの逆襲」クリアで解放'
+        return `<button class="secondary difficulty-button" data-skin="${id}" aria-pressed="${equipped}" ${available && !state.changingSkin?'':'disabled'}><strong>${name}</strong><span>${description}</span></button>`
+      }
+      this.panel.innerHTML=`<h2>ハンタースキン</h2>
+        <div class="difficulty-list">${option('default','標準',true)}${hunterSkins.map(skin=>option(skin.id,skin.name,skinUnlocked(skin))).join('')}</div>
+        <p class="skin-message" role="status">${state.changingSkin?'読み込み中…':state.skinMessage||'大剣ハンターの見た目を変更できる。'}</p>
+        <div class="menu-actions">${button('title','戻る')}</div>`
+      if(state.changingSkin) this.panel.querySelector<HTMLButtonElement>('[data-cmd=title]')!.disabled=true
+    }
     const icon=(quest:(typeof quests)[number])=>{
       const [first,second]=questIcons(quest)
       return second
@@ -133,6 +148,8 @@ export class Interface {
         : `<img class="quest-icon" src="${first}" alt="">`
     }
     const selected=quests.find(quest=>quest.monster.id===this.data.id)!
+    const event=selected?.event
+    const reward=event?skinReward(selected.monster.id):undefined
     if (screen==='hunters') this.panel.innerHTML=`
       <h2>キャラクターを選ぶ</h2>
       <div class="difficulty-list">
@@ -151,7 +168,7 @@ export class Interface {
         <h2>${difficultyInfo[difficulty].name}のモンスター</h2>
         <ul class="quest-list" data-difficulty="${difficulty}" aria-label="討伐対象"></ul>
         <div class="selection-footer">${button('difficulty','戻る')}</div>`
-      const candidates=quests.filter(quest=>quest.difficulty===difficulty)
+      const candidates=quests.filter(quest=>!quest.event && quest.difficulty===difficulty)
       const list=this.panel.querySelector('.quest-list')!
       const counts=monsterPlayerCounts()
       this.paginate(controls=>this.panel.querySelector('.selection-footer')!.append(controls),candidates.length,6,this.monsterPage,(start,end,page)=>{
@@ -167,7 +184,7 @@ export class Interface {
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
           ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
-            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${quests.map(quest=>
+            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${quests.filter(quest=>!quest.event).map(quest=>
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
           <span class="player-count-note">${count(selected.monster.id)} · 自分を除く</span>
         </div>
@@ -200,16 +217,19 @@ export class Interface {
       refresh()
     }
     if (screen==='quest') {
-      const best=bestClearTime(this.data.id,hunter)
+      const best=event?undefined:bestClearTime(this.data.id,hunter)
       this.panel.innerHTML=`
-        <div class="quest-heading" data-difficulty="${selected.difficulty}">${icon(selected)}<div><span class="quest-level">${difficultyInfo[selected.difficulty].name}</span><h2>${selected.name}</h2></div></div>
+        <div class="quest-heading" data-difficulty="${selected.difficulty}">${icon(selected)}<div><span class="quest-level">${event?'イベントクエスト':difficultyInfo[selected.difficulty].name}</span><h2>${selected.name}</h2></div></div>
         <dl class="quest-facts">
           <div><dt>狩場</dt><dd>${fieldFor(selected.monster.fieldId).name}</dd></div>
           ${selected.targets?`<div><dt>討伐対象</dt><dd>${selected.targets.join('・')}</dd></div>`: ''}
           <div><dt>武器</dt><dd>${hunterLabels[hunter]}</dd></div>
-          <div><dt>自己ベスト</dt><dd>${best===undefined?'未クリア':rankingTime(best)}</dd></div>
+          ${event?`<div><dt>クリア報酬</dt><dd>${reward?.name??''}${reward && skinUnlocked(reward)?'（入手済み）':''}</dd></div>
+          <div><dt>クリア条件</dt><dd>3体討伐（タイム計測なし）</dd></div>
+          <div><dt>個体強化</dt><dd>移動 約2.6倍・攻撃 1.45倍速・被弾で瀕死</dd></div>`:
+          `<div><dt>自己ベスト</dt><dd>${best===undefined?'未クリア':rankingTime(best)}</dd></div>`}
         </dl>
-        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${button('boss-rankings','ランキング')}${button('monsters','戻る')}</div>`
+        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${event?'':button('boss-rankings','ランキング')}${button('monsters','戻る')}</div>`
     }
     if (screen==='quest-guide') {
       this.panel.innerHTML=`
@@ -230,7 +250,7 @@ export class Interface {
         content.innerHTML=pages[start]
       })
     }
-    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2><dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl><div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${button('title','タイトルへ')}${button('settings','オプション')}</div>`
+    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${button('title','タイトルへ')}${button('settings','オプション')}</div>`
     if (screen==='settings') this.panel.innerHTML=`<h2>オプション</h2>${settings}<div class="menu-actions">${button('back','戻る')}${button('joystick','移動スティック設定')}</div>`
     if (screen==='help') {
       this.panel.innerHTML=controlsGuide()
@@ -248,12 +268,13 @@ export class Interface {
       this.panel.innerHTML=`
         <div class="result-heading"><h2>${victory?'討伐成功':'討伐失敗'}</h2>
         <p class="result-target">${selected.name} · ${hunterLabels[hunter]}</p></div>
-        <div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
-        ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>
-        <div class="menu-actions compact-actions">${button('retry','再戦',true)}${button('monsters','選択へ')}${victory?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
-        ${victory?'<div id="ranking-result"></div>':''}`
+        ${event?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">タイトルの「ハンタースキン」で装備できる。</p></div>`:''):
+        `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
+        ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
+        <div class="menu-actions compact-actions">${button('retry','再戦',true)}${button('monsters','選択へ')}${victory&&!event?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
+        ${victory&&!event?'<div id="ranking-result"></div>':''}`
     }
-    if (screen==='victory') void this.showRankingResult(select('ranking-result'),run,result)
+    if (screen==='victory' && !event) void this.showRankingResult(select('ranking-result'),run,result)
     if (screen==='error') {
       this.panel.innerHTML=`<div class="eyebrow">読み込みエラー</div><h2>狩場を開けない</h2><p id="error-detail"></p><div class="menu-actions">${button('refresh','再読み込み',true)}</div>`
       select('error-detail').textContent=error??'読み込みに失敗した。'
@@ -386,7 +407,8 @@ export class Interface {
     this.potionButton.classList.toggle('drinking',drinking)
     this.potionButton.setAttribute('aria-label',`${potionLabel} 残り${b.remainingPotions}回`)
     this.potionButton.setAttribute('aria-disabled',String(this.current!=='layout' && !b.canDrinkPotion))
-    this.write(this.bossName,b.monster.data.name)
+    const primary=b.primaryBossHealth
+    this.write(this.bossName,primary.name)
     if(b.flare) {
       const energy=Math.floor(b.flare.energy)
       const spell=b.flare.available
@@ -400,7 +422,7 @@ export class Interface {
       this.write(this.skillTimer,cooldown ? cooldown+'秒' : '')
       this.skillButton.setAttribute('aria-disabled',String(cooldown>0 || !!b.outcome))
     }
-    this.gauge(this.bossHp,b.bossHp,b.monster.data.hp)
+    this.gauge(this.bossHp,primary.hp,primary.max)
     const second=b.secondaryBossHealth
     this.secondBoss.hidden=!second
     this.hud.classList.toggle('duo-hud',!!second)

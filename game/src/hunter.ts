@@ -1,4 +1,6 @@
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
+import { HunterCostume } from './hunter-costume'
+import type { HunterSkin } from './hunter-skins'
 import { clamp, mix, smooth } from './math'
 import { createPotionBottle, healingPotion, posePotion, potionSip } from './potion'
 
@@ -28,6 +30,13 @@ export class HunterModel {
   private shoulder = new Vector3()
   private dir = new Vector3()
   private stride = 0
+  private readonly standardMeshes:Mesh[]=[]
+  private readonly costumes=new Map<string,HunterCostume>()
+  private costume?:HunterCostume
+  private readonly costumeRig={
+    posture:this.posture,torso:this.torso,head:this.head,weapon:this.weapon,
+    thighs:this.thighs,shins:this.shins,shoulders:[] as Group[],arms:[] as Group[],
+  }
 
   constructor() {
     const iron = new MeshStandardMaterial({ color: '#85948a', roughness: .42, metalness: .27 })
@@ -107,6 +116,27 @@ export class HunterModel {
     this.grip.position.y = .105; this.secondGrip.position.y = -.12
     this.heel.position.y = .31; this.tip.position.y = 2.06
     this.weapon.add(this.grip,this.secondGrip,this.heel,this.tip)
+    this.posture.traverse(object=>{
+      if(object instanceof Mesh) this.standardMeshes.push(object)
+    })
+    this.potion.traverse(object=>{
+      if(object instanceof Mesh) this.standardMeshes.splice(this.standardMeshes.indexOf(object),1)
+    })
+    this.costumeRig.shoulders.push(...this.shoulders.map(segment=>segment.group))
+    this.costumeRig.arms.push(...this.arms.map(segment=>segment.group))
+  }
+
+  async equipSkin(skin?:HunterSkin) {
+    let costume=skin?this.costumes.get(skin.id):undefined
+    if(skin && !costume) {
+      costume=await HunterCostume.load(skin.model)
+      this.costumes.set(skin.id,costume)
+    }
+    if(this.costume===costume) return
+    this.costume?.detach()
+    this.costume=costume
+    costume?.attach(this.costumeRig)
+    for(const mesh of this.standardMeshes) mesh.visible=!costume
   }
 
   showSword(visible:boolean) { this.posture.visible=visible }
@@ -186,6 +216,7 @@ export class HunterModel {
     this.posture.updateMatrixWorld(true)
     this.placeArm(1,this.grip,false)
     this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',state==='drink'?this.potionHand:undefined)
+    this.costume?.pose(this.costumeRig)
     return run > .18 && lastStep !== Math.floor((this.stride + Math.PI*.5) / Math.PI)
   }
   private placeArm(i: number, grip: Object3D, free: boolean, handTarget?:Vector3) {

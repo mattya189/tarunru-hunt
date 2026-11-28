@@ -16,6 +16,7 @@ import { EmperorBattle } from './emperor/battle'
 import { emperor, emperorMoves } from './emperor/config'
 import { FlareModel } from './flare/model'
 import { HunterModel } from './hunter'
+import { clearEvent, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
 import { Controls } from './input'
 import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
@@ -27,6 +28,8 @@ import { Arena } from './world'
 import { sabotProfiles } from './sabottenanbon/config'
 import { AttackRuntime, effectData } from './sabottenanbon/attack-runtime'
 import { SabotBattle } from './sabottenanbon/battle'
+import { CactusRevengeBattle } from './sabottenanbon/revenge-battle'
+import { cactusRevenge, revengeCactus, revengeCombat } from './sabottenanbon/revenge-config'
 import { BreathBloom } from './sabottenanbon/bloom'
 import { RevotenshiBattle } from './revotenshi/battle'
 import { VariantBattle } from './revotenshi/variant-battle'
@@ -69,6 +72,12 @@ let wideTouch=false
 let rankingFrom: 'title' | 'quest' | 'victory'='title'
 let difficulty: Difficulty=1
 let selectedMonster=tidebeast
+let selectingEvent=false
+let handledEventVictory=false
+const selectedEvent=()=>selectedMonster.id===cactusRevenge.id
+let equippedSkin=savedSkin()
+let changingSkin=false
+let skinMessage=''
 let selectedHunter:HunterId='greatsword'
 let flareModel:FlareModel|undefined
 let huntStarted: number | undefined
@@ -87,11 +96,12 @@ let battle: Battle
 let titleBattle: Battle
 let rankingRun: RankingRun | undefined
 let rankingResult: Promise<number|null> | undefined
-let hunterShadow: ContactShadow, bossShadow: ContactShadow, partnerShadow:ContactShadow
+let hunterShadow: ContactShadow, bossShadow: ContactShadow
+let partnerShadows:ContactShadow[]
 let dirty=true, frameCount=0
 let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
-const ui=new Interface(tidebeast,greatsword,input.coarse,command,applyQuality,chooseDifficulty,chooseMonster,audio,chooseHunter)
+const ui=new Interface(tidebeast,greatsword,input.coarse,command,applyQuality,chooseDifficulty,chooseMonster,audio,chooseHunter,chooseSkin)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
 const controlsLayout=new ControlLayout(() => switchTo('title'),joystickPreferences,joystick)
@@ -121,9 +131,9 @@ function switchTo(next: Screen | null) {
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='skins' && next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult)
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{choosingEvent:selectingEvent,equippedSkin:equippedSkin?.id,changingSkin,skinMessage})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -165,6 +175,20 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
   const key=battleKey(data,field)
   const cached=battles.get(key)
   if(cached) return cached
+  if(data.id===cactusRevenge.id) {
+    const opponents=await Promise.all(Array.from({length:3},async(_,index)=>{
+      const model=await MonsterModel.load(revengeCactus)
+      const profile={...revengeCombat,wakeDelay:revengeCombat.wakeDelay+index*.65}
+      const runtime=await AttackRuntime.load(scene,field,model,quality,profile,(cue,point,level)=>fx.sound(cue,point,level))
+      const opponent=new SabotBattle(model,hunter,field,fx,greatsword)
+      opponent.attachRuntime(runtime)
+      return opponent
+    }))
+    await fieldReady
+    const encounter=new CactusRevengeBattle(opponents,hunter,field,fx,greatsword)
+    battles.set(key,encounter)
+    return encounter
+  }
   if(data.id===paperAndRaven.id) {
     const [paperModel,ravenModel]=await Promise.all([MonsterModel.load(kouperDuo),MonsterModel.load(ravenDuo),fieldReady])
     const paperBoss=new KouperBattle(paperModel,hunter,field,fx,greatsword)
@@ -242,7 +266,11 @@ function updateArena() {
 function chooseHunter(value:string) {
   if(screen!=='hunters' || (value!=='greatsword' && value!=='flare')) return
   selectedHunter=value
-  switchTo('difficulty')
+  if(selectingEvent) {
+    selectedMonster=cactusRevenge
+    ui.selectMonster(selectedMonster)
+    switchTo('quest')
+  } else switchTo('difficulty')
 }
 function chooseDifficulty(level:Difficulty) {
   if(screen!=='difficulty') return
@@ -251,11 +279,30 @@ function chooseDifficulty(level:Difficulty) {
 }
 function chooseMonster(id:string) {
   if(screen!=='monsters') return
-  const quest=quests.find(candidate=>candidate.difficulty===difficulty && candidate.monster.id===id)
+  const quest=quests.find(candidate=>!candidate.event && candidate.difficulty===difficulty && candidate.monster.id===id)
   if(!quest) return
   selectedMonster=quest.monster
   ui.selectMonster(selectedMonster)
   switchTo('quest')
+}
+async function chooseSkin(id:string) {
+  if(screen!=='skins' || changingSkin) return
+  const skin=hunterSkins.find(candidate=>candidate.id===id)
+  if(id!=='default' && (!skin || !skinUnlocked(skin))) return
+  changingSkin=true
+  skinMessage=''
+  switchTo('skins')
+  try {
+    await hunter.equipSkin(skin)
+    equippedSkin=skin
+    saveSkin(skin)
+    skinMessage=skin?`${skin.name}を装備した`:'標準の見た目に戻した'
+  } catch {
+    skinMessage='スキンを読み込めなかった。もう一度試してほしい。'
+  } finally {
+    changingSkin=false
+    if(screen==='skins') switchTo('skins')
+  }
 }
 async function startHunt() {
   if(!landscape.matches || (screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
@@ -273,6 +320,7 @@ async function startHunt() {
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
       fieldReady,
+      hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
       audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
     ])
@@ -297,10 +345,11 @@ async function startHunt() {
       await renderer.compileAsync(scene,camera.camera)
     }
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=selectedEvent()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     rankingResult=undefined
     clearResult=undefined
-    huntStarted=performance.now()
+    handledEventVictory=false
+    huntStarted=selectedEvent()?undefined:performance.now()
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
@@ -312,10 +361,11 @@ function command(action: Command) {
   if(!battle) return
   switch(action) {
     case 'title':
+      selectingEvent=false
       huntStarted=undefined; startCuePending=false
       void audio.prepareAmbiance()
       battle.selectHunter(); battle.reset()
-      if(battle.field.data.id!==defaultFieldId) {
+      if(battle instanceof CactusRevengeBattle || battle.field.data.id!==defaultFieldId) {
         scene.remove(...battle.sceneModels.map(model=>model.root))
         battle=titleBattle
         battle.reset()
@@ -324,14 +374,26 @@ function command(action: Command) {
       }
       switchTo('title')
       break
-    case 'hunters': switchTo('hunters'); break
+    case 'event':
+      if(screen==='title') { selectingEvent=true; switchTo('hunters') }
+      break
+    case 'skins':
+      if(screen==='title') {
+        skinMessage=''
+        switchTo('skins')
+        if(equippedSkin) void chooseSkin(equippedSkin.id)
+      }
+      break
+    case 'hunters':
+      if(!changingSkin) switchTo('hunters')
+      break
     case 'difficulty': switchTo('difficulty'); break
-    case 'monsters': switchTo('monsters'); break
+    case 'monsters': switchTo(selectingEvent?'hunters':'monsters'); break
     case 'quest': if(screen==='quest-guide') switchTo('quest'); break
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
-      if(screen==='title' || screen==='quest' || screen==='victory') {
+      if(screen==='title' || !selectedEvent() && (screen==='quest' || screen==='victory')) {
         rankingFrom=screen
         switchTo(action)
       }
@@ -410,7 +472,7 @@ function applyQuality(next: Quality) {
   for(const encounter of battles.values()) {
     if(encounter instanceof SabotBattle) encounter.attacksRuntime.setQuality(quality)
     if(encounter instanceof WandaBattle || encounter instanceof KouperBattle) encounter.visuals.quality=quality
-    if(encounter instanceof DuoBattle) encounter.setQuality(quality)
+    if(encounter instanceof DuoBattle || encounter instanceof CactusRevengeBattle) encounter.setQuality(quality)
   }
   resize()
 }
@@ -434,6 +496,10 @@ function frame(now: number) {
       else { battle.update(step,input,camera.yaw); input.endFrame() }
     }
     if(battle.outcome) audio.pauseMusic()
+    if(battle.outcome==='victory' && selectedEvent() && !handledEventVictory) {
+      clearEvent(battle.questData.id)
+      handledEventVictory=true
+    }
     if(battle.outcome==='victory' && huntStarted!==undefined) {
       const boss=battle.questData.id
       const time=Math.max(1,Math.round(performance.now()-huntStarted))
@@ -450,6 +516,9 @@ function frame(now: number) {
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
     if(battle.outcome&&battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)) switchTo(battle.outcome)
+  } else if(screen==='skins') {
+    hunter.pose('idle',0,0,0,0)
+    camera.previewHunter(battle.p)
   } else if(screen==='title'||screen==='help'&&helpFrom==='title') {
     titleTime+=dt
     battle.monster.animate('idle',dt)
@@ -460,18 +529,23 @@ function frame(now: number) {
   if (dirty||moving) {
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
     hunterShadow.follow(battle.p,.64)
-    const partner=battle instanceof DuoBattle?battle.sceneModels[1]:undefined
-    partnerShadow.mesh.visible=!!partner && partner.root.visible
-    if(partner) partnerShadow.follow(partner.root.position,.72)
+    for(const [index,shadow] of partnerShadows.entries()) {
+      const partner=battle.sceneModels[index+1]
+      shadow.mesh.visible=!!partner && partner.root.visible
+      if(partner) shadow.follow(partner.root.position,.72)
+    }
+    bossShadow.mesh.visible=battle.monster.root.visible
     bossShadow.follow(battle.m,battle instanceof ShikoukiBattle ? 1.18 : battle.bossState==='attack' && battle.callout==='跳躍プレス'?.46:.72)
     if (quality!=='low'||frameCount++%2===0||dirty) renderer.shadowMap.needsUpdate=true
-    const runtime=battle instanceof SabotBattle?battle.attacksRuntime:undefined
-    if(quality!=='low' && runtime?.glowing && renderer.extensions.has('EXT_color_buffer_float')) {
+    const runtimes=battle instanceof CactusRevengeBattle ? battle.attackRuntimes :
+      battle instanceof SabotBattle ? [battle.attacksRuntime] : []
+    const glowing=runtimes.filter(runtime=>runtime.glowing)
+    if(quality!=='low' && glowing.length && renderer.extensions.has('EXT_color_buffer_float')) {
       if(!bloom) {
         bloom=new BreathBloom(renderer,scene,camera.camera,effectData.effects.fire_breath.bloomThreshold)
         bloom.resize(game.clientWidth,game.clientHeight)
       }
-      bloom.render(runtime.glowLayer,effectData.quality[quality].bloom)
+      bloom.render(glowing.map(runtime=>runtime.glowLayer),effectData.quality[quality].bloom)
     } else renderer.render(scene,camera.camera)
     dirty=false
   }
@@ -501,8 +575,9 @@ async function init() {
     hunter=new HunterModel()
     battle=titleBattle=await loadBattle(tidebeast,arena)
     hunterShadow=new ContactShadow(.92,.64); bossShadow=new ContactShadow(1.95,.72)
-    partnerShadow=new ContactShadow(1.95,.72); partnerShadow.mesh.visible=false
-    scene.add(hunter.root,battle.monster.root,hunterShadow.mesh,bossShadow.mesh,partnerShadow.mesh)
+    partnerShadows=Array.from({length:2},()=>new ContactShadow(1.95,.72))
+    for(const shadow of partnerShadows) shadow.mesh.visible=false
+    scene.add(hunter.root,battle.monster.root,hunterShadow.mesh,bossShadow.mesh,...partnerShadows.map(shadow=>shadow.mesh))
     camera.reset(battle)
     applyQuality(quality)
     document.addEventListener('visibilitychange',()=>{

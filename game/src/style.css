@@ -451,3 +451,11 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   .joystick-fields { gap:0; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:8px; }
   .joystick-editor-body { grid-template-columns:minmax(0,1.4fr) minmax(0,1fr); }
 }
+
+#menu[data-screen="skins"] .difficulty-button[aria-pressed="true"] { border-color:var(--gold); }
+#menu[data-screen="skins"] button:disabled { opacity:.65; cursor:default; }
+.skin-message { margin:0; }
+#menu[data-screen="skins"] { place-items:center start; }
+#menu[data-screen="skins"] .menu-card { width:min(380px,52%); }
+#menu[data-screen="skins"] .difficulty-list { grid-template-columns:1fr; gap:5px; }
+#menu[data-screen="skins"] .difficulty-button { min-height:40px; }
