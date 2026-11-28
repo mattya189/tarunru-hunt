@@ -17,7 +17,7 @@ import { Controls } from './input'
 import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
-import { Reticles } from './reticles'
+import { TargetControls } from './target-controls'
 import { quests, type Difficulty } from './quests'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
@@ -85,11 +85,11 @@ const step=battleStep
 const ui=new Interface(tidebeast,greatsword,input.coarse,command,applyQuality,chooseDifficulty,chooseMonster,audio,chooseHunter)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
-const reticles=new Reticles(model => {
-  if (screen!==null) return
-  battle.selectLockTarget(model)
-})
 const controlsLayout=new ControlLayout(() => switchTo('title'))
+const targeting=new TargetControls(model => {
+  if (screen!==null) return
+  battle.selectLockTarget(model,true)
+}, () => controlsLayout.refresh())
 updateViewport()
 landscape.addEventListener('change',updateViewport)
 window.addEventListener('resize',updateViewport)
@@ -102,16 +102,18 @@ function switchTo(next: Screen | null) {
   input.clear(); input.enabled=next===null
   accumulator=0
   dirty=true
-  reticles.clear()
+  targeting.clear()
   if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult)
   if (next==='layout') {
+    targeting.render(battle)
     controlsLayout.open()
     showBattlePreview()
   } else {
     controlsLayout.close()
     controlsLayout.refresh()
   }
+  if(next===null) targeting.render(battle)
   if(next===null && startCuePending) {
     startCuePending=false
     audio.play('quest-start')
@@ -341,7 +343,7 @@ function resize() {
 function showBattlePreview() {
   camera.reset(battle)
   ui.status(battle,battle.lock)
-  reticles.render(battle,camera.camera)
+  targeting.render(battle)
 }
 function applyQuality(next: Quality) {
   quality=next
@@ -392,7 +394,7 @@ function frame(now: number) {
     }
     camera.update(dt,battle,lookX,fx.shake)
     fx.update(dt,p=>p.project(camera.camera))
-    reticles.render(battle,camera.camera)
+    targeting.render(battle)
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
     if(battle.outcome&&battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)) switchTo(battle.outcome)
@@ -427,7 +429,7 @@ function fail(error: unknown) {
   console.error(error)
   audio.pauseMusic(); audio.stopEffects()
   screen='error'; input.clear(); input.enabled=false
-  reticles.clear(); controlsLayout.close()
+  targeting.clear(); controlsLayout.close()
   ui.show('error',quality,undefined,error instanceof Error?error.message:'3Dデータを読み込めなかった。')
 }
 async function init() {
@@ -466,7 +468,7 @@ async function init() {
     }
     window.addEventListener('pointerup',recoverAudio)
     window.addEventListener('keydown',recoverAudio)
-    switchTo('title')
+    switchTo(new URLSearchParams(location.search).has('guide')?'help':'title')
     audio.preload()
     requestAnimationFrame(frame)
   } catch(error) { fail(error) }

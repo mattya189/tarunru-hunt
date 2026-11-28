@@ -15,7 +15,6 @@ export const kouper: MonsterData = {
   id:'kouper-toiper', name:'コウパートイパー', fieldId:'FIELD_002',
   model:'models/kouper/kouper.glb', meshopt:true, rigidMeshes:true,
   hp:3120, speed:4, power:1, scale:1, footOffset:.065, yawOffset:0, radius:.98,
-  reticle:{anchor:'first-part',offsetY:.65,icon:'kouper-toiper'},
   parts:[
     {name:'頭部',bone:'Paper0',offset:[0,-.22,0],radius:.78,multiplier:1.25,stagger:1.15},
     body(2,.68), body(3,.60), body(4,.60), body(5,.64), body(6,.57),

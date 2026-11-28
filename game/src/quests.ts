@@ -133,7 +133,7 @@ export const quests: readonly HuntQuest[] = [
     species: '天翼皇種 · 風／重力', englishName: 'Wanda Butterfly King',
     attacks: '天翼刃、皇刃十字斬、天空爆撃、重力吸引、三連天空波、天断光線、超高速降下斬撃、追跡暴風渦、必殺技「天空崩壊」「天皇終焉陣」',
     advice: [
-      '地上の青緑の影を攻撃すれば、上空の本体に届く。影をタップしてロックオンできる。',
+      '地上の青緑の影を攻撃すれば、上空の本体に届く。照準ボタンでワンダをロックオンできる。',
       '三連天空波は足元に波が届く瞬間に回避。急降下は予告線の横に抜けるか、ガードでしのぐ。',
       '天空崩壊では青緑の安全地帯に入る。天皇終焉陣では光線と一緒に時計回りに動き、最後の紫の円から離れる。',
       'どちらの必殺技も、終了後に3秒の反撃チャンスがある。',
@@ -159,5 +159,5 @@ export function questIcons(quest:HuntQuest) {
 }
 
 export function monsterIcon(monster: MonsterData) {
-  return iconUrl(monster.reticle?.icon ?? quests.find(quest => quest.monster.id === monster.id)?.icon ?? monster.id)
+  return iconUrl(quests.find(quest => quest.monster.id === monster.id)?.icon ?? monster.id)
 }

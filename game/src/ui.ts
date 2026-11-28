@@ -5,6 +5,7 @@ import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
 import { clamp } from './math'
 import { bestClearTime } from './clear-times'
+import { controlsGuide } from './controls-guide'
 import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } from './quests'
 import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
@@ -61,6 +62,12 @@ export class Interface {
       if(display) display.value=`${this.audio.volume(bus)}%`
     })
     this.panel.addEventListener('click',e => {
+      const anchor=(e.target as HTMLElement).closest<HTMLAnchorElement>('.guide-header a')
+      if(anchor) {
+        e.preventDefault()
+        this.panel.querySelector(anchor.hash)?.scrollIntoView({block:'start'})
+        return
+      }
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if (!button) return
       const level=difficulties.find(level=>String(level)===button.dataset.difficulty)
@@ -214,22 +221,7 @@ export class Interface {
       <ul class="quest-tips">${selected.advice.map(tip=>`<li>${tip}</li>`).join('')}</ul>
       <div class="menu-actions">${button('quest','戻る')}</div>`
     if (screen==='paused') this.panel.innerHTML=`<div class="eyebrow">PAUSE</div><h2>一時停止</h2><dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl><div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${button('title','タイトルへ')}</div>${settings}`
-    if (screen==='help') this.panel.innerHTML=`
-      <div class="eyebrow">FIELD MANUAL</div><h2>狩りの操作</h2>
-      <div class="manual-wrapper"><table><thead><tr><th>操作</th><th>スマホ</th><th>PC</th></tr></thead><tbody>
-      <tr><th>移動</th><td>移動スティックをドラッグ</td><td>WASD / 矢印</td></tr>
-      <tr><th>視点</th><td>空いている画面を左右にスワイプ</td><td>マウスで左右にドラッグ</td></tr>
-      <tr><th>攻撃</th><td>斬撃</td><td>J</td></tr>
-      <tr><th>溜め攻撃</th><td>溜めを長押しして離す</td><td>K を長押しして離す</td></tr>
-      <tr><th>フレア</th><td>魔弾・フレア</td><td>J で魔弾 / K でフレア</td></tr>
-      <tr><th>踏み込み斬り／残火跳び</th><td>踏み込み／残火</td><td>E</td></tr>
-      <tr><th>回避</th><td>回避</td><td>Space</td></tr>
-      <tr><th>ガード</th><td>ガードを長押し</td><td>L を長押し</td></tr>
-      <tr><th>ロックオン</th><td>敵のアイコンをタップ、照準で解除</td><td>アイコンをクリック、Qで切替</td></tr>
-      <tr><th>一時停止</th><td>一時停止ボタン</td><td>Esc / P</td></tr></tbody></table></div>
-      <p>斬撃の終わり際にもう一度入力すると、最大3段まで繋がる。移動入力なしで回避すると後ろへ下がる。相手を正面に捉えるとガードが効く。フレアは魔弾の命中でエネルギーを貯め、使える最上位の技を発動する。スマホは縦・横どちらでも遊べる。タイトル画面の「操作配置」で向きごとにタッチ操作を調整できる。</p>
-      <div class="menu-actions">${button('back','戻る',true)}</div>
-      <p class="ranking-note"><a href="${import.meta.env.BASE_URL}licenses/ancient-temple.txt" target="_blank" rel="noopener">素材クレジット</a></p>`
+    if (screen==='help') this.panel.innerHTML=controlsGuide()
     if (screen==='victory' || screen==='failure') {
       const victory=screen==='victory'
       const difference=clear?.previousBest===undefined?undefined:clear.time-clear.previousBest
@@ -398,9 +390,6 @@ export class Interface {
     this.charge.classList.toggle('full',b.chargeValue>=.98)
     this.banner.hidden=this.current==='layout' || b.elapsed>2.1 || b.outcome!==null
     this.write(this.banner,'クエスト開始')
-    const button=document.querySelector('[data-action="lock"]')
-    button?.classList.toggle('locked',lock)
-    button?.setAttribute('aria-pressed',String(lock))
   }
   private gauge(el: HTMLElement,value: number,max: number) {
     const formatted=`${value}/${max}`
