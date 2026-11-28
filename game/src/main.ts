@@ -40,6 +40,7 @@ import { KouenchoBattle } from './kouencho/battle'
 import { kouencho } from './kouencho/config'
 import { WandaBattle } from './wanda/battle'
 import { wanda } from './wanda/config'
+import { checkForAppUpdate } from './app-update'
 import './style.css'
 
 const game=document.querySelector<HTMLElement>('#game')!
@@ -97,6 +98,8 @@ landscape.addEventListener('change',updateViewport)
 window.addEventListener('resize',updateViewport)
 window.visualViewport?.addEventListener('resize',updateViewport)
 
+const atTitle=()=>screen==='title'
+
 function switchTo(next: Screen | null) {
   if(next===null && landscape.matches) audio.resume()
   else { audio.pauseMusic(); audio.stopEffects() }
@@ -119,6 +122,7 @@ function switchTo(next: Screen | null) {
   playStartCue()
   if(next==='victory') audio.play('quest-clear')
   if(next==='failure') audio.play('quest-failed')
+  if(next==='title') void checkForAppUpdate(atTitle)
 }
 function playStartCue() {
   if (screen!==null || !landscape.matches || !startCuePending) return
@@ -481,7 +485,13 @@ async function init() {
     applyQuality(quality)
     document.addEventListener('visibilitychange',()=>{
       if(document.hidden) { audio.pauseMusic(); audio.stopEffects() }
-      else if(screen===null && landscape.matches && !battle.outcome) audio.resume()
+      else {
+        if(screen===null && landscape.matches && !battle.outcome) audio.resume()
+        void checkForAppUpdate(atTitle)
+      }
+    })
+    window.addEventListener('pageshow',event=>{
+      if(event.persisted) void checkForAppUpdate(atTitle)
     })
     canvas.addEventListener('webglcontextlost',event=>{
       event.preventDefault()
