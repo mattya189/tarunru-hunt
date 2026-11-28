@@ -322,9 +322,20 @@ export class Arena {
     scene.fog = new FogExp2(this.data.fog.color,this.data.fog.density)
     scene.add(this.root)
   }
+
+  edgeDistance(x:number,z:number) {
+    const extent=this.data.boundary==='square' ? Math.max(Math.abs(x),Math.abs(z)) : Math.hypot(x,z)
+    return this.radius-extent
+  }
+
   resolve(pos: Vector3, radius: number) {
     const limit = Math.max(0,this.radius - radius)
     const clampToArena = () => {
+      if(this.data.boundary==='square') {
+        pos.x=clamp(pos.x,-limit,limit)
+        pos.z=clamp(pos.z,-limit,limit)
+        return
+      }
       const r=Math.hypot(pos.x,pos.z)
       if(r>limit) { pos.x*=limit/r; pos.z*=limit/r }
     }

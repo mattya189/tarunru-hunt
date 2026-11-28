@@ -271,7 +271,7 @@ export class KouperBattle extends Battle {
     const turn=wrap(toward-this.bossYaw)
     if(this.elapsed>=this.nextMove) {
       this.nextMove=this.elapsed+tactics.rethink
-      if(Math.hypot(this.m.x,this.m.z)>this.arena.radius-4) this.mode='壁から中央へ'
+      if(this.arena.edgeDistance(this.m.x,this.m.z)<4) this.mode='壁から中央へ'
       else if(Math.abs(turn)>1.1) this.mode='方向転換'
       else if(distance>9.3) this.mode='高速接近'
       else if(distance>5.9) this.mode='蛇行接近'
@@ -284,7 +284,7 @@ export class KouperBattle extends Battle {
         for(const stamp of this.stamps) {
           if(stamp.at-this.elapsed<1.3 && distance2(stamp.point,p)<=stamp.radius**2) value++
         }
-        return value+Math.hypot(p.x,p.z)/this.arena.radius*.35
+        return value+(1-this.arena.edgeDistance(p.x,p.z)/this.arena.radius)*.35
       }
       if(Math.abs(risk(left)-risk(right))>.08) this.orbitSide=risk(left)>risk(right)?1:-1
     }

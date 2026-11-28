@@ -54,8 +54,8 @@ export function contains(zone:Zone, x:number, z:number, padding=0) {
   return zone.yaw===undefined || dx*Math.sin(zone.yaw)+dz*Math.cos(zone.yaw)>=-padding
 }
 
-export function walkable(arena:Pick<Arena,'radius'|'obstacles'>, x:number,z:number,radius:number) {
-  if(x*x+z*z>(arena.radius-radius+.001)**2) return false
+export function walkable(arena:Pick<Arena,'edgeDistance'|'obstacles'>, x:number,z:number,radius:number) {
+  if(arena.edgeDistance(x,z)<radius-.001) return false
   return !arena.obstacles.some(o=>(x-o.x)**2+(z-o.z)**2<(o.radius+radius-.001)**2)
 }
 

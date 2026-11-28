@@ -14,6 +14,7 @@ export interface FieldCamera {
 interface FieldData {
   name: string
   radius: number
+  boundary?: 'square'
   playerSpawn: Spawn
   monsterSpawn: Spawn
   obstacles?: readonly Obstacle[]
@@ -38,7 +39,8 @@ const fields = {
     landscape: 'shore',
   },
   FIELD_002: {
-    name: '古代神殿跡地', radius: 22, playerSpawn: [0, 8], monsterSpawn: [0, -2],
+    // The scaled stone floor reaches ±26 m. The perimeter masonry starts at ±25.28 m.
+    name: '古代神殿跡地', radius: 25.28, boundary: 'square', playerSpawn: [0, 8], monsterSpawn: [0, -2],
     background: '#9faeb0', fog: { color: '#9faeb0', density: .017 },
     lighting: {
       sky: 0xe2edf3, ground: 0x66675c, fill: 1.75,

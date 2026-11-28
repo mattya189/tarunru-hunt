@@ -236,7 +236,7 @@ export function evaluate(s:Situation,map:DangerMap,random=Math.random) {
       (plan.papers.length?habits.guard:0)+(id==='double'?habits.counter:0)+
       (id==='sweep'||id==='double'||id==='slide'?Math.max(habits.left,habits.right):0),0,1)
     const penalty=s.lastUses.filter(used=>used===id).length*.055
-    const position=clamp((arena.radius-Math.hypot(end.x,end.z))/7,0,1)*
+    const position=clamp(arena.edgeDistance(end.x,end.z)/7,0,1)*
       (1-map.risk(end.x,end.z,impact.at-now+.4)*.55)
     const comboScore=combo?1:(a.terminal?.56:.7)
     const base=distance*.25+aim*.15+hit*.15+synergy*.20+comboScore*.10+position*.05
