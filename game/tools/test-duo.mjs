@@ -33,9 +33,22 @@ try {
   assert.equal(await page.locator('#second-boss-name').innerText(),'テラキュラーレイヴン')
   assert.equal(await page.locator('#boss-hp').getAttribute('aria-valuemax'),'2400')
   assert.equal(await page.locator('#second-boss-hp').getAttribute('aria-valuemax'),'1750')
-  await page.waitForFunction(()=>document.querySelectorAll('#reticles button').length===2)
-  await page.getByRole('button',{name:'テラキュラーレイヴンをロックオン'}).dispatchEvent('click')
+  await page.waitForFunction(()=>document.querySelectorAll('#target-controls button').length===2)
+  assert.equal(await page.locator('.monster-reticle, #reticles').count(),0)
+  const paperTarget=page.getByRole('button',{name:'コウパートイパーの照準'})
+  const ravenTarget=page.getByRole('button',{name:'テラキュラーレイヴンの照準'})
+  await paperTarget.tap()
+  await page.waitForFunction(()=>window.huntTest.battle.selectedLockTarget?.data.id==='kouper-toiper')
+  await ravenTarget.tap()
   await page.waitForFunction(()=>window.huntTest.battle.selectedLockTarget?.data.id==='terracular-raven')
+  await page.evaluate(()=>{
+    const b=window.huntTest.battle, raven=b.ravenBoss.monster
+    const center=raven.parts[0].center.clone()
+    b.strikeWithMagic(part=>part.distanceToSquared(center),3000)
+  })
+  await page.waitForFunction(()=>window.huntTest.battle.selectedLockTarget?.data.id==='kouper-toiper')
+  assert.equal(await ravenTarget.isDisabled(),true)
+  assert.equal(await paperTarget.getAttribute('aria-pressed'),'true')
   await page.locator('#pause').tap()
 
   const results=await page.evaluate(async()=>{
@@ -144,6 +157,11 @@ try {
   await page.locator('[data-action="dodge"]').waitFor({timeout:45000})
   assert.equal(await page.locator('#boss-name').innerText(),'テラキュラーレイヴン')
   assert.equal(await page.locator('#second-boss-status').isHidden(),true)
+  assert.equal(await page.locator('#target-controls button').count(),1)
+  await page.getByRole('button',{name:'テラキュラーレイヴンの照準'}).tap()
+  await page.waitForFunction(()=>window.huntTest.battle.selectedLockTarget?.data.id==='terracular-raven')
+  await page.getByRole('button',{name:'テラキュラーレイヴンの照準'}).tap()
+  await page.waitForFunction(()=>!window.huntTest.battle.selectedLockTarget)
   assert.deepEqual(errors,[])
   console.log('Duo hunt: both attacks, shared player damage, weapon hits, both kill orders, lock transfer, retry, failure and scene cleanup.')
 } finally {

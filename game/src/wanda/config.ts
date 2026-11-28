@@ -7,7 +7,6 @@ export const wanda: MonsterData = {
   yawOffset: 0, footOffset: -4.36, radius: .65, rigidMeshes: true, meshopt: true, flightFloorContact: 6.2,
   emitters: ['Body', 'Crown', 'WingUpperL', 'WingUpperR', 'BladeL', 'BladeR'],
   parts: [{ name: '天翼皇の影', bone: 'Body', offset: [0,0,0], radius: 1.5, multiplier: 1.51, stagger: 0 }],
-  reticle: { anchor: 'root', offsetY: .2 },
   motions: {
     idle: { clip: 'Idle' }, walk: { clip: 'FlyForward' }, turn: { clip: 'Turn' },
     wandaBack: { clip: 'FlyBackward' }, wandaLeft: { clip: 'FlyLeft' }, wandaRight: { clip: 'FlyRight' },

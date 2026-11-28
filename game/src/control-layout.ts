@@ -132,10 +132,12 @@ export class ControlLayout {
       const choice = this.placement(id, screen)
       const size = Math.min(width, height, this.baseSize(id, gameWidth) * choice.scale)
       const radius = size * .5
-      const x = clamp(choice.x * width, radius, width - radius)
-      const y = clamp(choice.y * height, radius, height - radius)
-      this.centers.set(id, { x, y })
       node.style.setProperty('--control-size', `${size}px`)
+      const x = clamp(choice.x * width, radius, width - radius)
+      // Keep the top icon at the saved position, shifting up when its group would overflow.
+      const extraHeight=id==='lock'?Math.max(0,node.scrollHeight-size):0
+      const y = clamp(choice.y * height, radius, Math.max(radius,height-radius-extraHeight))
+      this.centers.set(id, { x, y })
       node.style.left = `${x}px`
       node.style.top = `${y}px`
       node.classList.toggle('selected-control', !!this.draft && id === this.selected)
