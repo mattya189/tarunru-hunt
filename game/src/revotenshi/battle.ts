@@ -1,5 +1,5 @@
 import { Vector3, type Scene } from 'three'
-import { Battle, type BossState } from '../battle'
+import { Battle, type BossState, type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import type { Motion } from '../config'
 import type { Controls } from '../input'
@@ -107,17 +107,19 @@ export class RevotenshiBattle extends Battle {
     return false
   }
 
-  protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>) {
+  protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,spell?:string,context?:SecondaryStrike) {
     let total=0
     for (const clone of this.clones) {
-      if (!clone.hp || hitTargets?.has(clone)) continue
+      if (!clone.hp || hitTargets?.has(clone) || (context?.target && context.target!==clone.model)) continue
       const part=this.findStrike(clone.model,volume)
       if (!part) continue
       hitTargets?.add(clone)
       const dealt=volume && !hitTargets?damage:Math.round(damage*part.config.multiplier)
-      total+=Math.min(clone.hp,dealt)
+      const applied=Math.min(clone.hp,dealt)
+      total+=applied
       clone.hp=Math.max(0,clone.hp-dealt)
-      this.fx.hit(part.center,dealt,'分身体',0xe3acff,dealt>=88,false)
+      if(applied>0) context?.onDamage(clone.model,part.center)
+      this.fx.hit(part.center,dealt,context && spell ? spell : '分身体',0xe3acff,dealt>=88,false)
       if (!clone.hp) {
         clone.effects.dispose()
         this.scene.remove(clone.model.root)

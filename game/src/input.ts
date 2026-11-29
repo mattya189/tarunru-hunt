@@ -1,12 +1,12 @@
 import type { Joystick } from './joystick'
 
-const actions = ['attack','charge','skill','dodge','guard','lock','pause','potion'] as const
+const actions = ['attack','charge','skill','mark','dodge','guard','lock','pause','potion'] as const
 export type Action = (typeof actions)[number]
 type Gesture = 'blood' | 'deathline' | 'siphon'
 type BufferedAction = Action | Gesture
 const reaperHolds = { attack:{ duration:300, long:'siphon' }, charge:{ duration:350, long:'deathline' } } as const
 type HoldAction = keyof typeof reaperHolds
-const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause', KeyH: 'potion' }
+const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', KeyR: 'mark', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause', KeyH: 'potion' }
 const movement = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
 const combatBufferMs = 200
 
@@ -49,13 +49,14 @@ export class Controls {
     window.addEventListener('pagehide', () => this.clear())
     for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
       const action = button.dataset.action as Action
-      if (action==='potion') button.onclick = e => {
+      const checksDisabled=action==='potion' || action==='mark'
+      if (checksDisabled) button.onclick = e => {
         if (this.enabled && e.detail===0 && button.getAttribute('aria-disabled')!=='true') this.press(action)
       }
       button.onpointerdown = e => {
         if (!this.enabled) return
         e.preventDefault()
-        if (action==='potion' && button.getAttribute('aria-disabled')==='true') return
+        if (checksDisabled && button.getAttribute('aria-disabled')==='true') return
         button.setPointerCapture(e.pointerId)
         this.press(action)
         this.pointers.set(e.pointerId,action)
@@ -103,11 +104,12 @@ export class Controls {
     out.x=x/size; out.y=y/size
   }
   private press(action: Action) {
+    if (action==='mark' && !this.reaperMode) return
     if (this.reaperMode && (action==='attack' || action==='charge')) {
       if(!this.holds.has(action) && !this.held(action)) this.holds.set(action,performance.now())
       return
     }
-    if (action==='attack' || action==='charge' || action==='dodge') {
+    if (action==='attack' || action==='charge' || action==='dodge' || action==='mark') {
       this.buffered.set(action,performance.now()+combatBufferMs)
     } else this.pressed.add(action)
   }

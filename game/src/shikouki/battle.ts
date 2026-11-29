@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { Battle } from '../battle'
+import { Battle, type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import type { WeaponData } from '../config'
 import type { Effects } from '../effects'
@@ -49,7 +49,8 @@ export class ShikoukiBattle extends Battle {
     return !this.attacks.action && !this.attacks.isRecovering
   }
 
-  protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>) {
+  protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,context?:SecondaryStrike) {
+    if(context?.target) return 0
     let hit:Crystal|undefined
     let nearest=1
     let dealt=0

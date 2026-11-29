@@ -3,7 +3,7 @@ import type { MonsterData, WeaponData } from './config'
 import type { Battle } from './battle'
 import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
-import { bloodCost, lowHealthPower, maxSoul } from './reaper/combat'
+import { bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
 import { clamp } from './math'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
@@ -36,6 +36,8 @@ export class Interface {
   private energy=select('energy')
   private energyValue=select('energy-value')
   private skillButton=document.querySelector<HTMLButtonElement>('[data-action="skill"]')!
+  private markButton=document.querySelector<HTMLButtonElement>('[data-action="mark"]')!
+  private markStatus=this.markButton.querySelector('small')!
   private skillLabel=this.skillButton.firstChild!
   private skillTimer=this.skillButton.querySelector('small')!
   private attackButton=document.querySelector<HTMLButtonElement>('[data-action="attack"]')!
@@ -113,6 +115,11 @@ export class Interface {
     this.energy.setAttribute('aria-label',reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
     this.skillButton.hidden=reaper
+    this.markButton.hidden=!reaper && screen!=='layout'
+    this.markButton.removeAttribute('aria-disabled')
+    this.markButton.removeAttribute('aria-label')
+    this.markButton.classList.remove('mark-active','mark-full')
+    this.write(this.markStatus,'HP 7%消費')
     this.specialButton.classList.toggle('reaper-button',reaper)
     this.specialButton.classList.remove('soul-full','blood-active')
     this.specialButton.style.removeProperty('--soul')
@@ -128,7 +135,7 @@ export class Interface {
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
-    this.keyHint.textContent=reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.keyHint.textContent=reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout' || screen==='intro') return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -440,6 +447,15 @@ export class Interface {
       const reaper=b.reaper
       const ratio=b.hp/this.weapon.hp
       const power=Math.round((lowHealthPower(ratio)-1)*100)
+      const mark=b.activeReaperMark
+      const markCooldown=Math.ceil(reaper.markReadyAt-b.elapsed)
+      const markLabel=mark ? `回収 ${mark.stacks}/${maxMarkStacks} · ${Math.ceil(mark.expires-b.elapsed)}秒`
+        : markCooldown>0 ? `あと${markCooldown}秒` : ratio<=markCost ? 'HP不足' : 'HP 7%消費'
+      this.write(this.markStatus,markLabel)
+      this.markButton.classList.toggle('mark-active',!!mark)
+      this.markButton.classList.toggle('mark-full',mark?.stacks===maxMarkStacks)
+      this.markButton.setAttribute('aria-label',`断命の刻印、${markLabel}${mark ? '、' + mark.target.data.name : ''}`)
+      this.markButton.setAttribute('aria-disabled',String(!!b.outcome || b.drinking || (!mark && (markCooldown>0 || ratio<=markCost))))
       const blood=reaper.bloodActive(b.elapsed)
       const ready=reaper.ready
       this.hp.classList.toggle('reaper-danger',ratio<=.25)

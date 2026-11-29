@@ -9,8 +9,13 @@ import type { FlareModel } from './flare/model'
 import { MonsterModel } from './monster-model'
 import { clamp, flatDistance, forward, pointSegmentSquared, smooth, wrap, yawTo } from './math'
 import { healingPotion } from './potion'
-import { bloodCost, bloodDuration, deathline, lowHealthPower, reapCombo, ReaperCombat, shadowReap, soulSiphon } from './reaper/combat'
+import { bloodCost, bloodDuration, deathline, lowHealthPower, markCost, markReap, markSlash, reapCombo, ReaperCombat, shadowReap, soulSiphon } from './reaper/combat'
 import type { ReaperModel } from './reaper/model'
+
+export type SecondaryStrike = {
+  target?: MonsterModel
+  onDamage: (target:MonsterModel, position:Vector3) => void
+}
 
 type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'down' | 'rise' | 'drink'
 export const battleStep = 1/60
@@ -95,6 +100,11 @@ export class Battle {
   private playerHost?: Battle
   protected mayStartAttack = true
 
+  get activeReaperMark() {
+    const mark=this.reaper?.mark
+    return mark && this.elapsed<mark.expires && this.reticleTargets.includes(mark.target) ? mark : undefined
+  }
+
   get skillCooldown() { return Math.max(0,this.skillReadyAt-this.elapsed) }
   get drinking() { return this.playerState==='drink' }
   get canDrinkPotion() {
@@ -162,7 +172,10 @@ export class Battle {
       return
     }
     this.elapsed += dt
-    if(this.reaper) input.updateGestures()
+    if(this.reaper) {
+      if(this.reaper.mark && !this.activeReaperMark) this.reaper.mark=undefined
+      input.updateGestures()
+    }
     this.pt += dt; this.bt += dt
     if (input.take('potion') && this.canDrinkPotion) {
       this.remainingPotions--
@@ -430,8 +443,13 @@ export class Battle {
         }
       }
       phase=this.pt<s.windup ? this.pt/s.windup : this.pt<s.windup+s.active ? 1+(this.pt-s.windup)/s.active : 2+clamp((this.pt-s.windup-s.active)/s.recovery,0,1)
-      if (phase<1 && reaper?.strike!==shadowReap && (this.lock || (flatDistance(this.p,target)<4.0 && Math.abs(wrap(angle-this.playerYaw))<1.1))) {
-        this.playerYaw += wrap(angle-this.playerYaw)*Math.min(1,10*dt)
+      if (phase<1 && reaper?.strike!==shadowReap) {
+        const markedTarget=reaper?.strike===markSlash ? reaper.markTarget : reaper?.strike===markReap ? reaper.mark?.target : undefined
+        if(markedTarget) {
+          this.playerYaw += wrap(yawTo(this.p,markedTarget.root.position)-this.playerYaw)*Math.min(1,10*dt)
+        } else if (this.lock || (flatDistance(this.p,target)<4.0 && Math.abs(wrap(angle-this.playerYaw))<1.1)) {
+          this.playerYaw += wrap(angle-this.playerYaw)*Math.min(1,10*dt)
+        }
       }
       if (phase>.72 && phase<1.67) this.moveEntity(this.p,forward(this.playerYaw,this.delta),s.lunge*dt,.44,this.m,this.bossGroundRadius)
       if (this.pt>=duration) {
@@ -635,6 +653,7 @@ export class Battle {
       this.fx.sound('sword-charge',this.p)
       this.fx.ring(this.p,.4,1.5,.32,0xe02f59)
     }
+    if(input.take('mark') && this.beginMarkAction(reaper)) return true
     if(input.take('deathline') && reaper.ready) {
       reaper.soul=0
       this.beginReaperStrike(3,deathline)
@@ -647,6 +666,23 @@ export class Battle {
       input.take('attack')
       this.beginReaperStrike(0)
     } else return false
+    return true
+  }
+
+  private beginMarkAction(reaper:ReaperCombat) {
+    const mark=this.activeReaperMark
+    if(mark) {
+      this.playerYaw=yawTo(this.p,mark.target.root.position)
+      this.beginReaperStrike(1,markReap)
+      return true
+    }
+    const cost=this.weapon.hp*markCost
+    if(this.elapsed<reaper.markReadyAt || this.hp<=cost) return false
+    const target=this.aimedMonster
+    this.hp-=cost
+    reaper.payForMark(this.elapsed,target)
+    this.playerYaw=yawTo(this.p,target.root.position)
+    this.beginReaperStrike(0,markSlash)
     return true
   }
 
@@ -675,16 +711,31 @@ export class Battle {
     const strike=reaper.strike
     if(this.outcome || this.playerState!=='swing' || this.pt<strike.windup || this.pt>strike.windup+strike.active) return
     const volume:HitVolume=(center,radius)=>this.strikeDistanceSquared(center)/((radius+.16)**2)
-    const damage=strike.damage*this.power
-    const best=this.usesPrimaryHurtbox && !reaper.targets.has(this.monster)?this.findStrike(this.monster,volume):undefined
+    const mark=this.activeReaperMark
+    if(strike===markReap && !mark) return
+    const target=strike===markSlash ? reaper.markTarget : strike===markReap ? mark?.target : undefined
+    const damage=(strike.damage+(strike===markReap && mark ? mark.stacks*26 : 0))*this.power
+    let markHeal=0
+    const onDamage=(hit:MonsterModel,position:Vector3) => {
+      if(strike!==markSlash && hit!==mark?.target) return
+      markHeal=reaper.onMarkHit(hit,this.elapsed)
+      if(strike===markSlash || strike===markReap || mark?.stacks) {
+        this.fx.ring(hit.root.position,.55,strike===markReap?2.2:1.35,.38,0xe48cff)
+        if(strike===markReap) this.fx.burst(position,0xe48cff,true)
+      }
+    }
+    const canHitPrimary=this.usesPrimaryHurtbox && (!target || target===this.monster) && !reaper.targets.has(this.monster)
+    const best=canHitPrimary?this.findStrike(this.monster,volume):undefined
     if(best) reaper.targets.add(this.monster)
     const accepted=best && this.acceptBossDamage()
-    const secondary=this.strikeSecondary(damage,volume,true,reaper.targets,strike.label)
+    const secondary=this.strikeSecondary(damage,volume,true,reaper.targets,strike.label,{target,onDamage})
+    const color=strike===markSlash || strike===markReap ? 0xe48cff : 0xf38ba6
     const primary=best && accepted && !this.outcome
-      ? this.applyMonsterHit(best,Math.round(damage*best.config.multiplier),strike.label,0xf38ba6)
+      ? this.applyMonsterHit(best,Math.round(damage*best.config.multiplier),strike.label,color)
       : 0
+    if(best && primary>0) onDamage(this.monster,best.center)
     if(primary+secondary<=0) return
-    const restored=Math.min(this.weapon.hp-this.hp,this.weapon.hp*reaper.onDamage())
+    const restored=Math.min(this.weapon.hp-this.hp,this.weapon.hp*(reaper.onDamage()+markHeal))
     if(restored>0) {
       this.hp+=restored
       this.fx.heal(this.p,Math.round(restored*10)/10)
@@ -741,7 +792,7 @@ export class Battle {
   protected magicBossDamage(damage:number) { return damage }
   protected bossPartDamage(_part:MonsterModel['parts'][number],damage:number) { return damage }
   protected onBossHit(_magic:boolean,_damage:number,_part:MonsterModel['parts'][number]) {}
-  protected strikeSecondary(_damage:number,_volume?:HitVolume,_area=false,_hitTargets?: Set<object>,_spell?:string) { return 0 }
+  protected strikeSecondary(_damage:number,_volume?:HitVolume,_area=false,_hitTargets?: Set<object>,_spell?:string,_context?:SecondaryStrike) { return 0 }
   protected acceptBossDamage() { return true }
 
   protected findStrike(monster:MonsterModel,volume?:HitVolume) {

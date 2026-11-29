@@ -200,7 +200,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch [data-control] {
   position:absolute; transform:translate(-50%,-50%); pointer-events:auto; touch-action:none;
 }
-#touch.keyboard-only :is(#stick,[data-control]:not(#pause,#potion,[data-control="skill"],[data-control="lock"])) { display:none; }
+#touch.keyboard-only :is(#stick,[data-control]:not(#pause,#potion,[data-control="skill"],[data-control="mark"],[data-control="lock"])) { display:none; }
 .joystick-zone,.joystick-base { position:absolute; touch-action:none; }
 #touch #stick-zone { transform:none; }
 #touch #stick { pointer-events:none; }
@@ -367,6 +367,13 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch .actions .flare-button { background:#802a39f5; border-color:#ffae91; }
 #touch .actions .flare-button[aria-disabled="true"] { opacity:.60; }
 #hp.reaper-danger > i { background:linear-gradient(90deg,#9e2448,#ee5b77); }
+#touch [data-action="mark"] {
+  border-color:#bc92df; background:#462658f5; white-space:nowrap;
+  font-size:clamp(8px,calc(var(--control-size,48px) * .18),16px);
+}
+#touch [data-action="mark"][aria-disabled="true"] { opacity:.6; }
+#touch [data-action="mark"].mark-active { border-color:#f3beff; background:#722978f5; }
+#touch [data-action="mark"].mark-full { box-shadow:0 0 12px #e786edb3; }
 #touch button.reaper-button { background:#392332f5; border-color:#a16884; }
 #touch button.reaper-button::after {
   content:""; position:absolute; inset:-3px; z-index:1; pointer-events:none;
