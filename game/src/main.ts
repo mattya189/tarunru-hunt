@@ -40,6 +40,7 @@ import { KouperBattle } from './kouper/battle'
 import { kouper, kouperVoices } from './kouper/config'
 import { KogobonBattle } from './kogobon/battle'
 import { kogobon } from './kogobon/config'
+import type { KogobonIntro } from './kogobon/intro'
 import { RavenBattle } from './raven/battle'
 import { raven } from './raven/config'
 import { KouenchoBattle } from './kouencho/battle'
@@ -53,6 +54,8 @@ const game=document.querySelector<HTMLElement>('#game')!
 const landscape=matchMedia('(orientation: landscape)')
 let portraitBlocked=false
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
+const introOverlay=document.querySelector<HTMLElement>('#monster-intro')!
+const introSkip=document.querySelector<HTMLButtonElement>('#monster-intro-skip')!
 const joystickPreferences=new JoystickPreferences()
 const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,
   document.querySelector('#stick')!,()=>input.enabled)
@@ -83,6 +86,8 @@ let flareModel:FlareModel|undefined
 let huntStarted: number | undefined
 let clearResult: ClearResult | undefined
 let startCuePending=false
+let kogobonIntro: KogobonIntro | undefined
+let activeIntro: { shot: KogobonIntro; finish: () => void } | undefined
 let renderer: WebGLRenderer
 let scene: Scene
 let arena: Arena
@@ -122,6 +127,7 @@ window.addEventListener('pagehide',()=>joystickEditor.resetInput())
 document.addEventListener('visibilitychange',()=>{ if(document.hidden) joystickEditor.resetInput() })
 
 const atTitle=()=>screen==='title'
+const isLoading=()=>screen==='loading'
 
 function switchTo(next: Screen | null) {
   if(next===null && landscape.matches) audio.resume()
@@ -307,11 +313,52 @@ async function chooseSkin(id:string) {
     if(screen==='skins') switchTo('skins')
   }
 }
+async function loadKogobonIntro() {
+  if (kogobonIntro) return kogobonIntro
+  try {
+    const { KogobonIntro } = await import('./kogobon/intro')
+    kogobonIntro = await KogobonIntro.create()
+    return kogobonIntro
+  } catch (error) {
+    console.warn('コウゴボンの登場演出を読み込めなかった',error)
+    return undefined
+  }
+}
+function playKogobonIntro(shot: KogobonIntro) {
+  return new Promise<void>(resolve => {
+    switchTo('intro')
+    shot.reset()
+    hunter.root.visible=false
+    hunterShadow.mesh.visible=false
+    bossShadow.mesh.visible=false
+    scene.add(shot.root)
+    introOverlay.hidden=false
+    introOverlay.style.setProperty('--intro-title','0')
+    introOverlay.style.setProperty('--intro-dark','1')
+    introSkip.focus({preventScroll:true})
+    activeIntro={shot,finish:()=>{
+      activeIntro=undefined
+      introOverlay.hidden=true
+      scene.remove(shot.root)
+      hunter.root.visible=true
+      hunterShadow.mesh.visible=true
+      battle.reset(); camera.reset(battle)
+      switchTo('loading')
+      resolve()
+    }}
+    resize()
+    latest=performance.now()
+  })
+}
+introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.finish() })
+
 async function startHunt() {
   if(!landscape.matches || (screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start()
+  const intro = selectedMonster.id===kogobon.id
+  if (intro) audio.pauseMusic()
   try {
     const field=arenaFor(selectedMonster.fieldId)
     const fieldReady=field.prepare()
@@ -320,14 +367,16 @@ async function startHunt() {
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id) voiceCues.push(...Object.values(revotenshiVoices))
-    const [next,model,fieldLoaded]=await Promise.all([
+    const [next,model,fieldLoaded,shot]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
       fieldReady,
+      intro ? loadKogobonIntro() : undefined,
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
       audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
     ])
+    if(!isLoading()) return
     if(model) flareModel=model
     if(battle!==next) {
       battle.reset()
@@ -348,8 +397,11 @@ async function startHunt() {
       field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }
+    if(shot) await playKogobonIntro(shot)
+    if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
     rankingRun=selectedEvent()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
@@ -453,6 +505,10 @@ function resize() {
   renderer.setPixelRatio(bounded)
   renderer.setSize(w,h,false)
   camera.resize(w,h)
+  if (activeIntro) {
+    activeIntro.shot.camera.aspect=w/h
+    activeIntro.shot.camera.updateProjectionMatrix()
+  }
   bloom?.resize(w,h)
   if (screen==='layout') showBattlePreview()
 }
@@ -483,8 +539,21 @@ function applyQuality(next: Quality) {
 function frame(now: number) {
   if(screen==='error') return
   requestAnimationFrame(frame)
-  const dt=Math.min(.07,Math.max(0,(now-latest)/1000)); latest=now
+  const elapsed=Math.max(0,(now-latest)/1000); latest=now
+  const dt=Math.min(.07,elapsed)
   if(!landscape.matches) return
+  if (activeIntro) {
+    if(document.hidden) return
+    const {shot,finish}=activeIntro
+    if(shot.advance(Math.min(.25,elapsed),arena,battle.monster,audio,introOverlay)) {
+      finish()
+      return
+    }
+    renderer.toneMappingExposure=1.17
+    if(quality!=='low'||frameCount++%2===0) renderer.shadowMap.needsUpdate=true
+    renderer.render(scene,shot.camera)
+    return
+  }
   if(input.take('pause') && battle && !battle.outcome) {
     if(screen===null) switchTo('paused')
     else if(screen==='paused') switchTo(null)
@@ -560,6 +629,7 @@ function frame(now: number) {
 
 function fail(error: unknown) {
   console.error(error)
+  activeIntro?.finish()
   audio.pauseMusic(); audio.stopEffects()
   screen='error'; input.clear(); input.enabled=false
   targeting.clear(); controlsLayout.close(); joystickEditor.close()
@@ -588,6 +658,7 @@ async function init() {
     camera.reset(battle)
     applyQuality(quality)
     document.addEventListener('visibilitychange',()=>{
+      if(activeIntro) latest=performance.now()
       if(document.hidden) { audio.pauseMusic(); audio.stopEffects() }
       else {
         if(screen===null && landscape.matches && !battle.outcome) audio.resume()

@@ -11,7 +11,7 @@ import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } fro
 import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'loading' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
+export type Screen = 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
 export type Command = 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
@@ -91,7 +91,7 @@ export class Interface {
   show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, difficulty:Difficulty=1, hunter:HunterId='greatsword', clear?:ClearResult, state:MenuState={}) {
     if(screen==='monsters' && this.current==='difficulty') this.monsterPage=0
     this.current=screen
-    this.menu.hidden=!screen || screen==='layout'
+    this.menu.hidden=!screen || screen==='layout' || screen==='intro'
     this.menu.dataset.screen=screen??''
     document.body.dataset.screen=screen??'battle'
     this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout'
@@ -110,7 +110,7 @@ export class Interface {
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
     this.keyHint.textContent=`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
-    if (!screen || screen==='layout') return
+    if (!screen || screen==='layout' || screen==='intro') return
     if (screen==='joystick') {
       this.panel.replaceChildren()
       return
