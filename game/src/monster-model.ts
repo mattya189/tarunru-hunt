@@ -4,9 +4,12 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { MonsterData, MonsterPose, Motion } from './config'
 import { batchRigidMeshes } from './rigid-meshes'
 
+import { ganmel, pivotHeight } from './ganmel/config'
+import { prepareGanmel } from './ganmel/model'
 import { prepareVariant } from './revotenshi/variant-model'
 
 type Parts = { config: MonsterData['parts'][number]; bone: Object3D; local: Vector3; center: Vector3 }
+const ganmelGlow = new Color(0xd64032)
 const emberGlow = new Color(0xd45414)
 const monarchGlow = new Color(0xe82ca0)
 const eyeGlow = new Color(0xe63a92)
@@ -57,6 +60,7 @@ export class MonsterModel {
   private mantling = false
   private accentGlow = -1
   private flightOffset = 0
+  private rigidIdle = 0
   groundHeight?: (x:number,z:number)=>number
   private support: { mesh: Mesh; indices: number[] }[] = []
   private contact = new Vector3()
@@ -66,10 +70,11 @@ export class MonsterModel {
     if(data.meshopt) loader.setMeshoptDecoder(MeshoptDecoder)
     const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
-    return new MonsterModel(data, asset.scene, asset.animations)
+    const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
+    return new MonsterModel(data, asset.scene, asset.animations, rigidPivot)
   }
 
-  private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[]) {
+  private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group) {
     this.asset=asset
     this.root.add(this.visual)
     this.visual.add(asset)
@@ -205,6 +210,19 @@ export class MonsterModel {
   duration(motion: Motion) { return this.actions.get(motion)?.getClip().duration ?? 1 }
 
   setEnraged(value: boolean) {
+    if (this.rigidPivot) {
+      for (const [material, original] of this.materials) {
+        if (!material.name.startsWith('Head |')) continue
+        material.color.copy(original.base)
+        material.emissive.copy(original.color)
+        material.emissiveIntensity = original.intensity
+        if (value) {
+          material.color.lerp(ganmelGlow, .45)
+          material.emissive.lerp(ganmelGlow, .44)
+          material.emissiveIntensity = .38
+        }
+      }
+    }
     if(this.data.id==='kouper-toiper') {
       for(const [material,original] of this.materials) {
         if(!/tissue|paper|cellulose|kraft/i.test(material.name)) continue
@@ -230,6 +248,11 @@ export class MonsterModel {
   }
 
   animate(motion: Motion, dt: number, progress?: number) {
+    if (this.rigidPivot) {
+      this.rigidIdle = dt === 0 ? 0 : this.rigidIdle + dt
+      this.poseRigid(.035 * Math.sin(this.rigidIdle * 3.6), 0, 0, 0, 1)
+      return
+    }
     const action = this.actions.get(motion) ?? this.actions.get('idle')!
     if (this.motion !== motion) {
       const previous = this.current
@@ -250,6 +273,17 @@ export class MonsterModel {
       // Every clip supplies a wing track. Apply the rage stance to the sampled pose.
       if(this.mantling && motion!=='defeat') wing.rotateY(-.19)
     }
+    this.updateContact()
+  }
+
+  poseRigid(pitch: number, yaw: number, bank: number, lift: number, footPivot: number) {
+    const pivot = this.rigidPivot!
+    pivot.rotation.set(pitch, yaw, bank, 'YXZ')
+    pivot.position.set(0, pivotHeight * footPivot, 0).applyQuaternion(pivot.quaternion)
+    this.updateContact(lift)
+  }
+
+  private updateContact(rigidLift?: number) {
     this.root.updateMatrixWorld(true)
     // Sparse extremal vertices give the floor contact of each animated stance,
     // including the original Defeat clip, whose unadjusted body crosses the floor.
@@ -263,7 +297,7 @@ export class MonsterModel {
     }
     const base=this.data.footOffset*this.data.scale+this.flightOffset
     const contact=this.visual.position.y-lowest
-    const grounded=this.data.groundRigid ? contact : Math.max(base,contact-.018)
+    const grounded=rigidLift!==undefined ? contact+rigidLift : this.data.groundRigid ? contact : Math.max(base,contact-.018)
     if (Math.abs(grounded-this.visual.position.y)>.0015) {
       this.visual.position.y=grounded
       this.root.updateMatrixWorld(true)

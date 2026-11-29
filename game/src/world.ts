@@ -59,6 +59,7 @@ export class Arena {
   readonly height: (x: number, z: number) => number
   private readonly scenery = new Group()
   private cameraBatches: CameraBatch[] = []
+  private readonly architecture: Box3[] = []
   private prepared = false
 
   constructor(readonly data: RegisteredField) {
@@ -141,6 +142,7 @@ export class Arena {
         wall.getMatrixAt(i,matrix)
         bounds.copy(wall.geometry.boundingBox!).applyMatrix4(matrix.premultiply(wall.matrixWorld))
         bounds.getCenter(center); bounds.getSize(size)
+        if (bounds.min.y<floor+.45 && bounds.max.y>floor+.22) this.architecture.push(bounds.clone())
         props.push({ x: center.x, z: center.z, radius: Math.hypot(size.x,size.z)*.5,
           bottom: bounds.min.y, top: bounds.max.y })
       }
@@ -208,6 +210,7 @@ export class Arena {
     for (const material of materials) material.dispose()
     this.scenery.clear()
     this.cameraBatches = []
+    this.architecture.length = 0
     this.obstacles.length = 0
     this.prepared = false
   }
@@ -326,6 +329,19 @@ export class Arena {
   edgeDistance(x:number,z:number) {
     const extent=this.data.boundary==='square' ? Math.max(Math.abs(x),Math.abs(z)) : Math.hypot(x,z)
     return this.radius-extent
+  }
+
+  blocksGround(x: number, z: number, radius: number) {
+    if (this.edgeDistance(x,z)<radius) return true
+    const squared=radius*radius
+    for (const obstacle of this.obstacles) {
+      if ((x-obstacle.x)**2+(z-obstacle.z)**2<(radius+obstacle.radius)**2) return true
+    }
+    for (const {min,max} of this.architecture) {
+      const dx=x-clamp(x,min.x,max.x), dz=z-clamp(z,min.z,max.z)
+      if (dx*dx+dz*dz<squared) return true
+    }
+    return false
   }
 
   resolve(pos: Vector3, radius: number) {
