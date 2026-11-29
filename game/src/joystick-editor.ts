@@ -10,7 +10,7 @@ const ranges = {
 } as const
 type Range = keyof typeof ranges
 const directions = ['右', '右下', '下', '左下', '左', '左上', '上', '右上']
-const previewLabels = { attack: '斬撃', charge: '溜め斬り', skill: '踏み込み', mark: '断命の刻印', guard: 'ガード',
+const previewLabels = { attack: '斬撃', charge: '溜め斬り', skill: '踏み込み', guard: 'ガード',
   dodge: '回避', potion: '回復薬', lock: '照準', pause: '停止' }
 
 export class JoystickEditor {

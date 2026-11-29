@@ -115,7 +115,7 @@ export class Interface {
     this.energy.setAttribute('aria-label',reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
     this.skillButton.hidden=reaper
-    this.markButton.hidden=!reaper && screen!=='layout'
+    this.markButton.hidden=!reaper
     this.markButton.removeAttribute('aria-disabled')
     this.markButton.removeAttribute('aria-label')
     this.markButton.classList.remove('mark-active','mark-full')
