@@ -26,6 +26,35 @@ body:not([data-screen="battle"]) { touch-action: pan-y; }
 #view { display: block; width: 100%; height: 100%; touch-action: none; }
 #shade { pointer-events: none; background: radial-gradient(ellipse at 55% 41%, transparent 42%, #15242157 100%); }
 body:not(:is([data-screen="battle"],[data-screen="layout"])) #shade { display:none; }
+#monster-intro {
+  --intro-title: 0;
+  --intro-dark: 1;
+  position: absolute; inset: 0; isolation: isolate;
+  background: radial-gradient(ellipse at 51% 46%, transparent 51%, #14120d7a 100%);
+}
+#monster-intro::before, #monster-intro::after {
+  content: ""; position: absolute; pointer-events: none;
+}
+#monster-intro::before {
+  inset: 0; border-block: clamp(13px, 6dvh, 47px) solid #0b0a09;
+}
+#monster-intro::after { inset: 0; background: #0b0a09; opacity: var(--intro-dark); }
+#monster-intro-name {
+  position: absolute; margin: 0; top: 12%;
+  left: max(28%, calc(var(--left) + 10px));
+  writing-mode: vertical-rl; text-orientation: upright;
+  color: #000; opacity: var(--intro-title); pointer-events: none;
+  font-family: "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif CJK JP", serif;
+  font-size: clamp(28px, 13.1dvh, 92px); line-height: 1; font-weight: 900;
+  letter-spacing: -.03em; -webkit-text-stroke: .027em #000;
+}
+#monster-intro-skip {
+  position: absolute; z-index: 1;
+  inset-inline-end: var(--right); inset-block-start: max(var(--top), 7.5dvh);
+  min-height: 44px; padding: 0 13px; font-size: 13px; font-weight: 600;
+  color: #fff; background: #151515b5; border: 1px solid #ffffff80; border-radius: 4px;
+}
+#monster-intro-skip span { margin-inline-start: .35em; }
 button { font: inherit; cursor: pointer; color: inherit; -webkit-tap-highlight-color: transparent; }
 button:focus-visible { outline: 2px solid #ffe3a6; outline-offset: 3px; }
 #rotate-device { display:none; position:absolute; inset:0; }
