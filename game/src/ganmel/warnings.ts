@@ -15,6 +15,11 @@ export class GanmelWarnings {
     this.hide()
   }
 
+  styleLane(color: number, opacity: number) {
+    this.lane.material.color.setHex(color)
+    this.lane.material.opacity = opacity
+  }
+
   hide() { this.root.visible = false }
 
   circle(center: Vector3, radius: number, color: number) {
