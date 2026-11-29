@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-BC3RRWkd.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/three-CCI2r7d_.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-C-bkhbmg.css">
-  <meta name="game-build" content="mx1eru2a">
+  <script type="module" crossorigin src="./assets/index-BVH_mv9w.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-CD7Pzjf9.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-DuYTfCbf.css">
+  <meta name="game-build" content="mx1o3il7">
 </head>
 <body>
   <div id="game">
@@ -29,6 +29,9 @@
             <span id="boss-name"></span>
             <div class="gauge boss-health" id="boss-hp" role="meter" aria-label="敵の体力"><i></i></div>
           </div>
+          <div id="mud-power" hidden>
+            <span>泥力</span><div class="gauge" id="mud-fill" role="meter" aria-label="泥力"><i></i></div><span id="mud-value"></span>
+          </div>
           <div class="boss-status" id="second-boss-status" hidden>
             <span id="second-boss-name"></span>
             <div class="gauge boss-health" id="second-boss-hp" role="meter" aria-label="2体目の敵の体力"><i></i></div>
@@ -37,6 +40,7 @@
       </div>
       <div class="battle-alerts">
         <span id="rage" hidden>怒り</span>
+        <span id="mud-dirty" hidden><i aria-hidden="true"></i><span id="mud-time"></span></span>
         <div id="callout" aria-live="polite"></div>
       </div>
       <div id="charge-meter" hidden><i></i><b>溜め</b></div>
