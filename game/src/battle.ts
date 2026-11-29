@@ -969,22 +969,25 @@ export class Battle {
     this.fx.sound('air-pressure',this.p)
   }
 
-  protected damagePlayer(
+  protected damagePlayer(...args: Parameters<Battle['resolvePlayerDamage']>): boolean {
+    return this.resolvePlayerDamage(...args) !== false
+  }
+
+  protected resolvePlayerDamage(
     a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number } }, source: Vector3,
     multiplier = this.attackDamageMultiplier, damageScale = 1,
-    guardEffect?: { damageScale: number; push: number } | 'dodge-only' | 'unguardable' | 'status-expiry',
+    guardEffect?: { push: number } | 'ignore-hit-immunity' | 'status-expiry',
     sourceLabel = '',
-  ):boolean {
-    if(this.playerHost) return !this.playerHost.outcome && this.playerHost.damagePlayer(a,source,multiplier,damageScale,guardEffect,sourceLabel)
-    const dodgeOnly=guardEffect==='dodge-only'
+  ):false | 'guarded' | 'hit' {
+    if(this.playerHost) return !this.playerHost.outcome && this.playerHost.resolvePlayerDamage(a,source,multiplier,damageScale,guardEffect,sourceLabel)
+    const ignoreHitImmunity=guardEffect==='ignore-hit-immunity'
     const statusExpiry=guardEffect==='status-expiry'
     const guardResponse=typeof guardEffect==='object'?guardEffect:undefined
-    if (!statusExpiry && (this.dodgeInvulnerable || !dodgeOnly && (this.immune>0 || this.playerState==='rise' || this.playerState==='down'))) return false
+    if (!statusExpiry && (this.dodgeInvulnerable || !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down'))) return false
     const toward=yawTo(this.p,source)
-    const guarded=!statusExpiry && guardEffect!=='dodge-only' && guardEffect!=='unguardable' && this.guard && Math.abs(wrap(toward-this.playerYaw))<=1.30 && this.useStamina(a.knockdown?23:15)
-    const damage=statusExpiry?a.damage:guarded && guardResponse
-      ? Math.round(a.damage*multiplier*guardResponse.damageScale)*damageScale
-      : Math.max(1,Math.round(a.damage*multiplier*(guarded?.24:1)))*damageScale
+    const guarded=!statusExpiry && this.guard && Math.abs(wrap(toward-this.playerYaw))<=1.30 && this.useStamina(a.knockdown?23:15)
+    const impactDamage=Math.max(1,Math.round(a.damage*multiplier))*damageScale
+    const damage=statusExpiry?a.damage:guarded?Math.max(1,Math.round(impactDamage*.24)):impactDamage
     this.hp=Math.max(0,this.hp-damage)
     this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
     if(!guarded) {
@@ -1000,6 +1003,6 @@ export class Battle {
     this.hitPoint.copy(this.p); this.hitPoint.y+=1.55
     this.fx.hit(this.hitPoint,damage,guarded?(sourceLabel?'防御 · '+sourceLabel:'防御'):sourceLabel,guarded?0xffdb9b:0xff7f69,a.knockdown&&!guarded,true,guarded?'guard-hit':'hit-player')
     if(this.hp<=0) { this.outcome='failure'; this.callout='力尽きた' }
-    return true
+    return guarded?'guarded':'hit'
   }
 }

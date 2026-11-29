@@ -470,10 +470,10 @@ export class KouenchoBattle extends Battle {
     }
   }
 
-  private hurt(damage: number,source: Vector3,unblockable=false) {
+  private hurt(damage: number,source: Vector3,ignoreHitImmunity=false) {
     if(this.outcome) return false
     return this.damagePlayer({damage,knockdown:false},source,this.weapon.hp/100*(this.rage?ragePower:1),1,
-      unblockable?'dodge-only':undefined)
+      ignoreHitImmunity?'ignore-hit-immunity':undefined)
   }
 
   private recover() {

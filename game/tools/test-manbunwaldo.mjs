@@ -192,10 +192,32 @@ try {
     check(!battle.escapeAvailable('spread', Math.PI / 2), 'spread rejects an exit blocked by the arena edge')
     setup(0, 5)
     guard = true
+    const staminaBeforeBreath = battle.stamina
     battle.selectLockTarget(model)
     battle.begin('breath')
-    advance(1.85)
-    check(battle.hp === greatsword.hp && battle.attentionLevel === 0 && battle.hitCount === 0, 'full guard prevents buildup')
+    for (let i = 0; i < 115 && battle.hp === greatsword.hp; i++) tick()
+    check(greatsword.hp - battle.hp === 16 && battle.stamina === staminaBeforeBreath - 15,
+      'guarded breath costs 16 HP and 15 stamina')
+    check(battle.attentionLevel === 0 && battle.hitCount === 0, 'guarded damage does not build rage or attention')
+    setup(0, 5)
+    battle.guard = true
+    battle.playerYaw = Math.PI
+    const heavy = { damage: 60, knockdown: true }
+    const stamina = battle.stamina
+    check(battle.resolvePlayerDamage(heavy, battle.m, 1, 1, 'ignore-hit-immunity') === 'guarded' &&
+      battle.hp === greatsword.hp - 14 && battle.stamina === stamina - 23,
+      'former dodge-only attacks follow guard rules and heavy hits cost 23 stamina')
+    setup(0, 5)
+    battle.guard = true
+    battle.playerYaw = Math.PI
+    check(battle.resolvePlayerDamage({damage: 1, knockdown: false}, battle.m, 1, 1, {push: 0}) === 'guarded' &&
+      battle.hp === greatsword.hp - 1, 'guarded hits deal at least 1 HP')
+    setup(0, 5)
+    battle.guard = true
+    battle.playerYaw = Math.PI
+    battle.stamina = 14
+    check(battle.resolvePlayerDamage(heavy, battle.m, 1) === 'hit' && battle.hp === greatsword.hp - 60 &&
+      battle.stamina === 14, 'insufficient stamina fails guard')
     setup(0, 5)
     battle.playerState = 'dodge'
     battle.pt = .12
@@ -416,8 +438,8 @@ try {
         const opening = !battle.airborne && !guard && (restRemaining >= (hunter === 'greatsword' ? .37 : .30) ||
           battle.phase === 'ready' && (hunter === 'flare' && distance > 4 || distance < 2.55) ||
           w && !tailTell && !late && hunter === 'flare' && distance > 6.7)
-        const safePotion = restRemaining >= 1.54 || distance > 12
-        if (battle.canDrinkPotion && battle.hp < 78 && safePotion) actions.add('potion')
+        const safePotion = restRemaining >= (hunter === 'reaper' ? 1.10 : 1.54) || distance > 12
+        if (battle.canDrinkPotion && battle.hp < (hunter === 'reaper' ? battle.weapon.hp - 39 : 78) && safePotion) actions.add('potion')
         else if (opening && cooldown === 0 && (battle.playerState === 'free' || skilled && battle.playerState === 'swing')) {
           if (hunter === 'flare' && distance < 6.9) {
             if (battle.flare.energy >= 295 && distance <= 5.5 && (rest || skilled)) actions.add('charge')
@@ -431,7 +453,7 @@ try {
             cooldown = skilled ? .40 : .86
           } else if (hunter === 'reaper' && distance <= 2.68) {
             if (battle.reaper.ready && rest) actions.add('deathline')
-            else if (battle.hp < 70 && rest) actions.add('siphon')
+            else if (battle.hp <= battle.weapon.hp - 12 && rest) actions.add('siphon')
             else {
               if (skilled && rest && battle.hp > 45) actions.add('blood')
               actions.add('attack')

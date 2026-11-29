@@ -306,7 +306,7 @@ export class RavenBattle extends Battle {
   private hurt(multiplier:number,source:Vector3,knockdown=false,push=.18) {
     if(this.outcome) return false
     return this.damagePlayer({damage:baseDamage,knockdown},source,multiplier*(this.rage?ragePower:1),1,
-      {damageScale:.24,push})
+      {push})
   }
 
   private inArea(range:number,halfAngle=Math.PI) {

@@ -144,7 +144,7 @@ export class VariantBattle extends Battle {
     if (Math.min(left,right)>waveSpeed*this.bt) return
     // Both waves share a single contact, so one well-timed dodge clears the attack.
     this.wavePending=false
-    this.damagePlayer({damage:moves.fissure.damage,knockdown:false},left<=right?this.waveOrigins[0]:this.waveOrigins[1],1,1,'dodge-only')
+    this.damagePlayer({damage:moves.fissure.damage,knockdown:false},left<=right?this.waveOrigins[0]:this.waveOrigins[1],1,1,'ignore-hit-immunity')
   }
 
   private perform(id:Move,dt:number) {
