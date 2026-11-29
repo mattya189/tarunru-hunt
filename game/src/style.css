@@ -299,7 +299,6 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 @media (prefers-reduced-motion: reduce) { .gauge i { transition:none; } }
 
 .difficulty-list,.quest-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; }
-#menu[data-screen="hunters"] .difficulty-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .difficulty-button { display:grid; align-content:center; gap:4px; min-height:clamp(50px,20dvh,104px); text-align:left; }
 .difficulty-button strong,.quest-level { color:#edc582; }
 .difficulty-button strong { font-size:1.08rem; }
@@ -367,6 +366,18 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .gauge.energy i { background:linear-gradient(90deg,#dd465a,#ffb05e); }
 #touch .actions .flare-button { background:#802a39f5; border-color:#ffae91; }
 #touch .actions .flare-button[aria-disabled="true"] { opacity:.60; }
+#hp.reaper-danger > i { background:linear-gradient(90deg,#9e2448,#ee5b77); }
+#touch button.reaper-button { background:#392332f5; border-color:#a16884; }
+#touch button.reaper-button::after {
+  content:""; position:absolute; inset:-3px; z-index:1; pointer-events:none;
+  border-radius:inherit; padding:3px;
+  background:conic-gradient(#ff9abe var(--soul,0%),transparent 0);
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+#touch button.reaper-button.soul-full { border-color:#ffb6cf; box-shadow:0 0 12px #ff5c96a6; }
+#touch button.reaper-button.blood-active { background:#76213bf5; }
+
 
 .difficulty-button[data-difficulty="4"],
 .quest-list[data-difficulty="4"] .quest-row {

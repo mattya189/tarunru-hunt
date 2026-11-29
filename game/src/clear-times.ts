@@ -4,7 +4,7 @@ const prefix = 'shiosai-clear-time:'
 const times = new Map<string,number>()
 
 // Keep the original key for greatsword records saved before the split.
-const storageKey = (boss:string,hunter:HunterId) => prefix+(hunter==='greatsword'?boss:'flare:'+boss)
+const storageKey = (boss:string,hunter:HunterId) => prefix+(hunter==='greatsword'?boss:hunter+':'+boss)
 
 export function bestClearTime(boss:string,hunter:HunterId): number | undefined {
   const key=storageKey(boss,hunter)
