@@ -29,7 +29,7 @@ import { TargetControls } from './target-controls'
 import { quests, type Difficulty } from './quests'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
-import { sabotProfiles } from './sabottenanbon/config'
+import { sabottenanbon, sabotProfiles } from './sabottenanbon/config'
 import { AttackRuntime, effectData } from './sabottenanbon/attack-runtime'
 import { SabotBattle } from './sabottenanbon/battle'
 import { CactusRevengeBattle } from './sabottenanbon/revenge-battle'
@@ -46,7 +46,7 @@ import { KogobonBattle } from './kogobon/battle'
 import { kogobon } from './kogobon/config'
 import { KogobonEmperorBattle } from './kogobon/emperor-battle'
 import { kogobonEmperor, kogobonVoices } from './kogobon/emperor-config'
-import type { KogobonIntro } from './kogobon/intro'
+import type { MonsterIntro } from './monster-intro'
 import { RavenBattle } from './raven/battle'
 import { raven } from './raven/config'
 import { KouenchoBattle } from './kouencho/battle'
@@ -61,6 +61,7 @@ const landscape=matchMedia('(orientation: landscape)')
 let portraitBlocked=false
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
 const introOverlay=document.querySelector<HTMLElement>('#monster-intro')!
+const introName=document.querySelector<HTMLElement>('#monster-intro-name')!
 const introSkip=document.querySelector<HTMLButtonElement>('#monster-intro-skip')!
 const joystickPreferences=new JoystickPreferences()
 const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,
@@ -92,8 +93,12 @@ let flareModel:FlareModel|undefined
 let huntStarted: number | undefined
 let clearResult: ClearResult | undefined
 let startCuePending=false
-let kogobonIntro: KogobonIntro | undefined
-let activeIntro: { shot: KogobonIntro; finish: () => void } | undefined
+const introLoaders = new Map([
+  [kogobon.id, async (): Promise<MonsterIntro> => (await import('./kogobon/intro')).KogobonIntro.create()],
+  [sabottenanbon.id, async (): Promise<MonsterIntro> => (await import('./sabottenanbon/intro')).SabottenanbonIntro.create()],
+])
+const introCache = new Map<string,MonsterIntro>()
+let activeIntro: { shot: MonsterIntro; finish: () => void } | undefined
 let renderer: WebGLRenderer
 let scene: Scene
 let arena: Arena
@@ -331,18 +336,21 @@ async function chooseSkin(id:string) {
     if(screen==='skins') switchTo('skins')
   }
 }
-async function loadKogobonIntro() {
-  if (kogobonIntro) return kogobonIntro
+async function loadMonsterIntro(id: string) {
+  const cached = introCache.get(id)
+  if (cached) return cached
+  const load = introLoaders.get(id)
+  if (!load) return undefined
   try {
-    const { KogobonIntro } = await import('./kogobon/intro')
-    kogobonIntro = await KogobonIntro.create()
-    return kogobonIntro
+    const shot = await load()
+    introCache.set(id,shot)
+    return shot
   } catch (error) {
-    console.warn('コウゴボンの登場演出を読み込めなかった',error)
+    console.warn('モンスターの登場演出を読み込めなかった',error)
     return undefined
   }
 }
-function playKogobonIntro(shot: KogobonIntro) {
+function playMonsterIntro(shot: MonsterIntro) {
   return new Promise<void>(resolve => {
     switchTo('intro')
     shot.reset()
@@ -350,6 +358,8 @@ function playKogobonIntro(shot: KogobonIntro) {
     hunterShadow.mesh.visible=false
     bossShadow.mesh.visible=false
     scene.add(shot.root)
+    introName.textContent=battle.monster.data.name
+    introOverlay.dataset.monster=battle.monster.data.id
     introOverlay.hidden=false
     introOverlay.style.setProperty('--intro-title','0')
     introOverlay.style.setProperty('--intro-dark','1')
@@ -375,7 +385,7 @@ async function startHunt() {
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start()
-  const intro = selectedMonster.id===kogobon.id
+  const intro = introLoaders.has(selectedMonster.id)
   if (intro) audio.pauseMusic()
   try {
     const field=arenaFor(selectedMonster.fieldId)
@@ -390,7 +400,7 @@ async function startHunt() {
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
       fieldReady,
-      intro ? loadKogobonIntro() : undefined,
+      intro ? loadMonsterIntro(selectedMonster.id) : undefined,
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
       audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
@@ -416,7 +426,7 @@ async function startHunt() {
       field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }
-    if(shot) await playKogobonIntro(shot)
+    if(shot) await playMonsterIntro(shot)
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
     rankingRun=selectedEvent()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)

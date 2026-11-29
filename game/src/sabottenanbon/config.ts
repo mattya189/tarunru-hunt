@@ -18,7 +18,7 @@ export const sabottenanbon: MonsterData = {
     idle:{clip:'idle'},walk:{clip:'walk'},run:{clip:'run'},turn:{clip:'turn_left'},turnRight:{clip:'turn_right'},
     roar:{clip:'roar'},enrage:{clip:'enrage'},hit:{clip:'hit_light'},stagger:{clip:'stagger'},
     fall:{clip:'knockdown'},getUp:{clip:'get_up'},defeat:{clip:'death'},
-    attack_01:{clip:'attack_01'},attack_05:{clip:'attack_05'},special_01:{clip:'special_01'},
+    swipe:{clip:'attack_04'},attack_01:{clip:'attack_01'},attack_05:{clip:'attack_05'},special_01:{clip:'special_01'},
   },
 }
 
