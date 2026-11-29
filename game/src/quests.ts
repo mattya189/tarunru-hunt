@@ -1,3 +1,4 @@
+import { kabamagia } from './kabamagia/config'
 import { ganmel } from './ganmel/config'
 import { tidebeast, type MonsterData } from './config'
 import { emperor } from './emperor/config'
@@ -71,6 +72,16 @@ export const quests: readonly HuntQuest[] = [
       '反り返ったら左右へ。横倒しになったら予告線を横切ってかわそう。着地予告と振動の円は外へ出る。',
       '回転中に頭部を攻撃すると火花が出る。何度か当てるか強い一撃を当てると転倒し、頭部へのダメージが増える。',
       '顔が赤くなると暴走連続回転を使う。向き直るたびに次の進路を見て横へ。3回目をかわしたら反撃のチャンス。',
+    ],
+  },
+  {
+    monster: kabamagia, name: kabamagia.name, difficulty: 2, icon: 'kabamagia',
+    species: '牙獣種', englishName: '泥魔獣 Kabamagia',
+    attacks: '重量突進、大口噛みつき、重圧ボディプレス、泥弾吐き、横転圧殺、泥魔散布、泥魔大崩壊',
+    advice: [
+      '泥は本体へ向かう。触れると4秒間、歩く速度が1割落ちて被ダメージが2倍になる。泥の流れる道を避けて攻めよう。',
+      '突進は横へ、噛みつきは側面へ。横に長居すると横転圧殺が来る。泥弾は着弾の円の間を抜けよう。',
+      '攻撃で泥力を削れる。必殺技の集中時に80%未満まで削れば転倒する。間に合わなければ迫る波を回避・ガードするか、予告円の外へ。',
     ],
   },
   {

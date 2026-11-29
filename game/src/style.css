@@ -488,3 +488,11 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #menu[data-screen="skins"] .menu-card { width:min(380px,52%); }
 #menu[data-screen="skins"] .difficulty-list { grid-template-columns:1fr; gap:5px; }
 #menu[data-screen="skins"] .difficulty-button { min-height:40px; }
+
+#mud-power { display:flex; align-items:center; gap:6px; width:min(100%,245px); color:#ffdec0; font-size:.61rem; font-weight:700; text-shadow:0 1px 3px #24160d; }
+#mud-fill { flex:1; height:6px; background:#382619e0; }
+#mud-fill i { background:linear-gradient(90deg,#9b542e,#e8ad61); }
+#mud-power.danger #mud-fill i { background:linear-gradient(90deg,#bc552b,#ffcb62); }
+#mud-value { min-width:3.1ch; text-align:right; }
+#mud-dirty { display:inline-flex; align-items:center; gap:5px; padding:2px 6px; border:1px solid #e3a35e9e; border-radius:3px; background:#3a251ce8; color:#ffdfbb; font-size:.7rem; font-weight:750; }
+#mud-dirty i { display:block; width:10px; height:10px; background:#cf8a53; border-radius:55% 42% 50% 35%; transform:rotate(-28deg); box-shadow:-3px -2px 0 -1px #b76d40; }

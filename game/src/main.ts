@@ -1,4 +1,6 @@
 import { GanmelBattle } from './ganmel/battle'
+import { KabamagiaBattle } from './kabamagia/battle'
+import { kabamagia } from './kabamagia/config'
 import { ganmel } from './ganmel/config'
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
@@ -233,6 +235,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     next=encounter
   } else if(data.id===shikouki.id) {
     const encounter=new ShikoukiBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.visuals.root)
+    next=encounter
+  } else if(data.id===kabamagia.id) {
+    const encounter=new KabamagiaBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===ganmel.id) {

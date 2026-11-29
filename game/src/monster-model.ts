@@ -6,6 +6,8 @@ import { batchRigidMeshes } from './rigid-meshes'
 
 import { ganmel, pivotHeight } from './ganmel/config'
 import { prepareGanmel } from './ganmel/model'
+import { kabamagia } from './kabamagia/config'
+import { prepareKabamagia, type HippoPose } from './kabamagia/model'
 import { prepareVariant } from './revotenshi/variant-model'
 
 type Parts = { config: MonsterData['parts'][number]; bone: Object3D; local: Vector3; center: Vector3 }
@@ -71,10 +73,11 @@ export class MonsterModel {
     const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
-    return new MonsterModel(data, asset.scene, asset.animations, rigidPivot)
+    const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined
+    return new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo)
   }
 
-  private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group) {
+  private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>) {
     this.asset=asset
     this.root.add(this.visual)
     this.visual.add(asset)
@@ -247,7 +250,19 @@ export class MonsterModel {
     }
   }
 
+  poseKabamagia(pose: HippoPose) {
+    this.hippo?.pose(pose)
+    this.updateContact(0)
+  }
+
+  glowKabamagia(power: number, enraged: boolean) { this.hippo?.glow(power, enraged) }
+
   animate(motion: Motion, dt: number, progress?: number) {
+    if (this.hippo) {
+      this.rigidIdle = dt === 0 ? 0 : this.rigidIdle + dt
+      this.poseKabamagia({ crouch: Math.sin(this.rigidIdle * 3.4) * .031, head: .022 * Math.sin(this.rigidIdle * 2) })
+      return
+    }
     if (this.rigidPivot) {
       this.rigidIdle = dt === 0 ? 0 : this.rigidIdle + dt
       this.poseRigid(.035 * Math.sin(this.rigidIdle * 3.6), 0, 0, 0, 1)

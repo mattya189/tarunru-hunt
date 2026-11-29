@@ -116,6 +116,8 @@ export class Arena {
       object.geometry.computeBoundingBox()
       const world = new Box3().setFromObject(object)
       if (world.max.y <= floor + .1) return
+      // These decorative batches span the whole courtyard and cannot serve as walls or occluders.
+      if (this.data.id === 'FIELD_004' && /^(Graded_garden_terrain|Scattered_fallen_cherry_petals)$/.test(object.parent?.name ?? '')) return
       object.castShadow = true
       walls.push(object)
     })
