@@ -1,3 +1,5 @@
+import { GanmelBattle } from './ganmel/battle'
+import { ganmel } from './ganmel/config'
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
 import { BattleAudio } from './battle-audio'
@@ -232,6 +234,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
   } else if(data.id===shikouki.id) {
     const encounter=new ShikoukiBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
+    next=encounter
+  } else if(data.id===ganmel.id) {
+    const encounter=new GanmelBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.warnings.root)
     next=encounter
   } else if(data.id===kogobon.id) {
     const encounter=new KogobonBattle(monster,hunter,field,fx,greatsword)

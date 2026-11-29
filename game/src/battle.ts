@@ -38,6 +38,7 @@ export class Battle {
   playerState: FighterState = 'free'
   bossState: BossState = 'idle'
   private pt = 0
+  private playerHitDuration = .42
   private controls?: Controls
   private dodgeBack = false
   protected bt = 0
@@ -256,7 +257,7 @@ export class Battle {
       case 'skill': return Math.max(0,(this.flare?emberHop.duration:advancingSlash.dodgeAfter)-this.pt)
       case 'drink': return Math.max(0,healingPotion.duration-this.pt)
       case 'dodge': return Math.max(0,dodgeTiming.duration-this.pt)
-      case 'hit': return Math.max(0,.42-this.pt)
+      case 'hit': return Math.max(0,this.playerHitDuration-this.pt)
       case 'down': return Math.max(0,1.28-this.pt)
       case 'rise': return Math.max(0,.49-this.pt)
       default: return 0
@@ -275,6 +276,7 @@ export class Battle {
       this.flareModel?.hidePotion()
     }
     this.playerState=state
+    if (state==='hit') this.playerHitDuration=.42
     this.pt=0
   }
   protected setBoss(state: BossState) { this.bossState=state; this.bt=0 }
@@ -415,7 +417,7 @@ export class Battle {
     }
     if (this.playerState==='hit' || this.playerState==='down' || this.playerState==='rise') {
       pose=this.playerState
-      const duration=pose==='hit'?.42:pose==='down'?.79:.49
+      const duration=pose==='hit'?this.playerHitDuration:pose==='down'?.79:.49
       phase=clamp(this.pt/duration,0,1)
       if (pose==='hit' && this.windPushDistance>0) {
         const travel=clamp(this.pt/.4,0,1)
@@ -598,7 +600,7 @@ export class Battle {
   }
 
   private applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1) {
-    damage=this.preserveBossHealth(damage)
+    damage=this.preserveBossHealth(this.bossPartDamage(best,damage))
     if(damage<=0) return 0
     const dealt=Math.min(this.bossHp,damage)
     this.bossHp=Math.max(0,this.bossHp-damage)
@@ -607,7 +609,7 @@ export class Battle {
     if (best.config.bone===this.monster.data.rig?.leftLeg || best.config.bone===this.monster.data.rig?.rightLeg) this.legDamage+=stagger
     this.fx.hit(best.center,damage,name,color,damage>=88,false,
       staggerScale < 1 ? 'magic-hit' : this.monster.data.metallic ? 'hit-armor' : 'hit-flesh')
-    this.onBossHit(staggerScale<1,dealt)
+    this.onBossHit(staggerScale<1,dealt,best)
     if (this.bossHp===0) {
       this.controls?.clearCombatBuffer()
       this.setBoss('defeat'); this.outcome='victory'; this.callout='討伐完了'; return dealt
@@ -627,7 +629,8 @@ export class Battle {
 
   protected preserveBossHealth(damage:number) { return damage }
   protected magicBossDamage(damage:number) { return damage }
-  protected onBossHit(_magic:boolean,_damage:number) {}
+  protected bossPartDamage(_part:MonsterModel['parts'][number],damage:number) { return damage }
+  protected onBossHit(_magic:boolean,_damage:number,_part:MonsterModel['parts'][number]) {}
   protected strikeSecondary(_damage:number,_volume?:HitVolume,_area=false,_hitTargets?: Set<object>,_spell?:string) { return 0 }
   protected acceptBossDamage() { return true }
 
@@ -835,6 +838,16 @@ export class Battle {
   private get dodgeInvulnerable() {
     return this.playerState==='dodge' && this.pt>=dodgeTiming.invincibleFrom &&
       this.pt<dodgeTiming.invincibleFrom+dodgeTiming.invincibleFor
+  }
+
+  protected staggerPlayer(duration:number) {
+    if (this.dodgeInvulnerable || this.immune>0 || this.playerState==='down' || this.playerState==='rise') return false
+    this.controls?.clearCombatBuffer()
+    this.setPlayer('hit')
+    this.playerHitDuration=duration
+    this.windPushDistance=0
+    this.shove.set(0,0,0)
+    return true
   }
 
   protected pushPlayerByWind(source:Vector3,distance:number) {
