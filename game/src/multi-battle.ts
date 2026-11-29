@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import { Battle } from './battle'
+import { Battle, type SecondaryStrike } from './battle'
 import type { Effects } from './effects'
 import type { HitVolume } from './flare/combat'
 import type { HunterModel } from './hunter'
@@ -94,18 +94,20 @@ export class MultiBattle extends Battle {
     this.syncBossHealth()
   }
 
-  protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,spell?:string) {
+  protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,spell?:string,context?:SecondaryStrike) {
     const advancingSlash=hitTargets!==undefined
     let total=0
     let nearest: {boss:Battle; part:MonsterModel['parts'][number]; score:number} | undefined
     for(const boss of this.opponents) {
       const model=boss.monster
-      if(boss.outcome || hitTargets?.has(model)) continue
+      if(boss.outcome || hitTargets?.has(model) || (context?.target && context.target!==model)) continue
       const part=this.findStrike(model,volume)
       if(!part) continue
       if(area) {
         hitTargets?.add(model)
-        total+=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined))
+        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined))
+        if(dealt>0) context?.onDamage(model,part.center)
+        total+=dealt
         continue
       }
       const radius=part.config.radius*model.data.scale+.18

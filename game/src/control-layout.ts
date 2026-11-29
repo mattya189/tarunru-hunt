@@ -3,7 +3,7 @@ import { clamp } from './math'
 import { defaultJoystick, type JoystickPreferences, type JoystickSettings } from './joystick-settings'
 
 const labels = {
-  stick: '移動スティック', attack: '斬撃', charge: '溜め斬り／フレア／血装', skill: '踏み込み／残火',
+  stick: '移動スティック', attack: '斬撃', charge: '溜め斬り／フレア／血装', skill: '踏み込み／残火', mark: '断命の刻印（死神）',
   guard: 'ガード', dodge: '回避', potion: '回復薬', lock: '照準', pause: '一時停止',
 }
 type Control = keyof typeof labels
@@ -164,14 +164,14 @@ export class ControlLayout {
 
   preview(targetCount: number) {
     const screen = this.dimensions()
-    const placements = this.buttonPlacements(screen, targetCount)
+    const placements = this.buttonPlacements(screen, targetCount).filter(button => button.id !== 'mark' || !this.elements.get('mark')!.hidden)
     return { placements, ...this.joystickGeometry(screen, placements) }
   }
 
   private joystickGeometry(screen: Dimensions, placements: ButtonPlacement[]) {
     return {
       base: this.baseSize('stick', screen.gameWidth),
-      surface: { width: screen.width, height: screen.height, buttons: placements.flatMap(button => button.boxes) },
+      surface: { width: screen.width, height: screen.height, buttons: placements.filter(button => button.id !== 'mark' || !this.elements.get('mark')!.hidden).flatMap(button => button.boxes) },
     }
   }
 
@@ -227,7 +227,7 @@ export class ControlLayout {
   private baseSize(id: Control, width: number) {
     const base = clamp(width * .16, 49, 70)
     return { stick: clamp(width * .31, 102, 142), attack: base, guard: .93 * base,
-      dodge: 1.06 * base, skill: base, charge: 1.19 * base, potion: .92 * base, lock: 48, pause: 44 }[id]
+      dodge: 1.06 * base, skill: base, mark: base, charge: 1.19 * base, potion: .92 * base, lock: 48, pause: 44 }[id]
   }
 
   private placement(id: Control, {width: w, height: h, gameWidth}: Dimensions): Placement {
@@ -245,6 +245,7 @@ export class ControlLayout {
       dodge: [w - 1.38 * base - radius, h - radius],
       charge: [w - radius, h - radius],
       skill: [w - 1.18 * base - radius, h - 2.24 * base - radius],
+      mark: [w - 2.36 * base - radius, h - 2.24 * base - radius],
       potion: this.orientation==='landscape'
         ? [w - 2.36 * base - radius, h - 1.10 * base - radius]
         : [w - radius, h - 2.33 * base - radius],
