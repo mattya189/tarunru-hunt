@@ -5,7 +5,7 @@ import type { Motion } from '../config'
 import type { Controls } from '../input'
 import { clamp, flatDistance, forward, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
-import { combat, cues } from './config'
+import { combat, cues, revotenshiVoices } from './config'
 import { createEffects } from './vfx.js'
 
 const attacks = {
@@ -127,6 +127,7 @@ export class RevotenshiBattle extends Battle {
           this.barrierBroken=true
           this.effects.breakBarrier()
           this.fx.sound('shield-break',this.m)
+          this.fx.sound(revotenshiVoices.barrierBreak,this.m)
           this.setBoss('fall')
           this.callout='バリア破壊 · 4秒ダウン'
         }
@@ -147,6 +148,8 @@ export class RevotenshiBattle extends Battle {
       this.activeAttack=undefined
     }
     super.setBoss(state)
+    if (state==='search') this.fx.sound(revotenshiVoices.intro,this.m)
+    if (state==='defeat') this.fx.sound(revotenshiVoices.defeat,this.m)
   }
 
   protected override updateBoss(dt:number) {
@@ -212,6 +215,7 @@ export class RevotenshiBattle extends Battle {
           this.summoned=true
           this.setBoss('attack')
           this.callout='分身召喚 · バリアを展開する'
+          this.fx.sound(revotenshiVoices.barrier,this.m)
           return
         }
         if (!this.rage && this.bossHp<=data.hp*data.rage.hpRatio) {
@@ -233,6 +237,7 @@ export class RevotenshiBattle extends Battle {
           this.activeAttack=kind; this.landed=false
           this.callout=`${attacks[kind].label} · ${attacks[kind].tell}`
           this.setBoss('windup')
+          this.fx.sound(revotenshiVoices[kind],this.m)
           if (kind==='beam') { this.fx.sound('beam-charge',this.m); this.effects.charge() }
           if (kind==='spin') {
             const radius=combat.spinRadius
@@ -372,6 +377,7 @@ export class RevotenshiBattle extends Battle {
       model.root.rotation.y=angle
       if (distance<2.15 && this.elapsed>=clone.readyAt) {
         clone.state='windup'; clone.age=0; clone.hit=false
+        this.fx.sound(revotenshiVoices.clone,position)
         this.fx.ring(position,1.48,1.48,.70,0xce86ff)
       } else if (distance>1.28) {
         this.moveEntity(position,forward(angle,this.delta),2.9*dt,model.data.radius,this.p,.44)

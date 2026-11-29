@@ -33,7 +33,7 @@ import { cactusRevenge, revengeCactus, revengeCombat } from './sabottenanbon/rev
 import { BreathBloom } from './sabottenanbon/bloom'
 import { RevotenshiBattle } from './revotenshi/battle'
 import { VariantBattle } from './revotenshi/variant-battle'
-import { minion, revotenshi, variant } from './revotenshi/config'
+import { minion, revotenshi, revotenshiVoices, variant } from './revotenshi/config'
 import { ShikoukiBattle } from './shikouki/battle'
 import { shikouki } from './shikouki/config'
 import { KouperBattle } from './kouper/battle'
@@ -125,7 +125,10 @@ const atTitle=()=>screen==='title'
 
 function switchTo(next: Screen | null) {
   if(next===null && landscape.matches) audio.resume()
-  else { audio.pauseMusic(); audio.stopEffects(next==='victory'?kouperVoices.defeat:undefined) }
+  else {
+    audio.pauseMusic()
+    audio.stopEffects(next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined)
+  }
   screen=next
   input.clear(); input.enabled=next===null && landscape.matches
   accumulator=0
@@ -316,6 +319,7 @@ async function startHunt() {
     if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
+    if(selectedMonster.id===revotenshi.id) voiceCues.push(...Object.values(revotenshiVoices))
     const [next,model,fieldLoaded]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
@@ -515,7 +519,10 @@ function frame(now: number) {
     targeting.render(battle)
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
-    if(battle.outcome&&battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)) switchTo(battle.outcome)
+    if(battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
+      && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)) {
+      switchTo(battle.outcome)
+    }
   } else if(screen==='skins') {
     hunter.pose('idle',0,0,0,0)
     camera.previewHunter(battle.p)

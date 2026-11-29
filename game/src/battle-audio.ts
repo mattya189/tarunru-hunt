@@ -15,6 +15,9 @@ const cues = {
   'tarunru-voice-emperor-rage': .90, 'tarunru-voice-emperor-combo': .90,
   'kouper-voice-intro': .87, 'kouper-voice-rush': .85, 'kouper-voice-sweep': .87,
   'kouper-voice-leap': .88, 'kouper-voice-ultimate': .90, 'kouper-voice-defeat': .90,
+  'revotenshi-voice-tornado': .87, 'revotenshi-voice-spin': .87, 'revotenshi-voice-beam': .88,
+  'revotenshi-voice-barrier': .90, 'revotenshi-voice-clone': .82, 'revotenshi-voice-barrier-break': .90,
+  'revotenshi-voice-intro': .90, 'revotenshi-voice-defeat': .90,
   'kogobon-voice-1': .80, 'kogobon-voice-2': .82, 'kogobon-voice-3': .86,
   'sabottenanbon-voice-1': .76, 'sabottenanbon-voice-2': .78, 'sabottenanbon-voice-3': .84,
   'sabottenanbon-voice-4': .78, 'sabottenanbon-voice-5': .83, 'sabottenanbon-voice-6': .75,
@@ -37,7 +40,9 @@ type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPanner
 const recordedVoiceGroup = (cue:SoundCue) => {
   if(cue.startsWith('tarunru-voice-')) return 'tarunru'
   if(cue.startsWith('kouper-voice-')) return 'kouper'
+  if(cue.startsWith('revotenshi-voice-')) return 'revotenshi'
 }
+const playsInFull = (cue:SoundCue) => cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
 const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
@@ -180,6 +185,8 @@ export class BattleAudio {
       // A slow or offline connection should never hold the quest on the loading screen.
       await Promise.race([Promise.all([this.preparing,...voices]), new Promise<void>(resolve => { timer = window.setTimeout(resolve, 950) })])
     } finally { window.clearTimeout(timer) }
+    // These recordings play once per hunt. Wait for their bounded downloads before starting.
+    await Promise.all(voices.filter((_, index) => playsInFull(voiceCues[index])))
   }
 
   setListener(point: Point, yaw: number) {
@@ -196,8 +203,13 @@ export class BattleAudio {
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
     const group=recordedVoiceGroup(cue)
-    if(group) for(const voice of this.voices) if(recordedVoiceGroup(voice.cue)===group) this.fade(voice,now)
-    if (this.voices.size >= maxVoices) this.fade(this.voices.values().next().value!, now)
+    if(group) for(const voice of this.voices) {
+      if(recordedVoiceGroup(voice.cue)===group && !playsInFull(voice.cue)) this.fade(voice,now)
+    }
+    if (this.voices.size >= maxVoices) {
+      const oldest = [...this.voices].find(voice => !playsInFull(voice.cue))
+      if (oldest) this.fade(oldest, now)
+    }
     this.recent.set(cue, now)
 
     const source = context.createBufferSource()
@@ -241,6 +253,11 @@ export class BattleAudio {
     voice.gain.gain.setTargetAtTime(0, now, .007)
     voice.source.stop(now + .036)
     this.voices.delete(voice)
+  }
+
+  isPlaying(cue: SoundCue) {
+    for (const voice of this.voices) if (voice.cue === cue) return true
+    return false
   }
 
   stopEffects(keep?:SoundCue) {

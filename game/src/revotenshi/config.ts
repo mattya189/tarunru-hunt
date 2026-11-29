@@ -2,6 +2,12 @@ import type { MonsterData } from '../config'
 import animation from './revotenshi_animation.json'
 import effects from './effects.json'
 
+export const revotenshiVoices = {
+  tornado: 'revotenshi-voice-tornado', spin: 'revotenshi-voice-spin', beam: 'revotenshi-voice-beam',
+  barrier: 'revotenshi-voice-barrier', clone: 'revotenshi-voice-clone', barrierBreak: 'revotenshi-voice-barrier-break',
+  intro: 'revotenshi-voice-intro', defeat: 'revotenshi-voice-defeat',
+} as const
+
 export const revotenshi: MonsterData = {
   id: 'revotenshi', name: 'レボテンシ', model: 'models/revotenshi/revotenshi_animated.glb',
   hp: 1500, speed: 2.8, power: 1, scale: .94, footOffset: 1.88, yawOffset: 0, radius: .93,
