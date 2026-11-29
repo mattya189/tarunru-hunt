@@ -78,7 +78,7 @@ const fields = {
     },
     landscape: { path: 'fields/heian-ruins.glb', scale: 1, floor: 0, surround: 0x5d5b50 },
     camera: {
-      pitch: .56,
+      pitch: .36,
       distance: { portrait: 11.5, landscape: 10.5, victory: 10 },
       focusHeight: { portrait: 2.5, landscape: 2.15, victory: 1.8 },
       targetTracking: { fraction: .14, distance: 1.9 },
