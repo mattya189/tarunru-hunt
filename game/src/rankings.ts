@@ -4,7 +4,7 @@ const apiKey='sb_publishable_DFU6z0RkXapoX8w_K_UnaQ_dPIDQTze'
 const playerKey='shiosai-ranking-player'
 let player:string|undefined
 
-export type HunterId = 'greatsword' | 'flare'
+export type HunterId = 'greatsword' | 'flare' | 'reaper'
 
 export interface RankingEntry {nickname:string; time_ms:number}
 export interface RankingRun {boss:string; hunter:HunterId; player:string; ticket:string}
