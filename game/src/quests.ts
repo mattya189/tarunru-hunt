@@ -3,6 +3,7 @@ import { ganmel } from './ganmel/config'
 import { tidebeast, type MonsterData } from './config'
 import { emperor } from './emperor/config'
 import { kogobon } from './kogobon/config'
+import { kogobonEmperor } from './kogobon/emperor-config'
 import { variant, revotenshi } from './revotenshi/config'
 import { sabottenanbon, sabottenanbonOvergrowth } from './sabottenanbon/config'
 import { shikouki } from './shikouki/config'
@@ -170,6 +171,16 @@ export const quests: readonly HuntQuest[] = [
     advice:[
       '3体が同時に出現する。移動は約2.6倍、攻撃は1.45倍速。直撃すると満タンからでも瀕死になる。',
       '照準は番号付きで個別に切り替えられる。3体を視界に入れながら、1体ずつ倒して数を減らそう。',
+    ],
+  },
+  {
+    monster: kogobonEmperor, name: kogobonEmperor.name, difficulty: 'emperor', icon: 'kogobon',
+    attacks: '咆哮、叩きつけ、跳び込み、潮返し、砂喰いの構え、皇鳴・砕き、必殺・鳴神の狩場',
+    advice: [
+      '平安廃墟で討伐する。主力技は満タンからでも2発で力尽きる。',
+      '横回避を繰り返すと潮返しが来る。前を薙いだあとに背後へ抜け、左右の衝撃波が消えたら反撃しよう。',
+      '突進は石畳に出る直線を横切って避ける。皇鳴・砕きは短い咆哮のあとに正面を離れよう。',
+      'HP35％で一度だけ鳴神の狩場。最初に光った帯を避け、波が消えたらその帯へ戻ると最後の一撃を避けられる。',
     ],
   },
   {

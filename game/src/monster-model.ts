@@ -9,6 +9,8 @@ import { prepareGanmel } from './ganmel/model'
 import { kabamagia } from './kabamagia/config'
 import { prepareKabamagia, type HippoPose } from './kabamagia/model'
 import { prepareVariant } from './revotenshi/variant-model'
+import { kogobonEmperor } from './kogobon/emperor-config'
+import { kogobonEmperorClips } from './kogobon/emperor-animation'
 
 type Parts = { config: MonsterData['parts'][number]; bone: Object3D; local: Vector3; center: Vector3 }
 const ganmelGlow = new Color(0xd64032)
@@ -71,6 +73,7 @@ export class MonsterModel {
     const loader = new GLTFLoader()
     if(data.meshopt) loader.setMeshoptDecoder(MeshoptDecoder)
     const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
+    if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined

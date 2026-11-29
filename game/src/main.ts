@@ -44,6 +44,8 @@ import { KouperBattle } from './kouper/battle'
 import { kouper, kouperVoices } from './kouper/config'
 import { KogobonBattle } from './kogobon/battle'
 import { kogobon } from './kogobon/config'
+import { KogobonEmperorBattle } from './kogobon/emperor-battle'
+import { kogobonEmperor, kogobonVoices } from './kogobon/emperor-config'
 import type { KogobonIntro } from './kogobon/intro'
 import { RavenBattle } from './raven/battle'
 import { raven } from './raven/config'
@@ -245,6 +247,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new GanmelBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.warnings.root)
     next=encounter
+  } else if(data.id===kogobonEmperor.id) {
+    const encounter=new KogobonEmperorBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.warning)
+    next=encounter
   } else if(data.id===kogobon.id) {
     const encounter=new KogobonBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.warning)
@@ -376,6 +382,7 @@ async function startHunt() {
     const fieldReady=field.prepare()
     const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
     if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
+    if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id) voiceCues.push(...Object.values(revotenshiVoices))
