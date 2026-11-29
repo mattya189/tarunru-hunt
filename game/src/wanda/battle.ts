@@ -400,7 +400,7 @@ export class WandaBattle extends Battle {
             this.fx.sound('wanda-fall',this.m)
           }
         }
-        if(f>=1) this.explode(this.origin,pullRadius,damage.pull,true)
+        if(f>=1) this.explode(this.origin,pullRadius,damage.pull)
         break
       }
       case 'wave': {
@@ -424,7 +424,7 @@ export class WandaBattle extends Battle {
         const ray=this.ray(this.origin,yaw,.74,true,beamNear)
         if(this.elapsed>=this.beamHitAt && ray<=.74**2) {
           this.beamHitAt=this.elapsed+.85
-          this.hit(damage.beam,this.origin,true)
+          this.hit(damage.beam,this.origin)
         }
         if(this.bt>=this.released*.12) {
           this.released++
@@ -571,18 +571,18 @@ export class WandaBattle extends Battle {
   }
 
   private lineHit(a:Point,b:Point) { return lineDistanceSquared(this.p.x,this.p.z,a.x,a.z,b.x,b.z) }
-  private hit(power:number,from:Point,unguardable=false) {
+  private hit(power:number,from:Point) {
     if(this.outcome) return false
     this.source.set(from.x,0,from.z)
     if(length(this.source,this.p)<.22) this.source.copy(this.m)
-    return this.damagePlayer({damage:power,knockdown:false},this.source,this.attackDamageMultiplier,1,unguardable?'unguardable':undefined)
+    return this.damagePlayer({damage:power,knockdown:false},this.source,this.attackDamageMultiplier)
   }
 
-  private explode(center:Point,radius:number,power:number,unguardable:boolean,color=violet) {
+  private explode(center:Point,radius:number,power:number,color=violet) {
     this.spawn('burst',center.x,center.z,radius,0,0,.5,color)
     this.source.set(center.x,0,center.z)
     this.fx.sound('wanda-burst',this.source)
-    if(length(this.p,center)<=radius) this.hit(power,center,unguardable)
+    if(length(this.p,center)<=radius) this.hit(power,center)
   }
 
   private ultimate(dt:number,id:'collapse'|'judgment') {
@@ -610,7 +610,7 @@ export class WandaBattle extends Battle {
       if(time>=6.75 && !this.comboHit) {
         this.comboHit=true
         this.fx.sound(ultimateSounds[id],this.m)
-        if(length(this.p,this.safe)>3) this.hit(damage.collapseFinal,this.m,true)
+        if(length(this.p,this.safe)>3) this.hit(damage.collapseFinal,this.m)
       }
     } else {
       const center=this.origin
@@ -627,7 +627,7 @@ export class WandaBattle extends Battle {
         if(rotating && !this.repeat++) this.fx.sound('wanda-beam',center)
         if(rotating && hit && this.elapsed>=this.beamHitAt) {
           this.beamHitAt=this.elapsed+.79
-          this.hit(damage.judgmentBeam,center,true)
+          this.hit(damage.judgmentBeam,center)
         }
       }
       while(this.released<stormTimes.length && time>=stormTimes[this.released]) {
@@ -641,7 +641,7 @@ export class WandaBattle extends Battle {
       }
       if(time>=7.65 && !this.comboHit) {
         this.comboHit=true
-        this.explode(center,judgmentRadius,damage.judgmentFinal,true)
+        this.explode(center,judgmentRadius,damage.judgmentFinal)
         this.fx.sound(ultimateSounds[id],this.m)
       }
     }
@@ -713,7 +713,7 @@ export class WandaBattle extends Battle {
           this.visuals.area(h.x,h.z,outer+.81,.15,h.color,outer+.66)
           const d=length(h,this.p)
           if(!h.hit && d<=outer && d>=inner-waveSpeed*dt) {
-            h.hit=true; this.hit(h.damage,h,true)
+            h.hit=true; this.hit(h.damage,h)
           }
           break
         }

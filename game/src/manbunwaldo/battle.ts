@@ -15,7 +15,6 @@ type BladeWave = { start: Vector3; point: Vector3; yaw: number; direction: Vecto
 const restBladeBearing = 2.565
 const tripleYaw = [-.32, 0, .32]
 const shardYaw = [-.57, 0, .57]
-const fullGuard = { damageScale: 0, push: 0 }
 const tailTap = { stun: .14, immunity: .17 }
 const tailPoints = tailBones.slice(1, -1)
 const tailTurn: Partial<Record<WyvernMove, number>> = tailTurnOffsets
@@ -653,15 +652,15 @@ export class ManbunwaldoBattle extends Battle {
 
   private hit(token: Impact, index: number, amount: number, tier: ImpactClass, source: Vector3, knockdown = false, name?: string) {
     if (token.hits.has(index) || token.id === 'spiral' && token.damaged || this.outcome) return
-    const hp = this.hp
     const damage = amount * this.weapon.hp / 100
     const isTurn = index === turnImpact
     const caption = name ?? (isTurn ? '尾の回り込み' : label(token.id, token.ice))
-    if (!this.damagePlayer({ damage, knockdown, lightReaction: token.id === 'double' && !isTurn ? tailTap : undefined },
-      source, token.ice ? 1.13 : 1, 1, fullGuard, caption)) return
+    const result = this.resolvePlayerDamage({ damage, knockdown, lightReaction: token.id === 'double' && !isTurn ? tailTap : undefined },
+      source, token.ice ? 1.13 : 1, 1, undefined, caption)
+    if (!result) return
     token.hits.add(index)
-    if (this.hp >= hp) return
     token.damaged = true
+    if (result === 'guarded') return
     if (!ultimate(token.id) && !token.awarded && !(this.attackToken && ultimate(this.attackToken.id) && this.phase !== 'rest')) {
       token.awarded = true
       this.attention = Math.min(100, this.attention + attentionGain[tier])

@@ -349,7 +349,7 @@ export class KogobonEmperorBattle extends Battle {
       const facingSource = flatDistance(source, this.p) < .01
         ? this.sample.copy(source).add(forward(this.bossYaw + Math.PI, this.heading)) : source
       this.damagePlayer({ damage: Math.ceil(this.weapon.hp * impact.damage / 100), knockdown: false },
-        facingSource, 1, 1, { damageScale: 0, push: .25 }, label)
+        facingSource, 1, 1, { push: .25 }, label)
     }
   }
 }
