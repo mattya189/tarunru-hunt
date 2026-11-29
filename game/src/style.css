@@ -200,7 +200,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch [data-control] {
   position:absolute; transform:translate(-50%,-50%); pointer-events:auto; touch-action:none;
 }
-#touch.keyboard-only :is(#stick,[data-control]:not(#pause,#potion,[data-control="skill"],[data-control="mark"],[data-control="lock"])) { display:none; }
+#touch.keyboard-only :is(#stick,[data-control]:not(#pause,#potion,[data-control="skill"],[data-control="lock"])) { display:none; }
 .joystick-zone,.joystick-base { position:absolute; touch-action:none; }
 #touch #stick-zone { transform:none; }
 #touch #stick { pointer-events:none; }
