@@ -1,6 +1,7 @@
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
 import { HunterCostume } from './hunter-costume'
 import type { HunterSkin } from './hunter-skins'
+import { scytheHeel, scytheTip, type ReaperModel } from './reaper/model'
 import { clamp, mix, smooth } from './math'
 import { createPotionBottle, healingPotion, posePotion, potionSip } from './potion'
 
@@ -33,6 +34,8 @@ export class HunterModel {
   private readonly standardMeshes:Mesh[]=[]
   private readonly costumes=new Map<string,HunterCostume>()
   private costume?:HunterCostume
+  private reaper?:ReaperModel
+  reaperBlood=false
   private readonly costumeRig={
     posture:this.posture,torso:this.torso,head:this.head,weapon:this.weapon,
     thighs:this.thighs,shins:this.shins,shoulders:[] as Group[],arms:[] as Group[],
@@ -136,7 +139,16 @@ export class HunterModel {
     this.costume?.detach()
     this.costume=costume
     costume?.attach(this.costumeRig)
-    for(const mesh of this.standardMeshes) mesh.visible=!costume
+    for(const mesh of this.standardMeshes) mesh.visible=!costume && !this.reaper
+  }
+
+  equipReaper(model?:ReaperModel) {
+    if(this.reaper===model) return
+    this.reaper?.detach()
+    this.reaper=model
+    model?.attach(this.costumeRig)
+    this.reaperBlood=false
+    for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !model
   }
 
   showSword(visible:boolean) { this.posture.visible=visible }
@@ -211,8 +223,12 @@ export class HunterModel {
       this.thighs[1].rotation.x = .22*lean
       wy=.93; pitch=-.26
     }
+    if(this.reaper && state==='swing') {
+      const sweep=p<1?smooth(p):p<2?1-2*smooth(p-1):-1+smooth(p-2)
+      this.weapon.rotation.set(pitch,sweep*.62,bank,'YXZ')
+    } else this.weapon.rotation.set(pitch,0,bank,'YXZ')
+    if(this.reaper) this.reaper.pose(dt,run,state==='swing'&&p>1&&p<2?Math.sin((p-1)*Math.PI):0,this.reaperBlood)
     this.weapon.position.set(wx,wy,wz)
-    this.weapon.rotation.set(pitch,0,bank,'YXZ')
     this.posture.updateMatrixWorld(true)
     this.placeArm(1,this.grip,false)
     this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',state==='drink'?this.potionHand:undefined)
@@ -235,6 +251,11 @@ export class HunterModel {
     segment.group.quaternion.setFromUnitVectors(up,this.dir.normalize())
   }
   blade(start: Vector3, end: Vector3) {
+    if(this.reaper) {
+      this.weapon.localToWorld(start.copy(scytheHeel))
+      this.weapon.localToWorld(end.copy(scytheTip))
+      return
+    }
     this.heel.getWorldPosition(start); this.tip.getWorldPosition(end)
   }
 }

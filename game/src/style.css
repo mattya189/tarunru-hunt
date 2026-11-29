@@ -299,7 +299,6 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 @media (prefers-reduced-motion: reduce) { .gauge i { transition:none; } }
 
 .difficulty-list,.quest-list { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin:0; }
-#menu[data-screen="hunters"] .difficulty-list { grid-template-columns:repeat(2,minmax(0,1fr)); }
 .difficulty-button { display:grid; align-content:center; gap:4px; min-height:clamp(50px,20dvh,104px); text-align:left; }
 .difficulty-button strong,.quest-level { color:#edc582; }
 .difficulty-button strong { font-size:1.08rem; }
@@ -367,6 +366,18 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .gauge.energy i { background:linear-gradient(90deg,#dd465a,#ffb05e); }
 #touch .actions .flare-button { background:#802a39f5; border-color:#ffae91; }
 #touch .actions .flare-button[aria-disabled="true"] { opacity:.60; }
+#hp.reaper-danger > i { background:linear-gradient(90deg,#9e2448,#ee5b77); }
+#touch button.reaper-button { background:#392332f5; border-color:#a16884; }
+#touch button.reaper-button::after {
+  content:""; position:absolute; inset:-3px; z-index:1; pointer-events:none;
+  border-radius:inherit; padding:3px;
+  background:conic-gradient(#ff9abe var(--soul,0%),transparent 0);
+  mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);
+  mask-composite:exclude;
+}
+#touch button.reaper-button.soul-full { border-color:#ffb6cf; box-shadow:0 0 12px #ff5c96a6; }
+#touch button.reaper-button.blood-active { background:#76213bf5; }
+
 
 .difficulty-button[data-difficulty="4"],
 .quest-list[data-difficulty="4"] .quest-row {
@@ -502,3 +513,14 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #mud-value { min-width:3.1ch; text-align:right; }
 #mud-dirty { display:inline-flex; align-items:center; gap:5px; padding:2px 6px; border:1px solid #e3a35e9e; border-radius:3px; background:#3a251ce8; color:#ffdfbb; font-size:.7rem; font-weight:750; }
 #mud-dirty i { display:block; width:10px; height:10px; background:#cf8a53; border-radius:55% 42% 50% 35%; transform:rotate(-28deg); box-shadow:-3px -2px 0 -1px #b76d40; }
+
+#attention { display:flex; align-items:center; gap:6px; width:min(100%,220px); color:#fff4e0; font-size:.61rem; font-weight:750; text-shadow:0 1px 3px #250a08; }
+#attention[hidden] { display:none; }
+#attention-fill { flex:1; height:6px; background:#231b25df; }
+#attention-fill i { background:linear-gradient(90deg,#75579b,#ceb4f4); }
+#attention[data-level="raised"] #attention-fill i { background:linear-gradient(90deg,#d29b24,#ffe782); }
+#attention[data-level="high"] #attention-fill i, #attention[data-level="full"] #attention-fill i { background:linear-gradient(90deg,#c92e42,#ff795e); }
+#attention[data-level="full"] { color:#ffd3c8; animation:attention-pulse .84s ease-in-out infinite alternate; }
+#attention-value { min-width:4ch; text-align:right; }
+@keyframes attention-pulse { to { opacity:.57; } }
+@media (prefers-reduced-motion:reduce) { #attention[data-level="full"] { animation:none; } }

@@ -2,6 +2,10 @@ import type { Joystick } from './joystick'
 
 const actions = ['attack','charge','skill','dodge','guard','lock','pause','potion'] as const
 export type Action = (typeof actions)[number]
+type Gesture = 'blood' | 'deathline' | 'siphon'
+type BufferedAction = Action | Gesture
+const reaperHolds = { attack:{ duration:300, long:'siphon' }, charge:{ duration:350, long:'deathline' } } as const
+type HoldAction = keyof typeof reaperHolds
 const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause', KeyH: 'potion' }
 const movement = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
 const combatBufferMs = 200
@@ -11,8 +15,10 @@ export class Controls {
   coarse = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0
   private keys = new Set<string>()
   private pointers = new Map<number, Action>()
-  private pressed = new Set<Action>()
-  private buffered = new Map<Action, number>()
+  private pressed = new Set<BufferedAction>()
+  private buffered = new Map<BufferedAction, number>()
+  private holds = new Map<HoldAction,number>()
+  reaperMode = false
   private chargeCancelled = false
   private chargeReleased = false
   private lookId: number | null = null
@@ -29,7 +35,8 @@ export class Controls {
       this.keys.add(e.code)
     })
     addEventListener('keyup', e => {
-      if (this.keys.delete(e.code) && mapping[e.code]==='charge' && !this.held('charge')) this.chargeReleased=true
+      const action=mapping[e.code]
+      if (this.keys.delete(e.code) && action && !this.held(action)) this.release(action)
     })
     addEventListener('blur', () => {
       if (this.enabled) { this.clear(); this.pressed.add('pause') }
@@ -50,8 +57,8 @@ export class Controls {
         e.preventDefault()
         if (action==='potion' && button.getAttribute('aria-disabled')==='true') return
         button.setPointerCapture(e.pointerId)
-        this.pointers.set(e.pointerId,action)
         this.press(action)
+        this.pointers.set(e.pointerId,action)
         button.classList.add('held')
       }
       const release = (e: PointerEvent) => {
@@ -60,10 +67,14 @@ export class Controls {
         if (this.held(action)) return
         button.classList.remove('held')
         if (e.type === 'pointerup') {
-          if (action === 'charge') this.chargeReleased = true
+          this.release(action)
         } else {
           this.buffered.delete(action)
           this.pressed.delete(action)
+          if(action==='attack' || action==='charge') {
+            this.holds.delete(action)
+            this.buffered.delete(reaperHolds[action].long)
+          }
           if (action === 'charge') this.chargeCancelled = true
         }
       }
@@ -92,18 +103,41 @@ export class Controls {
     out.x=x/size; out.y=y/size
   }
   private press(action: Action) {
+    if (this.reaperMode && (action==='attack' || action==='charge')) {
+      if(!this.holds.has(action) && !this.held(action)) this.holds.set(action,performance.now())
+      return
+    }
     if (action==='attack' || action==='charge' || action==='dodge') {
       this.buffered.set(action,performance.now()+combatBufferMs)
     } else this.pressed.add(action)
   }
-  has(action: Action) {
+  private release(action:Action) {
+    if(this.reaperMode && (action==='attack' || action==='charge')) {
+      const start=this.holds.get(action)
+      this.holds.delete(action)
+      if(start===undefined) return
+      const hold=reaperHolds[action]
+      const now=performance.now()
+      this.buffered.set(now-start>=hold.duration?hold.long:action==='attack'?'attack':'blood',now+combatBufferMs)
+    } else if(action==='charge') this.chargeReleased=true
+  }
+  updateGestures() {
+    const now=performance.now()
+    for(const [action,start] of this.holds) {
+      const hold=reaperHolds[action]
+      if(now-start<hold.duration) continue
+      this.holds.delete(action)
+      this.buffered.set(hold.long,now+combatBufferMs)
+    }
+  }
+  has(action: BufferedAction) {
     const deadline=this.buffered.get(action)
     if (deadline===undefined) return this.pressed.has(action)
     if (performance.now()<=deadline) return true
     this.buffered.delete(action)
     return false
   }
-  take(action: Action) {
+  take(action: BufferedAction) {
     if (!this.has(action)) return false
     this.buffered.delete(action)
     this.pressed.delete(action)
@@ -120,6 +154,7 @@ export class Controls {
     return released
   }
   clearCombatBuffer() { this.buffered.clear() }
+  cancelGestures() { this.holds.clear() }
   held(action: Action) {
     for (const key of this.keys) if (mapping[key] === action) return true
     for (const value of this.pointers.values()) if (value === action) return true
@@ -129,6 +164,7 @@ export class Controls {
   clear() {
     this.endFrame()
     this.clearCombatBuffer()
+    this.holds.clear()
     this.chargeCancelled=true
     this.chargeReleased=false
     this.keys.clear(); this.pointers.clear()
