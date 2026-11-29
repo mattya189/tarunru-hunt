@@ -30,6 +30,8 @@ const cues = {
   'paper-leap': .74, 'paper-spin': .72, 'paper-chain': .66, 'paper-stamp': .58,
   'paper-warning': .67, 'paper-pop': .73, 'paper-stick': .61, 'paper-clear': .65,
   'paper-ultimate': .79, 'paper-final': .85, 'paper-rage': .76,
+  'mud-step': .55, 'mud-growl': .67, 'mud-roar': .83, 'mud-spit': .63,
+  'mud-splash': .70, 'mud-suction': .62, 'mud-warning': .78, 'mud-collapse': .90,
   'quest-start': .60, 'quest-clear': .72, 'quest-failed': .64,
 } as const
 

@@ -45,6 +45,11 @@ export class Interface {
   private keyHint=select('key-hint')
   private bossName=select('boss-name')
   private bossHp=select('boss-hp')
+  private mudPower=select('mud-power')
+  private mudFill=select('mud-fill')
+  private mudValue=select('mud-value')
+  private mudDirty=select('mud-dirty')
+  private mudTime=select('mud-time')
   private secondBoss=select('second-boss-status')
   private secondBossName=select('second-boss-name')
   private secondBossHp=select('second-boss-hp')
@@ -423,6 +428,17 @@ export class Interface {
       this.skillButton.setAttribute('aria-disabled',String(cooldown>0 || !!b.outcome))
     }
     this.gauge(this.bossHp,primary.hp,primary.max)
+    const mudPower=b.bossResource
+    this.mudPower.hidden=mudPower===undefined || this.current==='layout'
+    if(mudPower!==undefined) {
+      const value=Math.floor(mudPower)
+      this.gauge(this.mudFill,value,100)
+      this.write(this.mudValue,`${value}%`)
+      this.mudPower.classList.toggle('danger',value>=80)
+    }
+    const mudTime=Math.ceil(b.mudSeconds)
+    this.mudDirty.hidden=mudTime===0 || this.current==='layout'
+    if(mudTime) this.write(this.mudTime,`泥汚れ ${mudTime}秒`)
     const second=b.secondaryBossHealth
     this.secondBoss.hidden=!second
     this.hud.classList.toggle('duo-hud',!!second)

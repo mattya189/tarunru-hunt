@@ -25,6 +25,9 @@
             <span id="boss-name"></span>
             <div class="gauge boss-health" id="boss-hp" role="meter" aria-label="敵の体力"><i></i></div>
           </div>
+          <div id="mud-power" hidden>
+            <span>泥力</span><div class="gauge" id="mud-fill" role="meter" aria-label="泥力"><i></i></div><span id="mud-value"></span>
+          </div>
           <div class="boss-status" id="second-boss-status" hidden>
             <span id="second-boss-name"></span>
             <div class="gauge boss-health" id="second-boss-hp" role="meter" aria-label="2体目の敵の体力"><i></i></div>
@@ -33,6 +36,7 @@
       </div>
       <div class="battle-alerts">
         <span id="rage" hidden>怒り</span>
+        <span id="mud-dirty" hidden><i aria-hidden="true"></i><span id="mud-time"></span></span>
         <div id="callout" aria-live="polite"></div>
       </div>
       <div id="charge-meter" hidden><i></i><b>溜め</b></div>

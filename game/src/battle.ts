@@ -242,6 +242,9 @@ export class Battle {
   private get aimedMonster() { return this.lockedMonster ?? this.defaultLockTarget() }
   get rageLabel() { return '怒り' }
   get statusNotice() { return '' }
+  get bossResource(): number | undefined { return undefined }
+  get mudSeconds() { return 0 }
+  protected get walkingScale() { return 1 }
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
   protected get dodgeDirection() { return this.roll }
   protected get playerCollisionImmune() { return this.playerHost?.dodgeInvulnerable??this.dodgeInvulnerable }
@@ -367,7 +370,7 @@ export class Battle {
           this.fx.sound('sword-charge',this.p)
         } else {
           pose=this.guard?'guard':magnitude>0?'run':'idle'
-          this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk)*dt,.44,this.m,this.bossGroundRadius)
+          this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk*this.walkingScale)*dt,.44,this.m,this.bossGroundRadius)
         }
       }
     }
@@ -385,7 +388,7 @@ export class Battle {
       const charge=greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
-      this.moveEntity(this.p,dir,dt*1.1,.44,this.m,this.bossGroundRadius)
+      this.moveEntity(this.p,dir,dt*1.1*this.walkingScale,.44,this.m,this.bossGroundRadius)
       pose='charge'
       if (releasedCharge || !input.held('charge') || this.pt>=charge.autoReleaseTime) {
         this.power=this.chargeValue===1?charge.fullPower:this.pt>=charge.partialTime?charge.partialPower:1
