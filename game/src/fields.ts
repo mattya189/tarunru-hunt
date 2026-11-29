@@ -68,6 +68,23 @@ const fields = {
       targetTracking: { fraction: .38, distance: 5 },
     },
   },
+  FIELD_004: {
+    // The level paving continues to ±35 m before the garden terrain begins.
+    name: '平安廃墟', radius: 30, boundary: 'square', playerSpawn: [0, 9], monsterSpawn: [0, -4],
+    background: '#b2a1ba', fog: { color: '#b7a7bf', density: .015 },
+    lighting: {
+      sky: 0xffe2ec, ground: 0x675d76, fill: 1.85,
+      sun: { color: 0xffd3ab, intensity: 2.45, position: [-25, 34, -24] },
+    },
+    landscape: { path: 'fields/heian-ruins.glb', scale: 1, floor: 0, surround: 0x5d5b50 },
+    camera: {
+      pitch: .36,
+      distance: { portrait: 11.5, landscape: 10.5, victory: 10 },
+      focusHeight: { portrait: 2.5, landscape: 2.15, victory: 1.8 },
+      targetTracking: { fraction: .14, distance: 1.9 },
+      closeDistance: .7,
+    },
+  },
 } as const satisfies Record<string, FieldData>
 
 export type FieldId = keyof typeof fields
