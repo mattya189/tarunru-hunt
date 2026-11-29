@@ -48,6 +48,12 @@ body:not(:is([data-screen="battle"],[data-screen="layout"])) #shade { display:no
   font-size: clamp(28px, 13.1dvh, 92px); line-height: 1; font-weight: 900;
   letter-spacing: -.03em; -webkit-text-stroke: .027em #000;
 }
+#monster-intro[data-monster="MON_001"] #monster-intro-name {
+  left: max(23%, calc(var(--left) + 10px));
+  font-size: clamp(19px, 8.4dvh, 67px);
+  letter-spacing: -.06em;
+  text-shadow: 0 0 .16em #f5dab5b3;
+}
 #monster-intro-skip {
   position: absolute; z-index: 1;
   inset-inline-end: var(--right); inset-block-start: max(var(--top), 7.5dvh);
