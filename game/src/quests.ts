@@ -1,3 +1,4 @@
+import { manbunwaldo, moves } from './manbunwaldo/config'
 import { kabamagia } from './kabamagia/config'
 import { ganmel } from './ganmel/config'
 import { tidebeast, type MonsterData } from './config'
@@ -141,6 +142,18 @@ export const quests: readonly HuntQuest[] = [
       '頭突きと滑走は横に抜け、横薙ぎは背後へ。飛び込み粉砕の着地後は頭部への反撃を狙おう。',
       'HPが半分になると呪紙が着弾直後に爆発する。予告円を見て、直撃と周囲の爆発をまとめてかわす。',
       '爆紙地獄では3本の爆発列の間を抜け、赤く点滅する呪紙と最後の大爆破の円から離れる。大爆破後は3.5秒の隙ができる。',
+    ],
+  },
+  {
+    monster: manbunwaldo, name: manbunwaldo.name, difficulty: 3, icon: 'manbunwaldo',
+    species: '翼竜種 · 炎／氷', englishName: 'Manbunwaldo',
+    attacks: Object.values(moves).map(move=>move.label).join('、'),
+    advice: [
+      '平安廃墟で戦う。尾刃叩きつけと貫突は横へ。円環尾斬では胴に寄るか円の外へ。衝波は三本の隙間を抜ける。',
+      '被弾するたびに氷化しやすくなり、注目度もたまる。回避や正面ガードを使おう。青白くなったら尾薙ぎは三連になり、設置された氷は遅れて爆ぜる。',
+      '飛翔中はすべての攻撃がすり抜ける。大剣の溜め斬り、魔法使いのフレア、死神の死線断ちと吸命は着地に合わせよう。',
+      '大技の直撃が2回続くと力尽きる。尻尾を構えたら背後や側面も危険。刃が通る場所を見て一歩外す。',
+      '氷天螺旋撃は高く飛ぶ。尾刃が横まで届くので、広い予告帯の外へ避け、残る結晶から離れる。爆発的拡散は咆哮で外周から退避。必殺後は反撃の好機。',
     ],
   },
   {

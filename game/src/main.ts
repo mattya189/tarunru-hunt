@@ -1,4 +1,6 @@
 import { GanmelBattle } from './ganmel/battle'
+import { ManbunwaldoBattle } from './manbunwaldo/battle'
+import { manbunwaldo } from './manbunwaldo/config'
 import { KabamagiaBattle } from './kabamagia/battle'
 import { kabamagia } from './kabamagia/config'
 import { ganmel } from './ganmel/config'
@@ -19,6 +21,7 @@ import { defaultFieldId, fieldFor, type FieldId } from './fields'
 import { EmperorBattle } from './emperor/battle'
 import { emperor, emperorMoves } from './emperor/config'
 import { FlareModel } from './flare/model'
+import { ReaperModel } from './reaper/model'
 import { HunterModel } from './hunter'
 import { clearEvent, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
 import { Controls } from './input'
@@ -90,6 +93,7 @@ let changingSkin=false
 let skinMessage=''
 let selectedHunter:HunterId='greatsword'
 let flareModel:FlareModel|undefined
+let reaperModel:ReaperModel|undefined
 let huntStarted: number | undefined
 let clearResult: ClearResult | undefined
 let startCuePending=false
@@ -147,7 +151,7 @@ function switchTo(next: Screen | null) {
     audio.stopEffects(next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined)
   }
   screen=next
-  input.clear(); input.enabled=next===null && landscape.matches
+  input.clear(); input.reaperMode=!!battle?.reaper; input.enabled=next===null && landscape.matches
   accumulator=0
   dirty=true
   targeting.clear()
@@ -244,6 +248,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new ShikoukiBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
+  } else if(data.id===manbunwaldo.id) {
+    const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.visuals.root)
+    next=encounter
   } else if(data.id===kabamagia.id) {
     const encounter=new KabamagiaBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
@@ -296,7 +304,7 @@ function updateArena() {
 }
 
 function chooseHunter(value:string) {
-  if(screen!=='hunters' || (value!=='greatsword' && value!=='flare')) return
+  if(screen!=='hunters' || (value!=='greatsword' && value!=='flare' && value!=='reaper')) return
   selectedHunter=value
   if(selectingEvent) {
     selectedMonster=cactusRevenge
@@ -384,7 +392,7 @@ async function startHunt() {
   if(!landscape.matches || (screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
-  audio.start()
+  audio.start(selectedMonster.bgm)
   const intro = introLoaders.has(selectedMonster.id)
   if (intro) audio.pauseMusic()
   try {
@@ -396,17 +404,19 @@ async function startHunt() {
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id) voiceCues.push(...Object.values(revotenshiVoices))
-    const [next,model,fieldLoaded,shot]=await Promise.all([
+    const [next,model,fieldLoaded,shot,reaper]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
       fieldReady,
       intro ? loadMonsterIntro(selectedMonster.id) : undefined,
+      selectedHunter==='reaper'?reaperModel ?? ReaperModel.load():undefined,
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
       audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
     ])
     if(!isLoading()) return
     if(model) flareModel=model
+    if(reaper) reaperModel=reaper
     if(battle!==next) {
       battle.reset()
       battle.selectHunter()
@@ -419,7 +429,7 @@ async function startHunt() {
       battle=next
       scene.add(...battle.sceneModels.map(model=>model.root))
     }
-    battle.selectHunter(model)
+    battle.selectHunter(model,reaper)
     updateArena()
     battle.reset(); camera.reset(battle)
     if(fieldLoaded && typeof field.data.landscape==='object') {
@@ -559,6 +569,7 @@ function applyQuality(next: Quality) {
   arena.sun.shadow.needsUpdate=true
   fx.limit=quality==='low'?6:quality==='medium'?11:16
   for(const encounter of battles.values()) {
+    if(encounter instanceof ManbunwaldoBattle) encounter.monster.setWyvernShadow(quality!=='low')
     if(encounter instanceof SabotBattle) encounter.attacksRuntime.setQuality(quality)
     if(encounter instanceof WandaBattle || encounter instanceof KouperBattle) encounter.visuals.quality=quality
     if(encounter instanceof DuoBattle || encounter instanceof CactusRevengeBattle) encounter.setQuality(quality)

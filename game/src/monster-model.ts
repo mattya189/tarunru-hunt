@@ -4,6 +4,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { MonsterData, MonsterPose, Motion } from './config'
 import { batchRigidMeshes } from './rigid-meshes'
 
+import { manbunwaldo } from './manbunwaldo/config'
+import { prepareWyvern, type WyvernPose } from './manbunwaldo/rig'
 import { ganmel, pivotHeight } from './ganmel/config'
 import { prepareGanmel } from './ganmel/model'
 import { kabamagia } from './kabamagia/config'
@@ -66,6 +68,7 @@ export class MonsterModel {
   private flightOffset = 0
   private rigidIdle = 0
   groundHeight?: (x:number,z:number)=>number
+  private readonly wyvern?: ReturnType<typeof prepareWyvern>
   private support: { mesh: Mesh; indices: number[] }[] = []
   private contact = new Vector3()
 
@@ -82,6 +85,7 @@ export class MonsterModel {
 
   private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>) {
     this.asset=asset
+    if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)
     this.visual.add(asset)
     this.visual.scale.setScalar(data.scale)
@@ -91,7 +95,7 @@ export class MonsterModel {
     const bones: string[] = []
     asset.traverse(object => {
       if (object instanceof Mesh) {
-        if(!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined) this.support.push({mesh:object,indices:contactVertices(object)})
+        if(!this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
         object.castShadow = !data.rigidMeshes
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
@@ -205,6 +209,7 @@ export class MonsterModel {
     for(const geometry of geometries) geometry.dispose()
     for(const material of this.materials.keys()) {
       for(const property of Object.values(material)) if(property instanceof Texture) textures.add(property)
+      if (material.userData.wyvernEmissive instanceof Texture) textures.add(material.userData.wyvernEmissive)
       material.dispose()
     }
     for(const texture of textures) {
@@ -216,6 +221,27 @@ export class MonsterModel {
   duration(motion: Motion) { return this.actions.get(motion)?.getClip().duration ?? 1 }
 
   setEnraged(value: boolean) {
+    if (this.wyvern) {
+      for (const [material, original] of this.materials) {
+        const blade = material.name.startsWith('06 ')
+        material.color.copy(original.base)
+        material.emissive.copy(original.color)
+        material.emissiveIntensity = original.intensity
+        if (value) {
+          material.color.lerp(new Color(0x90cdff), blade ? .86 : .64)
+          material.emissive.setHex(blade ? 0xa9e7ff : 0x3d8ec8)
+          material.emissiveIntensity = blade ? 1.8 : .37
+          if (material.emissiveMap) {
+            material.userData.wyvernEmissive = material.emissiveMap
+            material.emissiveMap = null
+            material.needsUpdate = true
+          }
+        } else if (material.userData.wyvernEmissive) {
+          material.emissiveMap = material.userData.wyvernEmissive
+          material.needsUpdate = true
+        }
+      }
+    }
     if (this.rigidPivot) {
       for (const [material, original] of this.materials) {
         if (!material.name.startsWith('Head |')) continue
@@ -260,7 +286,24 @@ export class MonsterModel {
 
   glowKabamagia(power: number, enraged: boolean) { this.hippo?.glow(power, enraged) }
 
+  setWyvernShadow(detailed: boolean) {
+    if (!this.wyvern) return
+    this.asset.traverse(node => {
+      if (node instanceof Mesh) node.castShadow = detailed
+    })
+  }
+
+  poseWyvern(pose: WyvernPose) {
+    this.wyvern?.(pose)
+    this.updateContact()
+  }
+
   animate(motion: Motion, dt: number, progress?: number) {
+    if (this.wyvern) {
+      this.rigidIdle = dt === 0 ? 0 : this.rigidIdle + dt
+      this.poseWyvern({ time: this.rigidIdle })
+      return
+    }
     if (this.hippo) {
       this.rigidIdle = dt === 0 ? 0 : this.rigidIdle + dt
       this.poseKabamagia({ crouch: Math.sin(this.rigidIdle * 3.4) * .031, head: .022 * Math.sin(this.rigidIdle * 2) })

@@ -61,6 +61,8 @@ export class HuntCamera {
     const focusMonster=(locked?battle.selectedLockTarget:undefined) ?? battle.cameraMonster
     const target=focusMonster.root.position
     const distanceToMonster=flatDistance(battle.p,target)
+    const facingMonster=locked || Math.abs(wrap(yawTo(battle.p,target)-this.yaw)) < 1.05
+    const air = !victory && facingMonster && focusMonster===battle.cameraMonster ? battle.cameraFlightHeight : 0
     if(victory) this.yaw=this.targetYaw=wrap(this.yaw-dt*.69)
     else {
       this.manualLookHold=Math.max(0,this.manualLookHold-dt)
@@ -75,7 +77,7 @@ export class HuntCamera {
     }
     this.target.copy(victory?target:battle.p)
     const view=victory?'victory':portrait?'portrait':'landscape'
-    this.target.y+=fieldCamera?.focusHeight[view] ?? (victory?1.42:portrait?1.91:1.58)
+    this.target.y+=(fieldCamera?.focusHeight[view] ?? (victory?1.42:portrait?1.91:1.58))+air*.43
     const tracking=fieldCamera?.targetTracking
     if(tracking && !victory) {
       const room=Math.min(tracking.fraction,tracking.distance/Math.max(1,distanceToMonster))
@@ -86,10 +88,10 @@ export class HuntCamera {
     this.focus.lerp(this.target,snap?1:damp(victory?3.5:14,dt))
     const closeRoom=victory?0:clamp((4.8-distanceToMonster)/3.2,0,1)
     const baseDistance=fieldCamera?.distance[view] ?? (victory?7.6:portrait?8.65:7.45)
-    const spacing=baseDistance+closeRoom*(fieldCamera ? fieldCamera.closeDistance ?? 0 : .95)
+    const spacing=baseDistance+closeRoom*(fieldCamera ? fieldCamera.closeDistance ?? 0 : .95)+air*.88
     const closeLift=closeRoom*clamp((focusMonster.data.radius-.75)/.40,0,1)*.16
     this.pitchLift+=(closeLift-this.pitchLift)*(snap?1:damp(6,dt))
-    const pitch=(fieldCamera?.pitch ?? this.pitch)+(victory?0:this.pitchLift)
+    const pitch=(fieldCamera?.pitch ?? this.pitch)+(victory?0:this.pitchLift)-air*.021
     const side=victory||portrait?0:.58
     forward(this.yaw,this.normal)
     this.anchor.copy(this.focus)
@@ -97,7 +99,7 @@ export class HuntCamera {
     this.anchor.z+=Math.sin(this.yaw)*side
     // Keep the follow distance independent of foreground scenery.
     this.normal.set(-this.normal.x*Math.cos(pitch),Math.sin(pitch),-this.normal.z*Math.cos(pitch))
-    this.dist = snap ? spacing : this.dist+(spacing-this.dist)*damp(7,dt)
+    this.dist = snap ? spacing : this.dist+(spacing-this.dist)*damp(air>0?12:7,dt)
     this.desired.copy(this.anchor).addScaledVector(this.normal,this.dist)
     this.desired.y=Math.max(this.desired.y,this.arena.height(this.desired.x,this.desired.z)+.48)
     camera.position.copy(this.desired)
@@ -107,7 +109,7 @@ export class HuntCamera {
     camera.lookAt(this.aim)
     camera.updateMatrixWorld()
     this.subject.copy(victory?target:battle.p).y+=1.06
-    this.secondSubject.copy(target).y+=focusMonster.data.scale*1.25
+    this.secondSubject.copy(target).y+=focusMonster.data.scale*1.25+air
     this.screenPoint.copy(this.secondSubject).project(camera)
     const monsterInView=!victory && this.screenPoint.z>=-1 && this.screenPoint.z<=1 &&
       Math.abs(this.screenPoint.x)<1.1 && Math.abs(this.screenPoint.y)<1.1

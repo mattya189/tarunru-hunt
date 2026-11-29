@@ -42,7 +42,7 @@ export class Effects {
       this.numbers.push({node,p:new Vector3(),life:0})
     }
   }
-  blade(a: Vector3, b: Vector3, charged: boolean) {
+  blade(a: Vector3, b: Vector3, charged: boolean, color=charged?0xffb756:0xe7f9dc) {
     if (!this.trailing) this.trailCount=0
     this.trailing=true
     const samples=this.trailSamples
@@ -59,7 +59,7 @@ export class Effects {
     }
     this.trail.geometry.setDrawRange(0,offset/3)
     this.trail.geometry.attributes.position.needsUpdate=true
-    this.trail.material.color.setHex(charged?0xffb756:0xe7f9dc)
+    this.trail.material.color.setHex(color)
     this.trailLife=.118
   }
   endBlade() { this.trailing=false }

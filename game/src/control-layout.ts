@@ -3,7 +3,7 @@ import { clamp } from './math'
 import { defaultJoystick, type JoystickPreferences, type JoystickSettings } from './joystick-settings'
 
 const labels = {
-  stick: '移動スティック', attack: '斬撃', charge: '溜め斬り', skill: '踏み込み／残火',
+  stick: '移動スティック', attack: '斬撃', charge: '溜め斬り／フレア／血装', skill: '踏み込み／残火',
   guard: 'ガード', dodge: '回避', potion: '回復薬', lock: '照準', pause: '一時停止',
 }
 type Control = keyof typeof labels

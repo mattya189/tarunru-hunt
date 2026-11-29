@@ -3,6 +3,7 @@ import type { MonsterData, WeaponData } from './config'
 import type { Battle } from './battle'
 import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
+import { bloodCost, lowHealthPower, maxSoul } from './reaper/combat'
 import { clamp } from './math'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
@@ -16,7 +17,7 @@ export type Command = 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={choosingEvent?:boolean;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string}
-const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い'}
+const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
 const clock = (seconds: number) => {
@@ -45,6 +46,9 @@ export class Interface {
   private keyHint=select('key-hint')
   private bossName=select('boss-name')
   private bossHp=select('boss-hp')
+  private attention=select('attention')
+  private attentionFill=select('attention-fill')
+  private attentionValue=select('attention-value')
   private mudPower=select('mud-power')
   private mudFill=select('mud-fill')
   private mudValue=select('mud-value')
@@ -104,17 +108,27 @@ export class Interface {
     this.touch.hidden=!!screen && screen!=='layout'
     this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout')
     const flare=!!battle?.flare && (!screen || screen==='paused')
-    this.flareStatus.hidden=!flare
+    const reaper=!!battle?.reaper && (!screen || screen==='paused')
+    this.flareStatus.hidden=!flare && !reaper
+    this.energy.setAttribute('aria-label',reaper?'魂ゲージ':'エネルギー')
+    this.hp.classList.toggle('reaper-danger',false)
+    this.skillButton.hidden=reaper
+    this.specialButton.classList.toggle('reaper-button',reaper)
+    this.specialButton.classList.remove('soul-full','blood-active')
+    this.specialButton.style.removeProperty('--soul')
+    this.specialButton.removeAttribute('aria-label')
     this.skillLabel.textContent=flare?'残火':'踏み込み'
     this.skillButton.setAttribute('aria-label',flare?'残火跳び':'踏み込み斬り')
     this.write(this.skillTimer,'')
     this.skillButton.removeAttribute('aria-disabled')
-    this.attackButton.textContent=flare?'魔弾':'斬撃'
-    this.specialButton.innerHTML=flare?'フレア':'溜め斬り<small>長押し</small>'
+    this.attackButton.innerHTML=reaper?'大鎌<small>長押し吸血</small>':flare?'魔弾':'斬撃'
+    if(reaper) this.attackButton.setAttribute('aria-label','大鎌。長押しで魂啜り')
+    else this.attackButton.removeAttribute('aria-label')
+    this.specialButton.innerHTML=reaper?'血装<small>HP 10%消費</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
-    this.keyHint.textContent=`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.keyHint.textContent=reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout' || screen==='intro') return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -160,6 +174,7 @@ export class Interface {
       <div class="difficulty-list">
         <button class="secondary difficulty-button" data-hunter="greatsword"><strong>大剣</strong><span>ハンター</span></button>
         <button class="secondary difficulty-button" data-hunter="flare"><strong>フレア</strong><span>魔法使い</span></button>
+        <button class="secondary difficulty-button" data-hunter="reaper"><strong>死神</strong><span>大鎌・吸血</span></button>
       </div>
       <div class="menu-actions">${button('title','戻る')}</div>`
     if (screen==='difficulty') this.panel.innerHTML=`
@@ -421,6 +436,21 @@ export class Interface {
       this.write(this.energyValue,`${energy} / ${maxEnergy}`)
       this.write(this.specialButton,spell?.name??'フレア')
       this.specialButton.setAttribute('aria-disabled',String(!spell))
+    } else if(b.reaper && this.current!=='layout') {
+      const reaper=b.reaper
+      const ratio=b.hp/this.weapon.hp
+      const power=Math.round((lowHealthPower(ratio)-1)*100)
+      const blood=reaper.bloodActive(b.elapsed)
+      const ready=reaper.ready
+      this.hp.classList.toggle('reaper-danger',ratio<=.25)
+      this.gauge(this.energy,reaper.soul,maxSoul)
+      this.write(this.energyValue,`魂 ${reaper.soul}%${power?'　攻撃 +'+power+'%':''}`)
+      const label=ready?'長押し 死線断ち':blood?`残り${Math.ceil(reaper.bloodUntil-b.elapsed)}秒`:ratio<=bloodCost?'HP不足':'HP 10%消費'
+      this.specialButton.querySelector('small')!.textContent=label
+      this.specialButton.classList.toggle('soul-full',ready)
+      this.specialButton.classList.toggle('blood-active',blood)
+      this.specialButton.style.setProperty('--soul',`${reaper.soul}%`)
+      this.specialButton.setAttribute('aria-label',`血装、${label}。魂 ${reaper.soul}%`)
     }
     if(this.current!=='layout') {
       const cooldown=Math.ceil(b.skillCooldown)
@@ -428,6 +458,13 @@ export class Interface {
       this.skillButton.setAttribute('aria-disabled',String(cooldown>0 || !!b.outcome))
     }
     this.gauge(this.bossHp,primary.hp,primary.max)
+    const attention=b.attentionLevel
+    this.attention.hidden=attention===undefined || this.current==='layout'
+    if(attention!==undefined) {
+      this.gauge(this.attentionFill,attention,100)
+      this.write(this.attentionValue,`${attention}%`)
+      this.attention.dataset.level=attention===100?'full':attention>=80?'high':attention>=50?'raised':'low'
+    }
     const mudPower=b.bossResource
     this.mudPower.hidden=mudPower===undefined || this.current==='layout'
     if(mudPower!==undefined) {

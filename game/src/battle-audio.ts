@@ -32,6 +32,8 @@ const cues = {
   'paper-ultimate': .79, 'paper-final': .85, 'paper-rage': .76,
   'mud-step': .55, 'mud-growl': .67, 'mud-roar': .83, 'mud-spit': .63,
   'mud-splash': .70, 'mud-suction': .62, 'mud-warning': .78, 'mud-collapse': .90,
+  'wyvern-roar': .77, 'wyvern-freeze': .62, 'wyvern-spiral': .83,
+  'wyvern-spread': .78, 'wyvern-blast': .77, 'wyvern-tail': .66,
   'quest-start': .60, 'quest-clear': .72, 'quest-failed': .64,
 } as const
 
@@ -49,6 +51,7 @@ const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGr
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
+const defaultTrack = 'shadow-protocol.mp3'
 const maxVoices = 14
 const enemyVoiceGain = 2
 
@@ -78,6 +81,7 @@ export class BattleAudio {
   private bgm?: GainNode
   private sfx?: GainNode
   private track?: HTMLAudioElement
+  private trackFile = defaultTrack
   private musicOutput?: MediaElementAudioSourceNode
   private ambiance?: { path: string; buffer: AudioBuffer; volume: number }
   private ambientVoice?: AudioBufferSourceNode
@@ -269,9 +273,13 @@ export class BattleAudio {
     this.recent.clear()
   }
 
-  start() {
-    this.unlock()
-    if (this.track) this.track.currentTime = 0
+  start(trackFile = defaultTrack) {
+    if (this.track) {
+      // Reuse the unlocked media element and its existing connection to the BGM gain.
+      if (trackFile === this.trackFile) this.track.currentTime = 0
+      else this.track.src = base + trackFile
+    }
+    this.trackFile = trackFile
     this.resume()
   }
 
@@ -312,7 +320,7 @@ export class BattleAudio {
     this.resumeAmbiance()
     if (!this.enabled) return
     if (!this.track) {
-      this.track = new Audio(base + 'shadow-protocol.mp3')
+      this.track = new Audio(base + this.trackFile)
       this.track.loop = true
     }
     if (this.context && !this.musicOutput) {
