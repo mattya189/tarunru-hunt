@@ -298,7 +298,10 @@ export class Battle {
   get bossResource(): number | undefined { return undefined }
   get attentionLevel(): number | undefined { return undefined }
   get mudSeconds() { return 0 }
+  get dodgeLockSeconds() { return 0 }
   protected get walkingScale() { return 1 }
+  protected get movementPenalty() { return 1 }
+  protected get extraAttackTarget(): Vector3 | undefined { return undefined }
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
   protected get dodgeDirection() { return this.roll }
   protected get playerCollisionImmune() { return this.playerHost?.dodgeInvulnerable??this.dodgeInvulnerable }
@@ -369,7 +372,8 @@ export class Battle {
     const magnitude=Math.hypot(this.move.x,this.move.y)
     const dir=this.direction.set(-Math.cos(viewYaw)*this.move.x-Math.sin(viewYaw)*this.move.y,0,Math.sin(viewYaw)*this.move.x-Math.cos(viewYaw)*this.move.y)
     const target=this.lockTarget
-    const angle = yawTo(this.p,target)
+    const extraTarget=this.extraAttackTarget
+    const angle = yawTo(this.p,extraTarget??target)
     let pose: HunterPose='idle', phase=0
     const wasGuarding=this.guard
     this.guard=false
@@ -397,7 +401,8 @@ export class Battle {
       (this.playerState==='swing' && this.pt > this.swingDodgeAfter) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
       (this.playerState==='skill' && !magic && this.pt+1e-9>=(mimic?mimicCastDuration:(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
-    if (canDodge && input.take('dodge') && this.useStamina(20)) {
+    if (this.dodgeLockSeconds>0) input.take('dodge')
+    else if (canDodge && input.take('dodge') && this.useStamina(20)) {
       input.clearCombatBuffer()
       this.startDodge(dir,magnitude)
     }
@@ -428,7 +433,8 @@ export class Battle {
         }
         const shot = input.has('attack') || !!magic && input.held('attack')
         const charge = input.has('charge')
-        const aimed = this.lock || Math.abs(wrap(angle-this.playerYaw))<.60
+        if (!this.guard && extraTarget && (shot || charge)) this.playerYaw=yawTo(this.p,extraTarget)
+        const aimed = !!extraTarget || this.lock || Math.abs(wrap(angle-this.playerYaw))<.60
         if (!this.guard && reaper && this.beginReaperAction(input)) {
           pose='swing'
         } else if (!this.guard && magic?.begin(shot,charge,this.elapsed,aimed)) {
@@ -449,7 +455,7 @@ export class Battle {
           this.fx.sound(this.prankster?'magic-charge':'sword-charge',this.p)
         } else {
           pose=this.guard?'guard':magnitude>0?'run':'idle'
-          this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk*this.walkingScale)*dt,.44,this.m,this.bossGroundRadius)
+          this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk*this.walkingScale)*this.movementPenalty*dt,.44,this.m,this.bossGroundRadius)
         }
       }
     }
@@ -470,7 +476,7 @@ export class Battle {
       const charge=mimic?mimicCharge:this.prankster?heavyPellet:greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
-      this.moveEntity(this.p,dir,dt*1.1*this.walkingScale,.44,this.m,this.bossGroundRadius)
+      this.moveEntity(this.p,dir,dt*1.1*this.walkingScale*this.movementPenalty,.44,this.m,this.bossGroundRadius)
       pose='charge'
       if (releasedCharge || !input.held('charge') || this.pt>=charge.autoReleaseTime) {
         this.power=this.chargeValue===1?charge.fullPower:this.pt>=charge.partialTime?charge.partialPower:1
@@ -492,11 +498,11 @@ export class Battle {
         const markedTarget=reaper?.strike===markSlash ? reaper.markTarget : reaper?.strike===markReap ? reaper.mark?.target : undefined
         if(markedTarget) {
           this.playerYaw += wrap(yawTo(this.p,markedTarget.root.position)-this.playerYaw)*Math.min(1,10*dt)
-        } else if (this.lock || (flatDistance(this.p,target)<(this.prankster?8:4) && Math.abs(wrap(angle-this.playerYaw))<1.1)) {
+        } else if (extraTarget || this.lock || (flatDistance(this.p,target)<(this.prankster?8:4) && Math.abs(wrap(angle-this.playerYaw))<1.1)) {
           this.playerYaw += wrap(angle-this.playerYaw)*Math.min(1,10*dt)
         }
       }
-      if (phase>.72 && phase<1.67) this.moveEntity(this.p,forward(this.playerYaw,this.delta),s.lunge*dt,.44,this.m,this.bossGroundRadius)
+      if (phase>.72 && phase<1.67) this.moveEntity(this.p,forward(this.playerYaw,this.delta),s.lunge*this.movementPenalty*dt,.44,this.m,this.bossGroundRadius)
       if (this.pt>=duration) {
         if (this.combo<2 && !this.charged && input.has('attack') && this.useStamina(5)) {
           input.clearCombatBuffer()
@@ -614,7 +620,7 @@ export class Battle {
     if(this.skillBlocked) return
     const fraction=(clamp(this.pt,0,skill.moveDuration)-clamp(this.pt-dt,0,skill.moveDuration))/skill.moveDuration
     if(fraction<=0) return
-    const distance=this.weapon.roll*rollTravelTime*skill.distanceRatio*fraction
+    const distance=this.weapon.roll*rollTravelTime*skill.distanceRatio*fraction*this.movementPenalty
     this.skillPosition.copy(this.p).addScaledVector(this.skillDirection,distance)
     this.moveEntity(this.p,this.skillDirection,distance,.44,this.m,this.bossGroundRadius)
     if(flatDistance(this.p,this.skillPosition)>1e-4) this.skillBlocked=true
@@ -666,10 +672,9 @@ export class Battle {
     start.y+=1.49
     const direction=forward(this.playerYaw,prankster.shotDirection)
     const aimed=this.aimedMonster
-    if(Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56) {
-      const aim=aimed.parts[0]?.center
-      if(aim) direction.y=clamp((aim.y-start.y)/Math.max(1,flatDistance(start,aim)),-.45,.75)
-    }
+    const extraTarget=this.extraAttackTarget
+    const aim=extraTarget ?? (Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56 ? aimed.parts[0]?.center : undefined)
+    if(aim) direction.y=clamp((aim.y-start.y)/Math.max(1,flatDistance(start,aim)),-.45,.75)
     direction.normalize()
     let distance=range
     for(let step=.35;step<range;step+=.35) {
@@ -690,6 +695,7 @@ export class Battle {
     const label=mark ? full?'爆竹大爆発':'爆竹起爆' : this.charged?'デカ玉撃ち':'パチンコ'
     const total=(damage+(mark ? mark.power*(full?170:64):0))*pranksterDamageScale
     this.fx.pellet(start,part?.center??end,this.charged)
+    if(extraTarget && this.strikeSecondary(total,volume)) return
     if(!target) {
       this.strikeSecondary(total,volume)
       return
@@ -814,6 +820,7 @@ export class Battle {
   }
 
   protected magicLockPoint() {
+    if(this.extraAttackTarget) return this.magicAim.copy(this.extraAttackTarget)
     const monster=this.aimedMonster
     return this.magicAim.copy(monster.parts[0]?.center ?? monster.root.position)
   }

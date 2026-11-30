@@ -18,6 +18,9 @@ import { Effects } from './effects'
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { defaultFieldId, fieldFor, type FieldId } from './fields'
+import { quests } from './quests'
+import { tarunruVariant } from './starfell/config'
+import { StarfellBattle } from './starfell/battle'
 import { EmperorBattle } from './emperor/battle'
 import { emperor, emperorMoves } from './emperor/config'
 import { FlareModel } from './flare/model'
@@ -92,7 +95,7 @@ let guildQuest:GuildQuest|undefined
 let choosingGuildHunter=false
 let guildResult=''
 let handledEventVictory=false
-const selectedEvent=()=>selectedMonster.id===cactusRevenge.id
+const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
 let equippedSkin=savedSkin()
 let changingSkin=false
 let skinMessage=''
@@ -126,7 +129,7 @@ let partnerShadows:ContactShadow[]
 let dirty=true, frameCount=0
 let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
-const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory)
+const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseEventQuest)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
 const controlsLayout=new ControlLayout(() => switchTo('title'),joystickPreferences,joystick)
@@ -160,7 +163,7 @@ function switchTo(next: Screen | null) {
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
   ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,choosingGuildHunter,guildResult})
   if (next==='layout') {
@@ -235,6 +238,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const runtime=await AttackRuntime.load(scene,field,monster,quality,profile,(cue,point,level)=>fx.sound(cue,point,level))
     const encounter=new SabotBattle(monster,hunter,field,fx,greatsword)
     encounter.attachRuntime(runtime)
+    next=encounter
+  } else if(data.id===tarunruVariant.id) {
+    const encounter=new StarfellBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.warning)
     next=encounter
   } else if(data.id===emperor.id) {
     const encounter=new EmperorBattle(monster,hunter,field,fx,greatsword)
@@ -316,6 +323,15 @@ function chooseHunter(value:string) {
   selectedHunter=value
   void startHunt()
 }
+function chooseEventQuest(id:string) {
+  if(screen!=='events' || !landscape.matches) return
+  const quest=quests.find(candidate=>candidate.event && candidate.monster.id===id)
+  if(!quest) return
+  selectedMonster=quest.monster
+  ui.selectMonster(selectedMonster)
+  switchTo('quest')
+}
+
 function chooseGuildStory(id:string) {
   if(screen!=='stories' || !landscape.matches) return
   const story=guildStories.find(candidate=>candidate.id===id)
@@ -498,7 +514,7 @@ function command(action: Command) {
       switchTo('title')
       break
     case 'quest-menu':
-      if(!changingSkin && (screen==='title' || screen==='stories' || screen==='quest' || screen==='victory' || screen==='failure')) {
+      if(!changingSkin && (screen==='title' || screen==='stories' || screen==='events' || screen==='quest' || screen==='victory' || screen==='failure')) {
         guildQuest=undefined
         choosingGuildHunter=false
         switchTo('quest-menu')
@@ -513,11 +529,7 @@ function command(action: Command) {
       }
       break
     case 'event':
-      if(screen==='quest-menu') {
-        selectedMonster=cactusRevenge
-        ui.selectMonster(selectedMonster)
-        switchTo('quest')
-      }
+      if(screen==='quest-menu' || screen==='quest') switchTo('events')
       break
     case 'guild':
       if(guildQuest) {

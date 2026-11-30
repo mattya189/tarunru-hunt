@@ -11,11 +11,11 @@ import { clamp } from './math'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { controlsGuide } from './controls-guide'
-import { quests, questIcons } from './quests'
+import { difficultyInfo, quests, questIcons } from './quests'
 import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'quest-menu' | 'stories' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
+export type Screen = 'quest-menu' | 'stories' | 'events' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
 export type Command = 'quest-menu' | 'normal-entry' | 'guild' | 'guild-detail' | 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
@@ -43,6 +43,7 @@ export class Interface {
   private markStatus=this.markButton.querySelector('small')!
   private skillLabel=this.skillButton.firstChild!
   private skillTimer=this.skillButton.querySelector('small')!
+  private dodgeButton=document.querySelector<HTMLButtonElement>('[data-action="dodge"]')!
   private attackButton=document.querySelector<HTMLButtonElement>('[data-action="attack"]')!
   private specialButton=document.querySelector<HTMLButtonElement>('[data-action="charge"]')!
   private potionButton=select<HTMLButtonElement>('potion')
@@ -70,7 +71,7 @@ export class Interface {
   private guildScroll=new Map<string,number>()
   private cache = new Map<HTMLElement,string>()
 
-  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void) {
+  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseEventQuest:(id:string)=>void) {
     document.documentElement.classList.toggle('coarse',coarse)
     this.panel.addEventListener('input',event=>{
       const slider=event.target as HTMLInputElement
@@ -84,6 +85,7 @@ export class Interface {
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if (!button) return
       if (button.dataset.story) this.chooseGuildStory(button.dataset.story)
+      if (button.dataset.eventQuest) this.chooseEventQuest(button.dataset.eventQuest)
       if (button.dataset.guildView) {
         const detail=button.closest('.guild-detail')!
         for(const tab of detail.querySelectorAll<HTMLButtonElement>('[data-guild-view]')) {
@@ -181,6 +183,15 @@ export class Interface {
         <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>特別な討伐依頼・クリア報酬</span></button>
       </div>
       <div class="menu-actions">${button('title','戻る')}</div>`
+    if (screen==='events') this.panel.innerHTML=`
+      <h2>イベントクエスト</h2>
+      <div class="difficulty-list">
+        ${quests.filter(quest=>quest.event).map(quest=>`<button class="secondary difficulty-button" data-event-quest="${quest.monster.id}">
+          <strong>${difficultyInfo[quest.difficulty].name} ${quest.name}</strong>
+          <span>${(quest.targets??[quest.monster.name]).join('・')} · ${fieldFor(quest.monster.fieldId).name}</span>
+        </button>`).join('')}
+      </div>
+      <div class="menu-actions">${button('quest-menu','戻る')}</div>`
     if (screen==='stories') this.panel.innerHTML=`
       <div class="story-header"><h2>ストーリー選択</h2>${button('quest-menu','戻る')}</div>
       <div class="story-list" aria-label="ストーリー一覧">
@@ -328,15 +339,16 @@ export class Interface {
     }
     if (screen==='quest') {
       this.panel.innerHTML=`
-        <div class="quest-heading">${icon(selected)}<div><span class="quest-level">イベントクエスト</span><h2>${selected.name}</h2></div></div>
+        <div class="quest-heading">${icon(selected)}<div><span class="quest-level">イベントクエスト · ${difficultyInfo[selected.difficulty].name}</span><h2>${selected.name}</h2></div></div>
         <dl class="quest-facts">
           <div><dt>狩場</dt><dd>${fieldFor(selected.monster.fieldId).name}</dd></div>
           ${selected.targets?`<div><dt>討伐対象</dt><dd>${selected.targets.join('・')}</dd></div>`: ''}
-          <div><dt>クリア報酬</dt><dd>${reward?.name??''}${reward && skinUnlocked(reward)?'（入手済み）':''}</dd></div>
-          <div><dt>クリア条件</dt><dd>3体討伐（タイム計測なし）</dd></div>
-          <div><dt>個体強化</dt><dd>移動 約2.6倍・攻撃 1.45倍速・被弾で瀕死</dd></div>
+          ${reward?`<div><dt>クリア報酬</dt><dd>${reward.name}${skinUnlocked(reward)?'（入手済み）':''}</dd></div>`:''}
+          ${selected.clearCondition?`<div><dt>クリア条件</dt><dd>${selected.clearCondition}</dd></div>`:''}
+          ${selected.eventModifier?`<div><dt>個体強化</dt><dd>${selected.eventModifier}</dd></div>`:''}
         </dl>
-        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${button('quest-menu','戻る')}</div>`
+        ${selected.briefing?`<p class="quest-briefing">${selected.briefing}</p>`:''}
+        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${button('event','戻る')}</div>`
     }
     if (screen==='quest-guide') {
       this.panel.innerHTML=`
@@ -598,10 +610,14 @@ export class Interface {
       this.write(this.secondBossName,second.name)
       this.gauge(this.secondBossHp,second.hp,second.max)
     }
+    const bindingTime=this.current==='layout'?0:Math.ceil(b.dodgeLockSeconds)
+    this.write(this.dodgeButton,bindingTime?`封じ ${bindingTime}秒`:'回避')
+    this.dodgeButton.setAttribute('aria-disabled',String(bindingTime>0))
+    const binding=bindingTime?`波動拘束 ${bindingTime}秒`:''
     const notice=b.callout || (lock?'ロックオン中':'')
     const reverse=b.reverseMovement>0 ? `移動反転 ${Math.ceil(b.reverseMovement)}秒` : ''
-    this.write(this.callout,[reverse,b.statusNotice,notice].filter(Boolean).join(' · '))
-    this.callout.classList.toggle('warning',b.bossState==='windup'||b.bossState==='rage'||b.reverseMovement>0)
+    this.write(this.callout,[binding,reverse,b.statusNotice,notice].filter(Boolean).join(' · '))
+    this.callout.classList.toggle('warning',b.bossState==='windup'||b.bossState==='rage'||b.reverseMovement>0||bindingTime>0)
     this.rage.hidden=!b.rage
     this.write(this.rage,b.rageLabel)
     this.charge.hidden=b.chargeValue===0

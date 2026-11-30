@@ -29,7 +29,7 @@ interface FieldData {
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
   landscape: 'shore' | 'summit' | 'deepwood' | {
-    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema'
+    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema' | 'city'
   }
 }
 
@@ -119,6 +119,16 @@ const fields = {
       targetTracking: { fraction: .15, distance: 2 },
       closeDistance: .85,
     },
+  },
+  FIELD_007: {
+    // The roads and crossings fill the battle circle. The closest buildings start beyond it.
+    name: '東京スクランブル', radius: 33, playerSpawn: [0, 10], monsterSpawn: [0, -5],
+    background: '#abd6f8', fog: { color: '#b5d5ef', density: .0042 },
+    lighting: {
+      sky: 0xe4f3ff, ground: 0x888080, fill: 1.7,
+      sun: { color: 0xffecd6, intensity: 2.45, position: [-30, 44, 28] },
+    },
+    landscape: { kind: 'city', path: 'fields/tokyo-scramble.glb', scale: 1, floor: 0 },
   },
 } as const satisfies Record<string, FieldData>
 

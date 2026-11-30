@@ -94,15 +94,15 @@ export class Arena {
         scene.scale.setScalar(landscape.scale)
         scene.position.y = landscape.floor
         this.scenery.add(scene)
-        if (landscape.kind === 'cinema') {
-          // The park's buildings and attractions sit outside both the arena and the chase camera.
-          // Batches are visual scenery, so their combined bounds do not define walls.
+        if (landscape.kind) {
+          // These fields have a clear combat area surrounded by large scenery batches.
+          const ground = landscape.kind === 'cinema' ? /^(Paving)$/ : /^(Road surface|Road markings|Road fixtures)$/
           scene.traverse(object => {
             if (object instanceof Mesh) {
-              object.receiveShadow = object.name === 'Paving' || object.parent?.name === 'Paving'
+              object.receiveShadow = ground.test(object.parent?.name ?? '') || ground.test(object.name)
             }
           })
-          this.buildCinemaSky()
+          if (landscape.kind === 'cinema') this.buildCinemaSky()
           const mixer = new AnimationMixer(scene)
           for (const clip of animations) mixer.clipAction(clip).play()
           mixer.update(0)

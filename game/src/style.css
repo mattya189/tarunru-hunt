@@ -229,6 +229,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch [data-action="dodge"] { border-color:#c5d9bfe0; background:#294c40f2; }
 #touch [data-action="skill"] { border-color:#e5b88e; background:#623c2ced; }
 #touch [data-action="skill"][aria-disabled="true"] { opacity:.7; }
+#touch [data-action="dodge"][aria-disabled="true"] { color:#ffd4fc; border-color:#c69cff; opacity:.82; }
 #touch #potion { background:#214937f5; border-color:#aadfbc; white-space:nowrap; }
 #touch #potion[aria-disabled="true"] { opacity:.56; }
 #touch #potion.drinking { background:#437655; border-color:#cfefd4; opacity:1; }
