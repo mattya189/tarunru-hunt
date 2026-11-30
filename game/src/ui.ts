@@ -11,7 +11,7 @@ import { clamp } from './math'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
-import { controlsGuide } from './controls-guide'
+import { mountControlsGuide } from './controls-guide'
 import { difficultyInfo, quests, questIcons } from './quests'
 import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
@@ -70,6 +70,7 @@ export class Interface {
   private banner=select('quest-banner')
   private current: Screen | null = null
   private guildScroll=new Map<string,number>()
+  private closeControlsGuide?:()=>void
   private cache = new Map<HTMLElement,string>()
 
   constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseEventQuest:(id:string)=>void) {
@@ -119,6 +120,8 @@ export class Interface {
     const oldGuildList=this.current==='guild'?this.panel.querySelector<HTMLElement>('.guild-list'):null
     if(oldGuildList?.dataset.scrollKey) this.guildScroll.set(oldGuildList.dataset.scrollKey,oldGuildList.scrollTop)
     const refreshingHunters=this.current==='hunters' && screen==='hunters'
+    this.closeControlsGuide?.()
+    this.closeControlsGuide=undefined
     this.current=screen
     this.menu.hidden=!screen || screen==='layout' || screen==='intro'
     this.menu.dataset.screen=screen??''
@@ -386,14 +389,7 @@ export class Interface {
         <div class="menu-actions">${button('back','戻る')}</div>`
       this.panel.querySelector('h2')!.focus({ preventScroll:true })
     }
-    if (screen==='help') {
-      this.panel.innerHTML=controlsGuide()
-      const sections=[...this.panel.querySelectorAll<HTMLElement>('.guide-article section')]
-      this.paginate(controls=>this.panel.querySelector('.guide-footer')!.append(controls),sections.length,1,0,start=>{
-        sections.forEach((section,index)=>section.hidden=index!==start)
-        this.panel.scrollTop=0
-      })
-    }
+    if (screen==='help') this.closeControlsGuide=mountControlsGuide(this.panel)
     if (screen==='victory' || screen==='failure') {
       const victory=screen==='victory'
       const difference=clear?.previousBest===undefined?undefined:clear.time-clear.previousBest
