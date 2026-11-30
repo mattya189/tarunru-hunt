@@ -72,6 +72,12 @@ export function clearGuildQuest(quest:GuildQuest, progress:GuildProgress) {
   return updated
 }
 
+export function rankTwoKeyCompletion(progress:GuildProgress) {
+  const ids=guildQuests.find(quest=>quest.rank===2 && quest.promotion?.rank===3)?.promotion?.requires??[]
+  const cleared=ids.filter(id=>progress.cleared.includes(id)).length
+  return {cleared,total:ids.length,complete:ids.length>0 && cleared===ids.length}
+}
+
 export function rankOneCompletion(progress:GuildProgress) {
   const quests=guildQuests.filter(quest=>quest.rank===1)
   const cleared=quests.filter(quest=>progress.cleared.includes(quest.id)).length

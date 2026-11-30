@@ -29,7 +29,7 @@ import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { TargetControls } from './target-controls'
-import { clearGuildQuest, guildQuestAvailable, guildQuests, rankOneCompletion, readGuildProgress, type GuildQuest } from './guild'
+import { clearGuildQuest, guildQuestAvailable, guildQuests, rankOneCompletion, rankTwoKeyCompletion, readGuildProgress, type GuildQuest } from './guild'
 import { quests, type Difficulty } from './quests'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
@@ -311,7 +311,8 @@ function updateArena() {
 }
 
 function chooseHunter(value:string) {
-  if(screen!=='hunters' || (value!=='greatsword' && value!=='flare' && value!=='reaper' && value!=='prankster')) return
+  if(screen!=='hunters' || (value!=='greatsword' && value!=='flare' && value!=='reaper' && value!=='prankster' && value!=='mimic')) return
+  if(value==='mimic' && !rankTwoKeyCompletion(guildProgress).complete) return
   if(value==='prankster' && !rankOneCompletion(guildProgress).complete) return
   selectedHunter=value
   if(questMode==='guild') switchTo('guild')
@@ -412,6 +413,7 @@ introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.f
 
 async function startHunt(nextStage=false) {
   if(!landscape.matches || (screen!=='guild' && screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
+  if(selectedHunter==='mimic' && !rankTwoKeyCompletion(guildProgress).complete) return
   if(selectedHunter==='prankster' && !rankOneCompletion(guildProgress).complete) return
   const carry=nextStage?guildAdvance:undefined
   if(guildQuest) {
@@ -461,7 +463,7 @@ async function startHunt(nextStage=false) {
       battle=next
       scene.add(...battle.sceneModels.map(model=>model.root))
     }
-    battle.selectHunter(model,reaper,selectedHunter==='prankster')
+    battle.selectHunter(model,reaper,selectedHunter==='prankster',selectedHunter==='mimic')
     updateArena()
     battle.reset(); camera.reset(battle)
     if(fieldLoaded && typeof field.data.landscape==='object') {
@@ -476,7 +478,7 @@ async function startHunt(nextStage=false) {
       battle.remainingPotions=carry.potions
     }
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=(selectedEvent() || guildQuest || selectedHunter==='prankster')?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=(selectedEvent() || guildQuest || selectedHunter==='prankster' || selectedHunter==='mimic')?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
@@ -681,10 +683,12 @@ function frame(now: number) {
       else {
         const rank=guildProgress.rank
         const alreadyUnlocked=rankOneCompletion(guildProgress).complete
+        const mimicUnlocked=rankTwoKeyCompletion(guildProgress).complete
         guildProgress=clearGuildQuest(guildQuest,guildProgress)
         guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
         guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
         if(!alreadyUnlocked && rankOneCompletion(guildProgress).complete) guildResult+=' · スケベなガキ解放'
+        if(!mimicUnlocked && rankTwoKeyCompletion(guildProgress).complete) guildResult+=' · ミミック解放'
       }
     }
     if(battle.outcome==='victory' && huntStarted!==undefined) {

@@ -5,7 +5,7 @@ const playerKey='shiosai-ranking-player'
 let player:string|undefined
 
 export type RankedHunterId = 'greatsword' | 'flare' | 'reaper'
-export type HunterId = RankedHunterId | 'prankster'
+export type HunterId = RankedHunterId | 'prankster' | 'mimic'
 
 export interface RankingEntry {nickname:string; time_ms:number}
 export interface RankingRun {boss:string; hunter:RankedHunterId; player:string; ticket:string}

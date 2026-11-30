@@ -118,7 +118,7 @@ export class MultiBattle extends Battle {
       const score=volume?.(part.center,radius)??this.strikeDistanceSquared(part.center)/(radius*radius)
       if(!nearest || score<nearest.score) nearest={boss,part,score}
     }
-    if(nearest) return this.hit(nearest.boss,nearest.part,damage,!!volume)
+    if(nearest) return this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell)
     return total
   }
 

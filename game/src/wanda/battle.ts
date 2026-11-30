@@ -1,3 +1,4 @@
+import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import type { SoundCue } from '../battle-audio'
@@ -424,7 +425,9 @@ export class WandaBattle extends Battle {
         const ray=this.ray(this.origin,yaw,.74,true,beamNear)
         if(this.elapsed>=this.beamHitAt && ray<=.74**2) {
           this.beamHitAt=this.elapsed+.85
-          this.hit(damage.beam,this.origin)
+          this.hit(damage.beam,this.origin,{
+            name:attacks.beam.name,windup:attacks.beam.windup,shape:{kind:'line',range:length(this.origin,this.sample),halfWidth:.74},
+          })
         }
         if(this.bt>=this.released*.12) {
           this.released++
@@ -465,7 +468,9 @@ export class WandaBattle extends Battle {
     this.visuals.burst(this.m.x,this.lift,this.m.z,4,f,ice)
     if(!this.comboHit && f>=.21 && f<=.86 && this.lineHit(this.previousBoss,this.m)<=diveWidth**2) {
       this.comboHit=true
-      this.hit(damage.dive,this.previousBoss)
+      this.hit(damage.dive,this.previousBoss,{
+        name:attacks.dive.name,windup:attacks.dive.windup,shape:{kind:'line',range:length(this.origin,this.end),halfWidth:diveWidth},
+      })
     }
   }
 
@@ -571,11 +576,11 @@ export class WandaBattle extends Battle {
   }
 
   private lineHit(a:Point,b:Point) { return lineDistanceSquared(this.p.x,this.p.z,a.x,a.z,b.x,b.z) }
-  private hit(power:number,from:Point) {
+  private hit(power:number,from:Point,normalImpact?:NormalImpact) {
     if(this.outcome) return false
     this.source.set(from.x,0,from.z)
     if(length(this.source,this.p)<.22) this.source.copy(this.m)
-    return this.damagePlayer({damage:power,knockdown:false},this.source,this.attackDamageMultiplier)
+    return this.damagePlayer({damage:power,knockdown:false},this.source,this.attackDamageMultiplier,1,undefined,'',normalImpact)
   }
 
   private explode(center:Point,radius:number,power:number,color=violet) {
