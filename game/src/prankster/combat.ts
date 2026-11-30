@@ -2,7 +2,7 @@ import { Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
 import { greatsword, type WeaponData } from '../config'
 import type { MonsterModel } from '../monster-model'
 
-export const pranksterDamageScale = .55
+export const pelletDamageScale = .55
 export const pranksterRecovery = .06
 
 export const pranksterWeapon: WeaponData = {
@@ -19,9 +19,13 @@ export const heavyPellet = {
   partialTime:.42, fullTime:.88, autoReleaseTime:1.68, partialPower:1.35, fullPower:1.85,
 }
 
+export const quickHeavyPellet = { ...heavyPellet, partialTime:.25, fullTime:.50 }
+
+export const firecrackerDamage = { normal:80, full:205 }
+
 export const firecrackerDash = {
   distanceRatio:.87, moveDuration:.235, windup:.20, activeUntil:.36,
-  dodgeAfter:.39+pranksterRecovery, duration:.49+pranksterRecovery, cooldown:2.5, reach:1.47,
+  dodgeAfter:.37, duration:.42, cooldown:2.5, reach:1.47,
 }
 
 export class PranksterCombat {
@@ -31,7 +35,7 @@ export class PranksterCombat {
   readonly shotEnd = new Vector3()
   readonly shotDirection = new Vector3()
   private readonly offset = new Vector3()
-  mark?:{target:MonsterModel; expires:number; power:number}
+  mark?:{target:MonsterModel; expires:number; power:number; quickCharge:boolean}
   perfectUntil = 0
 
   constructor() {
@@ -44,7 +48,7 @@ export class PranksterCombat {
   plant(target:MonsterModel, position:Vector3, elapsed:number, fromBehind:boolean) {
     const perfect=this.perfectUntil>elapsed
     this.perfectUntil=0
-    this.mark={target,expires:elapsed+8,power:(fromBehind?1.4:1)*(perfect?1.45:1)}
+    this.mark={target,expires:elapsed+8,power:(fromBehind?1.4:1)*(perfect?1.45:1),quickCharge:fromBehind || perfect}
     this.offset.copy(position)
     this.offset.sub(target.root.position).setY(0)
     if(this.offset.lengthSq()<.01) this.offset.set(0,0,-1).applyAxisAngle(up,target.root.rotation.y)

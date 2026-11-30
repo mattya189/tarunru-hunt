@@ -1,4 +1,4 @@
-import { firecrackerDash, heavyPellet, PranksterCombat, pranksterDamageScale, pranksterRecovery, pranksterWeapon } from './prankster/combat'
+import { firecrackerDamage, firecrackerDash, heavyPellet, pelletDamageScale, PranksterCombat, pranksterRecovery, pranksterWeapon, quickHeavyPellet } from './prankster/combat'
 import { biteVolume, MimicCombat, mimicCastDuration, mimicCharge, mimicColor, mimicWeapon } from './mimic/combat'
 import { megane, meganeHealing, meganePoison, type MeganeModels } from './mimic/meganesama'
 import { Vector3 } from 'three'
@@ -491,10 +491,11 @@ export class Battle {
       }
     }
     if (this.playerState==='charge') {
-      const charge=mimic?mimicCharge:this.prankster?heavyPellet:greatswordCharge
+      const charge=mimic?mimicCharge:this.prankster ? (this.prankster.mark?.quickCharge?quickHeavyPellet:heavyPellet) : greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
-      this.moveEntity(this.p,dir,dt*1.1*this.walkingScale*this.movementPenalty,.44,this.m,this.bossGroundRadius)
+      const chargeWalk=this.prankster?this.weapon.walk*.55:1.1
+      this.moveEntity(this.p,dir,dt*chargeWalk*this.walkingScale*this.movementPenalty,.44,this.m,this.bossGroundRadius)
       pose='charge'
       if (releasedCharge || !input.held('charge') || this.pt>=charge.autoReleaseTime) {
         this.power=this.chargeValue===1?charge.fullPower:this.pt>=charge.partialTime?charge.partialPower:1
@@ -692,8 +693,9 @@ export class Battle {
     const direction=forward(this.playerYaw,prankster.shotDirection)
     const aimed=this.aimedMonster
     const extraTarget=this.extraAttackTarget
-    const aim=extraTarget ?? (Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56 ? aimed.parts[0]?.center : undefined)
-    if(aim) direction.y=clamp((aim.y-start.y)/Math.max(1,flatDistance(start,aim)),-.45,.75)
+    const aim=extraTarget ?? (this.lock || Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56 ? aimed.parts[0]?.center : undefined)
+    if(aim && (extraTarget || this.lock)) direction.subVectors(aim,start)
+    else if(aim) direction.y=clamp((aim.y-start.y)/Math.max(1,flatDistance(start,aim)),-.45,.75)
     direction.normalize()
     let distance=range
     for(let step=.35;step<range;step+=.35) {
@@ -709,12 +711,12 @@ export class Battle {
     const part=target?this.findStrike(target,volume):undefined
     const full=this.charged && this.power>=heavyPellet.fullPower
     const close=!!part && flatDistance(start,part.center)<3.25
-    const damage=strike.damage*this.power*(this.charged || close ? 1 : this.combo===2 ? .57 : .73)
+    const damage=strike.damage*this.power*(this.charged || close ? 1 : this.combo===2 ? .57 : .73)*pelletDamageScale
     const mark=prankster.mark?.target===target?prankster.mark:undefined
     const label=mark ? full?'爆竹大爆発':'爆竹起爆' : this.charged?'デカ玉撃ち':'パチンコ'
-    const total=(damage+(mark ? mark.power*(full?170:64):0))*pranksterDamageScale
+    const total=damage+(mark ? mark.power*(full?firecrackerDamage.full:firecrackerDamage.normal) : 0)
     this.fx.pellet(start,part?.center??end,this.charged)
-    if(extraTarget && this.strikeSecondary(total,volume)) return
+    if(extraTarget && this.strikeSecondary(damage,volume)) return
     if(!target) {
       this.strikeSecondary(total,volume)
       return
@@ -1273,6 +1275,7 @@ export class Battle {
         this.perfectDodgeAwarded=true
         this.immune=Math.max(this.immune,.25)
         this.prankster.perfectUntil=this.elapsed+4
+        this.skillReadyAt=this.elapsed
         this.fx.ring(this.p,.25,1.65,.38,0xffd467)
         this.hitPoint.copy(this.p).y+=1
         this.fx.burst(this.hitPoint,0xffd467,false,.35)
