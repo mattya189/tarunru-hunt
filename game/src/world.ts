@@ -1,5 +1,5 @@
 import {
-  Box3, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
+  AnimationMixer, Box3, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, FogExp2, Group, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial,
   Object3D, PlaneGeometry, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Vector3, BufferAttribute, InstancedBufferAttribute, DynamicDrawUsage,
   ShaderMaterial, BackSide, Material, Matrix4, Texture, type WebGLRenderer,
@@ -90,11 +90,24 @@ export class Arena {
       else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
+        const { scene, animations } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
         scene.scale.setScalar(landscape.scale)
         scene.position.y = landscape.floor
         this.scenery.add(scene)
-        this.prepareArchitecture(scene, landscape.floor)
+        if (landscape.kind === 'cinema') {
+          // The park's buildings and attractions sit outside both the arena and the chase camera.
+          // Batches are visual scenery, so their combined bounds do not define walls.
+          scene.traverse(object => {
+            if (object instanceof Mesh) {
+              object.receiveShadow = object.name === 'Paving' || object.parent?.name === 'Paving'
+            }
+          })
+          this.buildCinemaSky()
+          const mixer = new AnimationMixer(scene)
+          for (const clip of animations) mixer.clipAction(clip).play()
+          mixer.update(0)
+          this.animateScenery = dt => mixer.update(dt)
+        } else this.prepareArchitecture(scene, landscape.floor)
         if (landscape.surround !== undefined) {
           const ground = new Mesh(new CircleGeometry(112, 48).rotateX(-Math.PI / 2),
             new MeshStandardMaterial({ color: landscape.surround, roughness: 1 }))
@@ -221,6 +234,46 @@ export class Arena {
     this.architecture.length = 0
     this.obstacles.length = 0
     this.prepared = false
+  }
+
+  private buildCinemaSky() {
+    const sky = new Mesh(new SphereGeometry(118, 24, 16), new ShaderMaterial({
+      side: BackSide, depthWrite: false, fog: false,
+      vertexShader: `
+        varying vec3 direction;
+        void main() {
+          direction = position;
+          vec4 clip = projectionMatrix * modelViewMatrix * vec4(position,1.0);
+          gl_Position = clip.xyww;
+        }`,
+      fragmentShader: `
+        varying vec3 direction;
+        float hash(vec2 p) {
+          vec3 q = fract(vec3(p.xyx) * .1031);
+          q += dot(q,q.yzx+33.33);
+          return fract((q.x+q.y)*q.z);
+        }
+        float noise(vec2 p) {
+          vec2 cell = floor(p), f = fract(p);
+          f = f*f*(3.0-2.0*f);
+          return mix(mix(hash(cell),hash(cell+vec2(1,0)),f.x),
+                     mix(hash(cell+vec2(0,1)),hash(cell+1.0),f.x),f.y);
+        }
+        void main() {
+          vec3 ray = normalize(direction);
+          vec3 sky = mix(vec3(.53,.73,.86), vec3(.06,.33,.74), smoothstep(-.04,.60,ray.y));
+          vec2 cloudUV = ray.xz * 2.9 / max(.18,ray.y+.24);
+          float banks = noise(cloudUV) * .74 + noise(cloudUV*2.6+vec2(7,12)) * .26;
+          float clouds = smoothstep(.56,.79,banks) * smoothstep(.03,.13,ray.y) * (1.0-smoothstep(.39,.60,ray.y));
+          sky = mix(sky,vec3(.93,.95,1.0),.68*clouds);
+          gl_FragColor=vec4(sky,1.0);
+          #include <tonemapping_fragment>
+          #include <colorspace_fragment>
+        }`,
+    }))
+    sky.frustumCulled = false
+    sky.renderOrder = -1
+    this.scenery.add(sky)
   }
 
   private buildShore() {

@@ -28,7 +28,9 @@ interface FieldData {
   }
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
-  landscape: 'shore' | 'summit' | 'deepwood' | { path: string; scale: number; floor: number; surround?: number }
+  landscape: 'shore' | 'summit' | 'deepwood' | {
+    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema'
+  }
 }
 
 const fields = {
@@ -99,6 +101,23 @@ const fields = {
       focusHeight: { portrait: 2.4, landscape: 2.15, victory: 1.8 },
       targetTracking: { fraction: .14, distance: 1.8 },
       closeDistance: .8,
+    },
+  },
+  FIELD_006: {
+    // The decorative perimeter starts outside the camera's movement around the open plaza.
+    name: 'シネマワールド', radius: 32, boundary: 'square', playerSpawn: [0, 10], monsterSpawn: [0, -6],
+    background: '#92c8eb', fog: { color: '#b4d5e9', density: .0058 },
+    lighting: {
+      sky: 0xe2f4ff, ground: 0xa9937d, fill: 1.45,
+      sun: { color: 0xffe9cd, intensity: 2.35, position: [-28, 43, 24] },
+    },
+    landscape: { kind: 'cinema', path: 'fields/cinema-world.glb', scale: 1, floor: 0 },
+    camera: {
+      pitch: .34,
+      distance: { portrait: 13, landscape: 12, victory: 11 },
+      focusHeight: { portrait: 3.1, landscape: 2.75, victory: 2.15 },
+      targetTracking: { fraction: .15, distance: 2 },
+      closeDistance: .85,
     },
   },
 } as const satisfies Record<string, FieldData>
