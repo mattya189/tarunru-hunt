@@ -2,14 +2,17 @@ import { Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
 import { greatsword, type WeaponData } from '../config'
 import type { MonsterModel } from '../monster-model'
 
+export const pranksterDamageScale = .55
+export const pranksterRecovery = .06
+
 export const pranksterWeapon: WeaponData = {
   name:'スケベなガキ', hp:greatsword.hp, stamina:100, walk:7.55, roll:10.4,
   swings:[
-    {windup:.12,active:.07,recovery:.18,damage:29,lunge:0},
-    {windup:.105,active:.07,recovery:.18,damage:30,lunge:0},
-    {windup:.14,active:.07,recovery:.24,damage:46,lunge:0},
+    {windup:.12,active:.07,recovery:.18+pranksterRecovery,damage:29,lunge:0},
+    {windup:.105,active:.07,recovery:.18+pranksterRecovery,damage:30,lunge:0},
+    {windup:.14,active:.07,recovery:.24+pranksterRecovery,damage:46,lunge:0},
   ],
-  charge:{windup:.12,active:.09,recovery:.38,damage:57,lunge:0},
+  charge:{windup:.12,active:.09,recovery:.38+pranksterRecovery,damage:57,lunge:0},
 }
 
 export const heavyPellet = {
@@ -18,7 +21,7 @@ export const heavyPellet = {
 
 export const firecrackerDash = {
   distanceRatio:.87, moveDuration:.235, windup:.20, activeUntil:.36,
-  dodgeAfter:.39, duration:.49, cooldown:2.5, reach:1.47,
+  dodgeAfter:.39+pranksterRecovery, duration:.49+pranksterRecovery, cooldown:2.5, reach:1.47,
 }
 
 export class PranksterCombat {
