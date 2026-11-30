@@ -221,6 +221,7 @@ try {
   await app.goto(origin + '/?test')
   await app.locator('[data-cmd=quest-menu]').tap({timeout:35000})
   await app.locator('[data-cmd=normal-entry]').tap()
+  await app.locator('[data-story=emperor-rule]').tap()
   const quest = app.locator('[data-boss=ganmel]')
   await quest.tap()
   await app.getByText('古代神殿跡地', {exact:true}).waitFor()

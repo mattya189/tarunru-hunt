@@ -534,11 +534,34 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 @keyframes attention-pulse { to { opacity:.57; } }
 @media (prefers-reduced-motion:reduce) { #attention[data-level="full"] { animation:none; } }
 
-#menu[data-screen="guild"] {
+#menu:is([data-screen="guild"],[data-screen="stories"]) {
   background:#141d18;
   -webkit-text-size-adjust:100%;
   text-size-adjust:100%;
 }
+#menu[data-screen="stories"] .menu-card {
+  width:min(920px,100%); height:100%; overflow:hidden; grid-template-rows:auto minmax(0,1fr);
+  gap:8px; padding:4px clamp(6px,2cqw,20px); text-shadow:none;
+}
+.story-header { display:flex; align-items:center; justify-content:space-between; gap:10px; }
+.story-header h2 {
+  margin:0; font-family:inherit; font-size:clamp(20px,5.8dvh,30px); line-height:1.2; letter-spacing:0;
+}
+.story-header button { min-height:38px; }
+.story-list { min-height:0; overflow:auto; overscroll-behavior:contain; padding:3px; }
+.story-list button.story-card {
+  display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
+  gap:clamp(10px,3cqw,28px); width:100%; padding:8px;
+  background:#23332a; border:1px solid #66755b; border-radius:8px; text-align:left; letter-spacing:0;
+}
+.story-list button.story-card + button.story-card { margin-top:10px; }
+.story-list button.story-card:hover { background:#33483a; border-color:var(--gold); }
+.story-card img {
+  display:block; height:clamp(110px,min(61dvh,calc(100dvh - var(--top) - var(--bottom) - 84px)),310px); width:auto; max-width:36cqw;
+  object-fit:contain; border-radius:4px;
+}
+.story-card-copy { display:grid; gap:7px; padding-inline-end:6px; color:#eaf0e7; font-size:clamp(13px,2cqw,16px); line-height:1.5; }
+.story-card-copy strong { color:#fff5df; font-size:clamp(18px,3.2cqw,30px); line-height:1.25; }
 #menu[data-screen="guild"] .menu-card {
   width:min(980px,100%); height:100%; overflow:hidden; grid-template-rows:auto auto minmax(0,1fr);
   gap:6px; padding:4px clamp(6px,2cqw,20px); text-shadow:none;
@@ -574,6 +597,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 }
 .guild-row-heading { display:grid; gap:2px; min-width:0; }
 .guild-row-heading strong { font-size:clamp(15px,2.25cqw,19px); overflow-wrap:break-word; }
+.guild-row-heading > span { color:#e0e6dd; font-size:13px; overflow-wrap:break-word; }
 .guild-row-heading small { color:var(--gold); font-size:12px; }
 .guild-row .quest-icon { width:clamp(42px,16dvh,66px); height:clamp(42px,16dvh,66px); }
 .guild-row-record {
@@ -586,10 +610,18 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   border-color:var(--gold); background:#3c4c34;
 }
 .guild-detail {
-  display:grid; grid-template-rows:minmax(0,1fr) auto; min-height:0; background:#1d2b23;
+  display:grid; grid-template-rows:auto minmax(0,1fr) auto; min-height:0; background:#1d2b23;
   border:1px solid #4d6254; border-radius:8px;
 }
-.guild-detail-copy { padding:clamp(8px,2dvh,14px); }
+.guild-detail-tabs {
+  display:flex; gap:6px; padding:5px 8px; border-bottom:1px solid #4d6254;
+}
+.guild-detail-tabs button {
+  flex:1; min-width:0; min-height:34px; padding:4px; font-size:13px; letter-spacing:0;
+}
+.guild-detail-tabs button[aria-pressed="true"] { border-color:var(--gold); background:#3c4c34; }
+.guild-detail-copy { grid-row:2; padding:clamp(8px,2dvh,14px); }
+.guild-detail #guild-brief p { margin-top:9px; }
 .guild-detail :is(h3,p,dl,dd) { margin:0; }
 .guild-detail h3 { color:#fff5df; font-size:clamp(16px,2.5cqw,21px); line-height:1.3; overflow-wrap:break-word; }
 .guild-detail :is(p,dl,.hunter-choices) { margin-top:6px; }
@@ -602,7 +634,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 }
 .guild-detail dt { min-width:0; color:#efd19e; }
 .guild-detail dd { overflow-wrap:break-word; }
-.guild-actions { padding:6px 8px; border-top:1px solid #4d6254; }
+.guild-actions { grid-row:3; padding:6px 8px; border-top:1px solid #4d6254; }
 .guild-actions button { flex:1; min-width:0; justify-content:center; font-size:13px; gap:5px; }
 .hunter-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
 .hunter-choices button { overflow-wrap:break-word; }
