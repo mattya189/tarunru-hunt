@@ -255,7 +255,7 @@ export class KouperBattle extends Battle {
   private readPlayer() {
     this.player.evadeDelay=this.playerEvadeDelay
     this.player.rollPhase=this.playerState==='dodge'?this.playerStateTime:-1
-    this.player.rollWait=this.stamina>=20?0:(20-this.stamina)/24+this.staminaRecoveryDelay
+    this.player.rollWait=this.timeToRecoverStamina(20)
     return this.player
   }
 

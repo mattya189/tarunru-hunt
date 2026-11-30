@@ -3,6 +3,8 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { MonsterData, MonsterPose, Motion } from './config'
 import { batchRigidMeshes } from './rigid-meshes'
+import { tarunruVariant } from './starfell/config'
+import { prepareStarfellSkin } from './starfell/model'
 
 import { manbunwaldo } from './manbunwaldo/config'
 import { prepareWyvern, type WyvernPose } from './manbunwaldo/rig'
@@ -77,6 +79,7 @@ export class MonsterModel {
     if(data.meshopt) loader.setMeshoptDecoder(MeshoptDecoder)
     const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
     if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
+    if (data.id === tarunruVariant.id) prepareStarfellSkin(asset.scene)
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined

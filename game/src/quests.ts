@@ -13,6 +13,7 @@ import { kouencho } from './kouencho/config'
 import { wanda } from './wanda/config'
 import { kouper } from './kouper/config'
 import { paperAndRaven } from './duo/config'
+import { tarunruVariant, moves as starfallMoves } from './starfell/config'
 import { cactusRevenge } from './sabottenanbon/revenge-config'
 
 export const difficultyInfo = {
@@ -30,6 +31,9 @@ interface HuntQuest {
   name: string
   difficulty: Difficulty
   event?: true
+  clearCondition?: string
+  eventModifier?: string
+  briefing?: string
   icon: string
   companionIcon?:string
   targets?:readonly string[]
@@ -180,10 +184,24 @@ export const quests: readonly HuntQuest[] = [
   {
     monster: cactusRevenge, name:cactusRevenge.name, difficulty:4, event:true, icon:'sabottenanbon',
     targets:['サボッテンアンボン（通常）×3'],
+    clearCondition:'3体討伐（タイム計測なし）',
+    eventModifier:'移動 約2.6倍・攻撃 1.45倍速・被弾で瀕死',
     attacks:'三連棘、正面ブレス、回転ブレスと棘の一斉爆発',
     advice:[
       '3体が同時に出現する。移動は約2.6倍、攻撃は1.45倍速。直撃すると満タンからでも瀕死になる。',
       '照準は番号付きで個別に切り替えられる。3体を視界に入れながら、1体ずつ倒して数を減らそう。',
+    ],
+  },
+  {
+    monster: tarunruVariant, name:'星降る檻', difficulty:3, event:true, icon:'tarunru',
+    targets:[tarunruVariant.name],
+    clearCondition:'1体討伐（ランキングなし）',
+    briefing:'東京スクランブルからの緊急依頼だ。車が途切れた交差点に光る檻が現れ、その直後に空から石が落ちた。住民は避難済みだが、大通りにタルンルソルクの亜種が居座っている。次の落下が起こる前に討伐してくれ。',
+    attacks:Object.values(starfallMoves).map(move=>move.label).join('、'),
+    advice:[
+      '魔弾と光線を直撃すると、10秒間は移動速度が80％落ち、回避も使えなくなる。射線を外すか、正面を向いてガードしよう。',
+      '猛突進を横にかわしたあとと、隕石の衝撃波が去ったあとが反撃の好機。回転時に橙色に光ったら二周目まで待とう。',
+      '光る継ぎ目に通常攻撃を当てると檻に出口が開く。間に合わなければ内周に寄って直撃を避け、次の衝撃波を着弾点に向いてガードしよう。',
     ],
   },
   {
