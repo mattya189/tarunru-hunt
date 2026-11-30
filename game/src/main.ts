@@ -29,6 +29,7 @@ import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { TargetControls } from './target-controls'
+import { clearGuildQuest, guildQuestAvailable, guildQuests, readGuildProgress, type GuildQuest } from './guild'
 import { quests, type Difficulty } from './quests'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
@@ -86,6 +87,13 @@ let rankingFrom: 'title' | 'quest' | 'victory'='title'
 let difficulty: Difficulty=1
 let selectedMonster=tidebeast
 let selectingEvent=false
+let choosingGuild=false
+let guildProgress=readGuildProgress()
+let guildRank=guildProgress.rank
+let guildQuest:GuildQuest|undefined
+let guildStage=0
+let guildAdvance:{hp:number;stamina:number;potions:number}|undefined
+let guildResult=''
 let handledEventVictory=false
 const selectedEvent=()=>selectedMonster.id===cactusRevenge.id
 let equippedSkin=savedSkin()
@@ -121,7 +129,7 @@ let partnerShadows:ContactShadow[]
 let dirty=true, frameCount=0
 let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
-const ui=new Interface(tidebeast,greatsword,input.coarse,command,applyQuality,chooseDifficulty,chooseMonster,audio,chooseHunter,chooseSkin)
+const ui=new Interface(tidebeast,greatsword,input.coarse,command,applyQuality,chooseDifficulty,chooseMonster,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
 const controlsLayout=new ControlLayout(() => switchTo('title'),joystickPreferences,joystick)
@@ -155,9 +163,9 @@ function switchTo(next: Screen | null) {
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='skins' && next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='guild' && next!=='skins' && next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{choosingEvent:selectingEvent,equippedSkin:equippedSkin?.id,changingSkin,skinMessage})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{choosingEvent:selectingEvent,equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildQuest,guildStage,guildResult})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -306,11 +314,25 @@ function updateArena() {
 function chooseHunter(value:string) {
   if(screen!=='hunters' || (value!=='greatsword' && value!=='flare' && value!=='reaper')) return
   selectedHunter=value
-  if(selectingEvent) {
+  if(choosingGuild) switchTo('guild')
+  else if(selectingEvent) {
     selectedMonster=cactusRevenge
     ui.selectMonster(selectedMonster)
     switchTo('quest')
   } else switchTo('difficulty')
+}
+function chooseGuildRank(rank:number) {
+  if(screen!=='guild' || !Number.isSafeInteger(rank) || rank<1 || rank>guildProgress.rank) return
+  guildRank=rank
+  guildQuest=undefined
+  switchTo('guild')
+}
+function chooseGuildQuest(id:string) {
+  if(screen!=='guild') return
+  const quest=guildQuests.find(quest=>quest.id===id && quest.rank===guildRank)
+  if(!quest) return
+  guildQuest=quest
+  switchTo('guild')
 }
 function chooseDifficulty(level:Difficulty) {
   if(screen!=='difficulty') return
@@ -388,8 +410,17 @@ function playMonsterIntro(shot: MonsterIntro) {
 }
 introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.finish() })
 
-async function startHunt() {
-  if(!landscape.matches || (screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
+async function startHunt(nextStage=false) {
+  if(!landscape.matches || (screen!=='guild' && screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
+  const carry=nextStage?guildAdvance:undefined
+  if(guildQuest) {
+    if(!guildQuestAvailable(guildQuest,guildProgress) || (nextStage && !carry)) return
+    guildStage=nextStage?guildStage+1:0
+    selectedMonster=guildQuest.targets[guildStage]
+    ui.selectMonster(selectedMonster)
+    guildAdvance=undefined
+    guildResult=''
+  }
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start(selectedMonster.bgm)
@@ -438,13 +469,18 @@ async function startHunt() {
     }
     if(shot) await playMonsterIntro(shot)
     if(!isLoading()) return
+    if(carry) {
+      battle.hp=carry.hp
+      battle.stamina=carry.stamina
+      battle.remainingPotions=carry.potions
+    }
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=selectedEvent()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=(selectedEvent() || guildQuest)?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
-    huntStarted=selectedEvent()?undefined:performance.now()
+    huntStarted=(selectedEvent() || guildQuest)?undefined:performance.now()
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
@@ -457,6 +493,9 @@ function command(action: Command) {
   switch(action) {
     case 'title':
       selectingEvent=false
+      choosingGuild=false
+      guildQuest=undefined
+      guildAdvance=undefined
       huntStarted=undefined; startCuePending=false
       void audio.prepareAmbiance()
       battle.selectHunter(); battle.reset()
@@ -468,6 +507,23 @@ function command(action: Command) {
         updateArena()
       }
       switchTo('title')
+      break
+    case 'guild-entry':
+      if(screen==='title') {
+        choosingGuild=true
+        guildRank=guildProgress.rank
+        switchTo('hunters')
+      }
+      break
+    case 'guild':
+      if(choosingGuild) {
+        guildQuest=undefined
+        guildAdvance=undefined
+        switchTo('guild')
+      }
+      break
+    case 'guild-next':
+      if(screen==='victory' && guildAdvance) void startHunt(true)
       break
     case 'event':
       if(screen==='title') { selectingEvent=true; switchTo('hunters') }
@@ -488,13 +544,13 @@ function command(action: Command) {
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
-      if(screen==='title' || !selectedEvent() && (screen==='quest' || screen==='victory')) {
+      if(screen==='title' || !selectedEvent() && !guildQuest && (screen==='quest' || screen==='victory')) {
         rankingFrom=screen
         switchTo(action)
       }
       break
     case 'ranking-back': switchTo(rankingFrom); break
-    case 'start':
+    case 'start': if(screen!=='guild' || guildQuest) void startHunt(); break
     case 'retry': void startHunt(); break
     case 'resume': switchTo(null); break
     case 'layout':
@@ -612,6 +668,16 @@ function frame(now: number) {
     if(battle.outcome==='victory' && selectedEvent() && !handledEventVictory) {
       clearEvent(battle.questData.id)
       handledEventVictory=true
+    }
+    if(battle.outcome==='victory' && guildQuest && !guildAdvance && !guildResult) {
+      const next=guildQuest.targets[guildStage+1]
+      if(next) guildAdvance={hp:battle.hp,stamina:battle.stamina,potions:battle.remainingPotions}
+      else {
+        const rank=guildProgress.rank
+        guildProgress=clearGuildQuest(guildQuest,guildProgress)
+        guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
+        guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
+      }
     }
     if(battle.outcome==='victory' && huntStarted!==undefined) {
       const boss=battle.questData.id

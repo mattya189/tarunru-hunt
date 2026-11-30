@@ -101,8 +101,9 @@ button:focus-visible { outline: 2px solid #ffe3a6; outline-offset: 3px; }
 #menu:is([data-screen="title"],[data-screen="loading"]) { place-items:center start; }
 #menu:is([data-screen="title"],[data-screen="loading"]) .menu-card { width:min(560px,100%); }
 .title-heading h1 { margin:8px 0 0; font-size:clamp(32px,15dvh,68px); }
-.menu-actions.title-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); max-width:370px; gap:6px 8px; }
-.title-actions .primary { grid-column:1 / -1; }
+.menu-actions.title-actions { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); max-width:490px; gap:6px 8px; }
+.title-actions .primary { grid-column:span 2; }
+.title-actions button { padding-inline:8px; letter-spacing:0; }
 .eyebrow { display: flex; align-items: center; gap: 13px; color: var(--gold); font-size: 12px; font-weight: 700; letter-spacing: .22em; }
 .eyebrow::before { content:""; width: 31px; height: 1px; background: currentColor; }
 h1,h2 { margin: 17px 0 16px; font-family: "Hiragino Mincho ProN","Yu Mincho","Noto Serif CJK JP",serif; font-weight: 800; color: var(--paper); text-shadow: 0 4px 24px #141b189c; }
@@ -531,3 +532,20 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #attention-value { min-width:4ch; text-align:right; }
 @keyframes attention-pulse { to { opacity:.57; } }
 @media (prefers-reduced-motion:reduce) { #attention[data-level="full"] { animation:none; } }
+
+.guild-header,.guild-tabs { display:flex; align-items:center; gap:8px; }
+.guild-header { justify-content:space-between; }
+.guild-header h2 { margin:0; font-size:clamp(23px,8dvh,40px); }
+.guild-header strong { color:var(--gold); font-size:clamp(12px,3.6dvh,17px); }
+.guild-board { display:grid; grid-template-columns:minmax(0,1.15fr) minmax(0,1fr); gap:12px; }
+.guild-list,.guild-detail { display:grid; align-content:start; gap:4px; }
+.guild-list button { display:grid; grid-template-columns:3em minmax(0,1fr) 3.5em; align-items:center; gap:6px; text-align:left; }
+.guild-list small { font-size:.85em; color:var(--gold); }
+.guild-tabs button,.guild-list button { min-height:clamp(32px,11dvh,45px); padding:4px 8px; letter-spacing:0; }
+.guild-board button[aria-pressed="true"],.guild-tabs button[aria-pressed="true"] { border-color:var(--gold); background:#44503a; }
+.guild-detail { background:#19251ee8; border:1px solid #dbca9470; border-radius:8px; padding:10px; }
+.guild-detail :is(h3,p,ul),.guild-list p { margin:0; }
+.guild-detail p,.guild-list p,.guild-detail ul { font-size:clamp(12px,3.6dvh,16px); }
+.guild-detail ul { padding-inline-start:1.1em; }
+.guild-detail button { justify-self:start; }
+#menu[data-screen="guild"] .menu-card { gap:clamp(5px,1.7dvh,12px); }
