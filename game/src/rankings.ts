@@ -4,11 +4,11 @@ const apiKey='sb_publishable_DFU6z0RkXapoX8w_K_UnaQ_dPIDQTze'
 const playerKey='shiosai-ranking-player'
 let player:string|undefined
 
-export type RankedHunterId = 'greatsword' | 'flare' | 'reaper'
-export type HunterId = RankedHunterId | 'prankster' | 'mimic'
+export const rankedHunters = ['greatsword','flare','reaper','mimic','prankster'] as const
+export type HunterId = typeof rankedHunters[number]
 
 export interface RankingEntry {nickname:string; time_ms:number}
-export interface RankingRun {boss:string; hunter:RankedHunterId; player:string; ticket:string}
+export interface RankingRun {boss:string; hunter:HunterId; player:string; ticket:string}
 export interface RankingSave {time_ms:number; personal_best:boolean}
 
 async function rpc<T>(operation:string, body:Record<string,string|null>):Promise<T> {
@@ -37,10 +37,10 @@ export async function monsterPlayerCounts() {
   return new Map(rows.map(row=>[row.boss,row.player_count]))
 }
 
-export function listScores(boss:string,hunter:RankedHunterId) {
+export function listScores(boss:string,hunter:HunterId) {
   return rpc<RankingEntry[]>('list_scores',{p_boss:boss,p_hunter:hunter})
 }
-export async function beginRun(boss:string,hunter:RankedHunterId):Promise<RankingRun> {
+export async function beginRun(boss:string,hunter:HunterId):Promise<RankingRun> {
   if(!player) {
     player=existingPlayer()??crypto.randomUUID()
     try { localStorage.setItem(playerKey,player) } catch { /* Keep the current session playable. */ }

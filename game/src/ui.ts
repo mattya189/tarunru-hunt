@@ -11,7 +11,7 @@ import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { controlsGuide } from './controls-guide'
 import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } from './quests'
-import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankedHunterId, type RankingRun } from './rankings'
+import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export type Screen = 'quest-menu' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
@@ -20,7 +20,6 @@ export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildQuest?:GuildQuest;guildStage?:number;guildResult?:string}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック'}
-const rankedHunters:readonly RankedHunterId[]=['greatsword','flare','reaper']
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
 const clock = (seconds: number) => {
@@ -263,7 +262,7 @@ export class Interface {
     }
     if (screen==='rankings' || screen==='boss-rankings') {
       const dedicated=screen==='boss-rankings'
-      let category:RankedHunterId=hunter==='prankster'||hunter==='mimic'?'greatsword':hunter
+      let category=hunter
       this.panel.innerHTML=`
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
@@ -291,7 +290,7 @@ export class Interface {
       })
       const tabs=this.panel.querySelectorAll<HTMLButtonElement>('[data-ranking-hunter]')
       for(const tab of tabs) tab.addEventListener('click',()=>{
-        const next=tab.dataset.rankingHunter as RankedHunterId
+        const next=tab.dataset.rankingHunter as HunterId
         if(next===category) return
         category=next
         for(const item of tabs) item.setAttribute('aria-pressed',String(item===tab))
@@ -365,9 +364,9 @@ export class Interface {
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         <div class="menu-actions compact-actions">${button('retry','再戦',true)}${button('monsters','選択へ')}${victory&&!event?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
-        ${victory&&!event&&hunter!=='prankster'&&hunter!=='mimic'?'<div id="ranking-result"></div>':''}`
+        ${victory&&!event?'<div id="ranking-result"></div>':''}`
     }
-    if (screen==='victory' && !event && !state.guildQuest && hunter!=='prankster'&&hunter!=='mimic') void this.showRankingResult(select('ranking-result'),run,result)
+    if (screen==='victory' && !event && !state.guildQuest) void this.showRankingResult(select('ranking-result'),run,result)
     if (screen==='error') {
       this.panel.innerHTML=`<div class="eyebrow">読み込みエラー</div><h2>狩場を開けない</h2><p id="error-detail"></p><div class="menu-actions">${button('refresh','再読み込み',true)}</div>`
       select('error-detail').textContent=error??'読み込みに失敗した。'
@@ -408,7 +407,7 @@ export class Interface {
       label.textContent=counts ? `挑戦者 ${playerCountFormat.format(counts.get(boss)??0)}人` : '挑戦者数 未取得'
     }
   }
-  private async refreshRankings(selected:string, hunter:RankedHunterId, list:HTMLElement, footer:Element) {
+  private async refreshRankings(selected:string, hunter:HunterId, list:HTMLElement, footer:Element) {
     footer.querySelector('.page-controls')?.remove()
     const loading=document.createElement('p')
     loading.textContent='ランキングを読み込み中…'
