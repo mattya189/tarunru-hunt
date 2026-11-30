@@ -643,6 +643,7 @@ function frame(now: number) {
   if(battle instanceof KouperBattle || battle instanceof DuoBattle) battle.frame(dt,screen===null && !battle.outcome)
   const moving=screen===null||screen==='title'||screen==='help'&&helpFrom==='title'
   if (dirty||moving) {
+    if (moving) arena.updateScenery(dt)
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
     hunterShadow.follow(battle.p,.64)
     for(const [index,shadow] of partnerShadows.entries()) {
