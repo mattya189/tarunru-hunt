@@ -110,7 +110,7 @@ export class MultiBattle extends Battle {
       if(area) {
         hitTargets?.add(model)
         const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined))
-        if(dealt>0) context?.onDamage(model,part.center)
+        if(dealt>0) context?.onDamage(model,part.center,dealt)
         total+=dealt
         continue
       }

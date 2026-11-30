@@ -1,4 +1,3 @@
-import type { NormalImpact } from '../mimic/combat'
 import { Vector3, type Scene } from 'three'
 import { Battle, type BossState, type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
@@ -119,7 +118,7 @@ export class RevotenshiBattle extends Battle {
       const applied=Math.min(clone.hp,dealt)
       total+=applied
       clone.hp=Math.max(0,clone.hp-dealt)
-      if(applied>0) context?.onDamage(clone.model,part.center)
+      if(applied>0) context?.onDamage(clone.model,part.center,applied)
       this.fx.hit(part.center,dealt,context && spell ? spell : '分身体',0xe3acff,dealt>=88,false)
       if (!clone.hp) {
         clone.effects.dispose()
@@ -289,13 +288,9 @@ export class RevotenshiBattle extends Battle {
       this.moveEntity(this.m,forward(this.bossYaw,this.delta),(this.rage?data.rage.speed:1)*3.8*dt,data.radius,this.p,.44)
     }
     const finished=this.play(active,dt)
-    if (kind==='beam' && !this.landed && this.beamHits()) this.landed=this.hitPlayer(combat.beamDamage,true,this.m,{
-      name:'光線ビーム',windup:this.monster.duration('beamPrep'),shape:{kind:'line',range:combat.beamLength,halfWidth:combat.beamWidth},
-    })
+    if (kind==='beam' && !this.landed && this.beamHits()) this.landed=this.hitPlayer(combat.beamDamage,true,this.m)
     if (kind==='spin' && !this.landed && flatDistance(this.m,this.p)<=combat.spinRadius+.30) {
-      this.landed=this.hitPlayer(combat.spinDamage,true,this.m,{
-        name:'回転攻撃',windup:this.monster.duration('spinPrep'),shape:{kind:'circle',radius:combat.spinRadius},
-      })
+      this.landed=this.hitPlayer(combat.spinDamage,true,this.m)
     }
     if (kind==='tornado' && !this.landed && this.bt+1e-5>=cues.tornado) {
       this.landed=true
@@ -321,8 +316,8 @@ export class RevotenshiBattle extends Battle {
       Math.abs(offset.x*this.beamAim.z-offset.z*this.beamAim.x)<combat.beamWidth+.29
   }
 
-  private hitPlayer(damage:number,knockdown:boolean,source:Vector3,normalImpact?:NormalImpact,power=1) {
-    return this.damagePlayer({damage,knockdown},source,power*(this.rage?combat.ragePower:1),1,undefined,'',normalImpact)
+  private hitPlayer(damage:number,knockdown:boolean,source:Vector3,power=1) {
+    return this.damagePlayer({damage,knockdown},source,power*(this.rage?combat.ragePower:1))
   }
 
   private tickTornado(dt:number) {
@@ -400,7 +395,7 @@ export class RevotenshiBattle extends Battle {
     const duration=model.duration(motion)
     model.animate(motion,dt,clamp(clone.age/duration,0,1))
     if (clone.state==='spin' && !clone.hit && distance<=1.76) {
-      clone.hit=this.hitPlayer(combat.spinDamage,false,position,undefined,combat.minionPower)
+      clone.hit=this.hitPlayer(combat.spinDamage,false,position,combat.minionPower)
     }
     if (clone.age+1e-5<duration) return
     clone.age=0

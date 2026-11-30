@@ -1,4 +1,3 @@
-import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Scene } from 'three'
@@ -6,7 +5,7 @@ import type { SoundCue } from '../battle-audio'
 import type { MonsterModel } from '../monster-model'
 import type { Quality } from '../ui'
 import type { Arena } from '../world'
-import { clamp, flatDistance } from '../math'
+import { clamp } from '../math'
 import { ArenaGeometry } from './arena-geometry'
 import { AttackEffects } from './effects.js'
 import { createSocketReader, planBurst, projectilePosition } from './projectiles.js'
@@ -22,7 +21,6 @@ export const timelineFor=(id:SabotAttack)=>timelines.get(id)!
 export { effectData }
 
 interface LiveShot extends Shot {
-  copy?:Pick<NormalImpact,'name'|'windup'>
   plant:boolean; group:number; hitHunter:boolean; cancelPlant:boolean
 }
 interface TimelineRun {
@@ -30,7 +28,7 @@ interface TimelineRun {
   breath?:Breath; breathTime:number; breathStarted:boolean; detonated:boolean
 }
 type PlaySound=(cue:SoundCue, source:Vector3, intensity?:number)=>void
-type DealDamage=(damage:number,source:Vector3,knockdown:boolean,normalImpact?:NormalImpact)=>boolean
+type DealDamage=(damage:number,source:Vector3,knockdown:boolean)=>boolean
 
 export class AttackRuntime {
   time=0
@@ -145,15 +143,10 @@ export class AttackRuntime {
         if (run.timeline.id==='attack_05') this.sound('sabottenanbon-voice-2',origin)
         this.sound('breath-fire',origin)
       }
-      if (breath && local>=breath.start && local<breath.end && end+epsilon>=run.breathTime) {
-        const frame=this.geometry.breath(breath,local,this.read,false)
-        if(this.geometry.hitsBreath(frame,hunter)) {
-          run.breathTime=end+breath.hit.tickSeconds
-          hit(this.profile.attacks[run.timeline.id].breath,frame.position,false,run.timeline.id==='special_01'?undefined:{
-            name:run.timeline.label,windup:breath.start/run.rate,
-            shape:{kind:'arc',range:frame.distance,halfAngle:breath.hit.halfAngleDegrees*Math.PI/180},
-          })
-        }
+      if (breath && local>=breath.start && local<breath.end && end+epsilon>=run.breathTime &&
+          this.geometry.hitsBreath(this.geometry.breath(breath,local,this.read,false),hunter)) {
+        run.breathTime=end+breath.hit.tickSeconds
+        hit(this.profile.attacks[run.timeline.id].breath,this.read(breath.attachment).position,false)
       }
       if (local+epsilon>=run.timeline.duration &&
           run.eventIndex>=events.length) this.active=undefined
@@ -185,8 +178,7 @@ export class AttackRuntime {
     const spawned=planBurst(burst,def,this.read,[],this.serial,this.geometry.contact)
     this.serial+=spawned.length
     if(spawned.length) this.sound('thorn-volley',spawned[0].origin)
-    const copy=run.timeline.id==='special_01'?undefined:{name:run.timeline.label,windup:event.time/run.rate}
-    this.shots.push(...spawned.map(shot=>({...shot,copy,plant,group:run.group,hitHunter:false,cancelPlant:false})))
+    this.shots.push(...spawned.map(shot=>({...shot,plant,group:run.group,hitHunter:false,cancelPlant:false})))
   }
 
   private cancelPlanting(group:number) {
@@ -207,9 +199,7 @@ export class AttackRuntime {
       projectilePosition(shot,b-shot.launchTime,this.to).sub(t)
       if(!this.geometry.hitsSweep(this.from,this.to,shot.hit.radius)) continue
       this.source.copy(t).sub(shot.velocity)
-      if(!hit(this.profile.thorn.direct,this.source,false,shot.copy&&{
-        ...shot.copy,shape:{kind:'line',range:flatDistance(shot.origin,shot.impactCenter),halfWidth:shot.hit.radius},
-      })) continue
+      if(!hit(this.profile.thorn.direct,this.source,false)) continue
       shot.hitHunter=true
       if(!shot.plant) {
         shot.impactTime=shot.detonateTime=b
@@ -234,9 +224,7 @@ export class AttackRuntime {
          start>=shot.detonateTime+shot.hit.explosionDuration ||
          !this.geometry.hitsSphere(shot.impactCenter,hunter,shot.hit.explosionRadius)) continue
       if(!shot.plant) {
-        if(hit(this.profile.thorn.blast,shot.impactCenter,false,shot.copy&&{
-          ...shot.copy,shape:{kind:'circle',radius:shot.hit.explosionRadius,distance:flatDistance(shot.origin,shot.impactCenter)},
-        })) shot.hitHunter=true
+        if(hit(this.profile.thorn.blast,shot.impactCenter,false)) shot.hitHunter=true
       } else if(!this.detonationsHit.has(shot.group)) {
         const d=hunter.distanceToSquared(shot.impactCenter)
         if(d<distance) { distance=d; nearest=shot }

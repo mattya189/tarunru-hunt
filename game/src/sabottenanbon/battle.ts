@@ -146,6 +146,6 @@ export class SabotBattle extends Battle {
   private tickAttacks(dt:number) {
     this.runtime.step(dt,this.previousHunter,this.p,
       (id,t,span)=>this.monster.animate(id,span,clamp(t/this.monster.duration(id),0,1)),
-      (damage,source,knockdown,normalImpact)=>!this.outcome&&this.damagePlayer({damage,knockdown},source,1,1,undefined,'',normalImpact))
+      (damage,source,knockdown)=>!this.outcome&&this.damagePlayer({damage,knockdown},source,1))
   }
 }

@@ -21,6 +21,7 @@ import { defaultFieldId, fieldFor, type FieldId } from './fields'
 import { EmperorBattle } from './emperor/battle'
 import { emperor, emperorMoves } from './emperor/config'
 import { FlareModel } from './flare/model'
+import { loadMeganesama } from './mimic/meganesama'
 import { ReaperModel } from './reaper/model'
 import { HunterModel } from './hunter'
 import { clearEvent, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
@@ -438,12 +439,13 @@ async function startHunt(nextStage=false) {
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id) voiceCues.push(...Object.values(revotenshiVoices))
-    const [next,model,fieldLoaded,shot,reaper]=await Promise.all([
+    const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
       fieldReady,
       intro ? loadMonsterIntro(selectedMonster.id) : undefined,
       selectedHunter==='reaper'?reaperModel ?? ReaperModel.load():undefined,
+      selectedHunter==='mimic'?loadMeganesama():undefined,
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
       audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
@@ -463,7 +465,7 @@ async function startHunt(nextStage=false) {
       battle=next
       scene.add(...battle.sceneModels.map(model=>model.root))
     }
-    battle.selectHunter(model,reaper,selectedHunter==='prankster',selectedHunter==='mimic')
+    battle.selectHunter(model,reaper,selectedHunter==='prankster',meganeModels)
     updateArena()
     battle.reset(); camera.reset(battle)
     if(fieldLoaded && typeof field.data.landscape==='object') {

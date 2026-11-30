@@ -173,10 +173,7 @@ export class VariantBattle extends Battle {
           if(distance<=windRadius) this.pushPlayerByWind(this.m,7+2*(1-distance/windRadius))
         } else for (const s of this.sectors) {
           if (flatDistance(s.center,this.p)<=s.radius && Math.abs(wrap(yawTo(s.center,this.p)-s.yaw))<=s.angle) {
-            this.damagePlayer({damage:attack.damage,knockdown:false},this.m,1,1,undefined,'',
-              {name:attack.label,windup:attack.tell,shape:s.angle===Math.PI?
-                {kind:'circle',radius:s.radius,distance:flatDistance(this.m,s.center)}:
-                {kind:'arc',range:s.radius,halfAngle:s.angle}})
+            this.damagePlayer({damage:attack.damage,knockdown:false},this.m,1)
             break
           }
         }

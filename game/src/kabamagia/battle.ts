@@ -1,4 +1,3 @@
-import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
@@ -403,14 +402,8 @@ export class KabamagiaBattle extends Battle {
 
   private hurt(id: MudAttack, source: Vector3) {
     if (this.outcome) return false
-    const attack=attacks[id]
-    const shape:NormalImpact['shape']=id==='bite'?{kind:'circle',radius:biteRadius,distance:biteReach}:
-      id==='press'?{kind:'circle',radius:pressRadius,distance:pressReach}:
-      id==='spit'?{kind:'circle',radius:1.18,distance:flatDistance(this.m,source)}:
-      {kind:'line',range:this.travel,halfWidth:id==='charge'?1.42:1.86}
-    return this.damagePlayer({ damage: Math.round(this.weapon.hp * attack.damage), knockdown: false },
-      source, this.rage ? rage.damage : 1, this.mudSeconds ? mudRules.damage : 1, undefined, attack.name,
-      id==='scatter'?undefined:{name:attack.name,windup:attack.windup,shape})
+    return this.damagePlayer({ damage: Math.round(this.weapon.hp * attacks[id].damage), knockdown: false },
+      source, this.rage ? rage.damage : 1, this.mudSeconds ? mudRules.damage : 1, undefined, attacks[id].name)
   }
 
   private mudAt(x: number, z: number, radius: number) {

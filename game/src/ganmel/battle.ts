@@ -440,14 +440,8 @@ export class GanmelBattle extends Battle {
   private damage(id: GanmelAttack, source: Vector3) {
     if (this.hit) return
     this.hit = true
-    const attack=attacks[id]
-    this.damagePlayer({ damage: Math.round(attack.damage * baseDamage), knockdown: false },
-      source, this.rage ? rage.damage : 1, 1, undefined, attack.name, id==='berserk' || id==='tremor'?undefined:{
-        name:attack.name,windup:attack.windup,
-        shape:id==='charge'?{kind:'line',range:roll.speed*3.4,halfWidth:attack.radius}:
-          id==='slam'?{kind:'arc',range:attack.radius,halfAngle:.7}:
-          {kind:'circle',radius:attack.radius,distance:id==='jump'?flatDistance(this.m,this.landing):0},
-      })
+    this.damagePlayer({ damage: Math.round(attacks[id].damage * baseDamage), knockdown: false },
+      source, this.rage ? rage.damage : 1, 1, undefined, attacks[id].name)
   }
 
   private impactFx(source: Vector3, radius: number) {

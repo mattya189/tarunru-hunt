@@ -1,20 +1,16 @@
-import { Vector3 } from 'three'
+import { Vector3, type Group, type Object3D } from 'three'
 import { greatsword, type WeaponData } from '../config'
 import type { HitVolume } from '../flare/combat'
 import { clamp, flatDistance, forward, wrap, yawTo } from '../math'
-
-export type NormalImpact = {
-  name:string
-  windup:number
-  shape:
-    | { kind:'arc'; range:number; halfAngle:number }
-    | { kind:'line'; range:number; halfWidth:number }
-    | { kind:'circle'; radius:number; distance?:number }
-}
+import type { MonsterModel } from '../monster-model'
+import { meganeColors, meganePoison, type MeganeColor, type MeganeModels } from './meganesama'
 
 export const mimicColor = 0x9be6d7
-export const mimicGuardWindow = .15
-export const mimicFallbackCost = 8
+export const mimicGuardWindow = 1
+export const mimicMaxPoints = 30
+export const mimicVolley = 5
+export const mimicCooldown = 8
+export const mimicCastDuration = .24
 export const mimicCharge = {
   partialTime:.35, fullTime:.77, autoReleaseTime:1.55, partialPower:1.55, fullPower:2.8,
 }
@@ -25,64 +21,86 @@ export const mimicWeapon: WeaponData = {
   charge:{windup:.22,active:.18,recovery:.48,damage:54,lunge:3.6},
 }
 
-export const biteShape = {kind:'arc',range:2,halfAngle:.64} as const
-const fallback: NormalImpact = {name:'飛び噛み',windup:.23,shape:{...biteShape,range:2.45}}
-export const mimicSkill = { moveDuration:.24,distanceRatio:.55 }
+export function biteVolume(origin:Vector3,yaw:number): HitVolume {
+  return (part,radius)=>{
+    const angle=Math.max(0,Math.abs(wrap(yawTo(origin,part)-yaw))-.64)
+    const distance=flatDistance(part,origin)
+    const along=distance*Math.cos(angle)
+    const edge=Math.hypot(distance*Math.sin(angle),along-clamp(along,0,2))
+    return (edge**2+(Math.max(0,Math.abs(part.y-origin.y)-.85))**2)/radius**2
+  }
+}
+
+export type MeganeShot = {
+  color:MeganeColor
+  model:Object3D
+  target:MonsterModel
+  age:number
+  previous:Vector3
+}
 
 export class MimicCombat {
-  stored?: NormalImpact & { damage:number }
-  cast?: NonNullable<MimicCombat['stored']> & { duration:number; lunges:boolean }
+  points=0
+  used=0
+  readyAt=0
+  private colorIndex=0
   private guardAt=-Infinity
-  spent=false
   readonly origin=new Vector3()
-  readonly end=new Vector3()
+  readonly shots:MeganeShot[]=[]
+  readonly poison=new Map<MonsterModel,{next:number; remaining:number}>()
 
+  constructor(private readonly models:MeganeModels,private readonly root:Group) {}
+
+  get nextColor() { return meganeColors[this.colorIndex] }
+  remainingInVolley(time:number) { return this.cooldown(time)>0 ? 0 : mimicVolley-this.used }
+  cooldown(time:number) { return Math.max(0,this.readyAt-time) }
+  canSummon(time:number) { return this.points>0 && this.cooldown(time)===0 }
+
+  clear() {
+    for(const shot of this.shots) shot.model.removeFromParent()
+    this.shots.length=0
+    this.poison.clear()
+  }
   reset() {
-    this.stored=this.cast=undefined
+    this.clear()
+    this.points=this.used=this.readyAt=this.colorIndex=0
     this.guardAt=-Infinity
-    this.spent=false
   }
 
   raiseGuard(time:number) { this.guardAt=time }
 
-  capture(impact:NormalImpact,damage:number,time:number) {
-    if(time-this.guardAt>mimicGuardWindow) return false
+  parry(time:number,roll=Math.random()) {
+    if(time-this.guardAt>mimicGuardWindow) return 0
     this.guardAt=-Infinity
-    this.stored={...impact,damage:Math.round(clamp(damage*2.5,48,118))}
-    return true
+    const award=roll<.4 ? 1 : roll<.8 ? 2 : 3
+    const gained=Math.min(award,mimicMaxPoints-this.points)
+    this.points+=gained
+    return gained
   }
 
-  beginReturn() {
-    const impact=this.stored
-    this.stored=undefined
-    const windup=impact ? clamp(impact.windup*.48,.20,.63) : fallback.windup
-    this.cast={...fallback,damage:35,...impact,windup,duration:windup+.33,lunges:!impact}
-    this.spent=false
-  }
-}
-
-export function impactVolume(shape:NormalImpact['shape'],origin:Vector3,yaw:number,end:Vector3): HitVolume {
-  const heading=forward(yaw,end)
-  if(shape.kind==='circle') {
-    end.multiplyScalar(shape.distance??0).add(origin)
-    return (part,radius)=>{
-      const edge=Math.max(0,flatDistance(part,end)-shape.radius)
-      return (edge**2+(Math.max(0,Math.abs(part.y-end.y)-1.4))**2)/radius**2
+  summon(time:number,position:Vector3,yaw:number,target:MonsterModel) {
+    if(!this.canSummon(time)) return
+    const color=this.nextColor
+    this.colorIndex=(this.colorIndex+1)%meganeColors.length
+    this.points--
+    this.used++
+    if(this.used===mimicVolley) {
+      this.used=0
+      this.readyAt=time+mimicCooldown
     }
+    const model=this.models[color].clone()
+    model.position.copy(position).addScaledVector(forward(yaw,this.origin),.55)
+    model.position.y+=1.02
+    model.rotation.y=yaw+Math.PI
+    model.scale.setScalar(.60)
+    this.shots.push({color,model,target,age:0,previous:new Vector3()})
+    this.root.add(model)
+    return {position:model.position,color}
   }
-  const x=heading.x, z=heading.z
-  end.multiplyScalar(shape.range).add(origin)
-  if(shape.kind==='line') return (part,radius)=>{
-    const dx=part.x-origin.x, dz=part.z-origin.z
-    const along=dx*x+dz*z
-    const edge=Math.hypot(along-clamp(along,0,shape.range),Math.max(0,Math.abs(dx*z-dz*x)-shape.halfWidth))
-    return (edge**2+(Math.max(0,Math.abs(part.y-origin.y)-1))**2)/radius**2
-  }
-  return (part,radius)=>{
-    const angle=Math.max(0,Math.abs(wrap(yawTo(origin,part)-yaw))-shape.halfAngle)
-    const distance=flatDistance(part,origin)
-    const along=distance*Math.cos(angle)
-    const edge=Math.hypot(distance*Math.sin(angle),along-clamp(along,0,shape.range))
-    return (edge**2+(Math.max(0,Math.abs(part.y-origin.y)-.85))**2)/radius**2
+
+  poisonTarget(target:MonsterModel,time:number) {
+    const effect=this.poison.get(target)
+    if(effect) effect.remaining=meganePoison.ticks
+    else this.poison.set(target,{next:time+meganePoison.interval,remaining:meganePoison.ticks})
   }
 }
