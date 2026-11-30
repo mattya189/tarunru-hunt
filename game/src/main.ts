@@ -30,7 +30,7 @@ import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { TargetControls } from './target-controls'
-import { clearGuildQuest, guildQuestAvailable, guildQuests, rankOneCompletion, rankTwoKeyCompletion, readGuildProgress, type GuildQuest } from './guild'
+import { clearGuildQuest, guildQuestAvailable, guildStories, rankOneCompletion, rankTwoKeyCompletion, readGuildProgress, type GuildQuest, type GuildStory } from './guild'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
 import { sabottenanbon, sabotProfiles } from './sabottenanbon/config'
@@ -87,6 +87,7 @@ let rankingFrom: 'title' | 'guild' | 'victory'='title'
 let selectedMonster=tidebeast
 let guildProgress=readGuildProgress()
 let guildRank=guildProgress.rank
+let guildStory:GuildStory|undefined
 let guildQuest:GuildQuest|undefined
 let choosingGuildHunter=false
 let guildResult=''
@@ -125,7 +126,7 @@ let partnerShadows:ContactShadow[]
 let dirty=true, frameCount=0
 let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
-const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank)
+const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
 const controlsLayout=new ControlLayout(() => switchTo('title'),joystickPreferences,joystick)
@@ -159,9 +160,9 @@ function switchTo(next: Screen | null) {
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildQuest,choosingGuildHunter,guildResult})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,choosingGuildHunter,guildResult})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -315,6 +316,14 @@ function chooseHunter(value:string) {
   selectedHunter=value
   void startHunt()
 }
+function chooseGuildStory(id:string) {
+  if(screen!=='stories' || !landscape.matches) return
+  const story=guildStories.find(candidate=>candidate.id===id)
+  if(!story) return
+  guildStory=story
+  guildRank=guildProgress.rank
+  switchTo('guild')
+}
 function chooseGuildRank(rank:number) {
   if(screen!=='guild' || !Number.isSafeInteger(rank) || rank<1 || rank>guildProgress.rank || rank===guildRank) return
   guildRank=rank
@@ -324,7 +333,7 @@ function chooseGuildRank(rank:number) {
 }
 function chooseGuildQuest(id:string) {
   if(screen!=='guild') return
-  const quest=guildQuests.find(quest=>quest.id===id && quest.rank===guildRank)
+  const quest=guildStory?.quests.find(quest=>quest.id===id && quest.rank===guildRank)
   if(!quest || !guildQuestAvailable(quest,guildProgress)) return
   guildQuest=quest
   choosingGuildHunter=false
@@ -473,6 +482,7 @@ function command(action: Command) {
   if(!battle) return
   switch(action) {
     case 'title':
+      guildStory=undefined
       guildQuest=undefined
       choosingGuildHunter=false
       huntStarted=undefined; startCuePending=false
@@ -488,16 +498,18 @@ function command(action: Command) {
       switchTo('title')
       break
     case 'quest-menu':
-      if(!changingSkin && (screen==='title' || screen==='guild' || screen==='quest' || screen==='victory' || screen==='failure')) {
+      if(!changingSkin && (screen==='title' || screen==='stories' || screen==='quest' || screen==='victory' || screen==='failure')) {
         guildQuest=undefined
         choosingGuildHunter=false
         switchTo('quest-menu')
       }
       break
     case 'normal-entry':
-      if(screen==='quest-menu') {
-        guildRank=guildProgress.rank
-        switchTo('guild')
+      if(screen==='quest-menu' || screen==='guild') {
+        guildStory=undefined
+        guildQuest=undefined
+        choosingGuildHunter=false
+        switchTo('stories')
       }
       break
     case 'event':

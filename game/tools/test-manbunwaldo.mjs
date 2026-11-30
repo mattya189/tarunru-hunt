@@ -477,8 +477,9 @@ try {
   await page.goto(origin + '/?test=1')
   await page.locator('[data-cmd="quest-menu"]').click({ timeout: 35_000 })
   await page.locator('[data-cmd="normal-entry"]').click({ timeout: 35_000 })
+  await page.locator('[data-story=emperor-rule]').click()
   await page.locator('[data-boss="manbunwaldo"]').click()
-  await page.getByRole('heading', { name: 'マンブンワルド' }).waitFor()
+  await page.getByRole('heading', { name: '灰を降らせる勅令' }).waitFor()
   await page.locator('[data-cmd="start"]').click()
   await page.locator('[data-hunter="reaper"]').click()
   await page.waitForFunction(() => window.huntTest?.battle.monster.data.id === 'manbunwaldo' &&
@@ -527,6 +528,7 @@ try {
   await page.locator('[data-cmd="title"]').click()
   await page.locator('[data-cmd="quest-menu"]').click()
   await page.locator('[data-cmd="normal-entry"]').click()
+  await page.locator('[data-story=emperor-rule]').click()
   await page.locator('[data-boss="shikouki"]').click()
   await page.locator('[data-cmd="start"]').click()
   await page.locator('[data-hunter="greatsword"]').click()

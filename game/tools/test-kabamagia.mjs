@@ -209,6 +209,7 @@ try {
   await app.goto(origin+'/?test')
   await app.locator('[data-cmd=quest-menu]').tap({timeout:35000})
   await app.locator('[data-cmd=normal-entry]').tap()
+  await app.locator('[data-story=emperor-rule]').tap()
   await app.locator('[data-boss=kabamagia]').tap()
   await app.getByText('平安廃墟',{exact:true}).waitFor()
   await app.locator('img[src$="/kabamagia.webp"]').first().evaluate(image=>image.decode())
