@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3 } from 'three'
 import { clamp } from './math'
 import type { BattleAudio, SoundCue } from './battle-audio'
 
@@ -13,6 +13,10 @@ export class Effects {
   shake = 0
   hitstop = 0
   limit = 32
+  private readonly shot = new Mesh(new CylinderGeometry(1,1,1,8),new MeshBasicMaterial({transparent:true,depthWrite:false,toneMapped:false}))
+  private readonly shotAxis = new Vector3(0,1,0)
+  private readonly shotDirection = new Vector3()
+  private shotLife = 0
   private trailLife = 0
   private trailing = false
   private trailCount = 0
@@ -25,7 +29,8 @@ export class Effects {
     ribbon.setAttribute('position',new BufferAttribute(this.trailPositions,3))
     this.trail = new Mesh(ribbon,new MeshBasicMaterial({transparent:true,opacity:0,side:DoubleSide,depthWrite:false,toneMapped:false}))
     this.trail.visible=false; this.trail.frustumCulled=false; this.trail.renderOrder=4
-    this.root.add(this.trail)
+    this.shot.visible=false
+    this.root.add(this.trail,this.shot)
     const ring = new RingGeometry(.90,1,48).rotateX(-Math.PI/2)
     const spark = new SphereGeometry(.055,5,3)
     for (let i = 0; i < 58; i++) {
@@ -61,6 +66,17 @@ export class Effects {
     this.trail.geometry.attributes.position.needsUpdate=true
     this.trail.material.color.setHex(color)
     this.trailLife=.118
+  }
+  pellet(start:Vector3,end:Vector3,heavy:boolean) {
+    const span=this.shotDirection.subVectors(end,start)
+    this.shotLife=.13
+    this.shot.visible=true
+    this.shot.material.color.setHex(heavy?0xffb539:0xfcebba)
+    this.shot.material.opacity=.78
+    this.shot.position.copy(start).lerp(end,.5)
+    const radius=heavy ? .053 : .027
+    this.shot.scale.set(radius,span.length(),radius)
+    this.shot.quaternion.setFromUnitVectors(this.shotAxis,span.normalize())
   }
   endBlade() { this.trailing=false }
   ring(p: Vector3, from: number, to: number, life: number, color: number, opacity = .79) {
@@ -113,6 +129,9 @@ export class Effects {
     e.mesh.position.copy(p); e.mesh.scale.setScalar(from)
   }
   update(dt: number, project: (p: Vector3) => Vector3) {
+    this.shotLife=Math.max(0,this.shotLife-dt)
+    this.shot.visible=this.shotLife>0
+    this.shot.material.opacity=this.shotLife*6
     this.trailLife=Math.max(0,this.trailLife-dt)
     this.trail.visible=this.trailLife>0 && this.trailCount>1
     this.trail.material.opacity=this.trailLife*4.4
@@ -141,6 +160,7 @@ export class Effects {
   }
   clear() {
     this.hitstop = this.shake = this.trailLife = 0
+    this.shotLife=0; this.shot.visible=false
     this.trailing=this.trail.visible=false
     for (const e of this.entries) { e.life=0; e.mesh.visible=false }
     for (const n of this.numbers) { n.life=0; n.node.hidden=true }

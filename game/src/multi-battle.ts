@@ -94,6 +94,10 @@ export class MultiBattle extends Battle {
     this.syncBossHealth()
   }
 
+  override acceptsFirecracker(target:MonsterModel) {
+    return this.opponents.find(boss=>boss.monster===target)?.acceptsFirecracker(target) ?? false
+  }
+
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,spell?:string,context?:SecondaryStrike) {
     const advancingSlash=hitTargets!==undefined
     let total=0

@@ -1,3 +1,4 @@
+import { PranksterModel } from './prankster/model'
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
 import { HunterCostume } from './hunter-costume'
 import type { HunterSkin } from './hunter-skins'
@@ -35,6 +36,9 @@ export class HunterModel {
   private readonly costumes=new Map<string,HunterCostume>()
   private costume?:HunterCostume
   private reaper?:ReaperModel
+  private pranksterModel?:PranksterModel
+  private prankster=false
+  private readonly pranksterHand=new Vector3()
   reaperBlood=false
   private readonly costumeRig={
     posture:this.posture,torso:this.torso,head:this.head,weapon:this.weapon,
@@ -139,7 +143,7 @@ export class HunterModel {
     this.costume?.detach()
     this.costume=costume
     costume?.attach(this.costumeRig)
-    for(const mesh of this.standardMeshes) mesh.visible=!costume && !this.reaper
+    for(const mesh of this.standardMeshes) mesh.visible=!costume && !this.reaper && !this.prankster
   }
 
   equipReaper(model?:ReaperModel) {
@@ -148,15 +152,23 @@ export class HunterModel {
     this.reaper=model
     model?.attach(this.costumeRig)
     this.reaperBlood=false
-    for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !model
+    for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !model && !this.prankster
+  }
+
+  equipPrankster(active:boolean) {
+    if(this.prankster===active) return
+    this.prankster=active
+    if(active) this.pranksterModel??=new PranksterModel(this.costumeRig)
+    this.pranksterModel?.show(active)
+    for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !this.reaper && !active
   }
 
   showSword(visible:boolean) { this.posture.visible=visible }
   hidePotion() { this.potion.visible=false }
 
-  pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false) {
+  pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false) {
     const lastStep=Math.floor((this.stride + Math.PI*.5) / Math.PI)
-    this.stride += dt * 11.3
+    this.stride += dt * (this.prankster?14.3:11.3)
     const run = state === 'run' ? moving : 0
     const step = Math.sin(this.stride)*run
     const recover = state === 'rise' ? smooth(p) : 0
@@ -223,6 +235,13 @@ export class HunterModel {
       this.thighs[1].rotation.x = .22*lean
       wy=.93; pitch=-.26
     }
+    const aiming=this.prankster && !planting && (state==='swing' || state==='charge')
+    if(aiming) {
+      const recoil=state==='swing' && p>=1 ? Math.max(0,1-(p-1)*.7):0
+      wx=.28; wy=1.39; wz=.63-recoil*.15
+      pitch=0; bank=-.12
+      this.torso.rotation.set(.08,-.25,0)
+    }
     if(this.reaper && state==='swing') {
       const sweep=p<1?smooth(p):p<2?1-2*smooth(p-1):-1+smooth(p-2)
       this.weapon.rotation.set(pitch,sweep*.62,bank,'YXZ')
@@ -231,7 +250,13 @@ export class HunterModel {
     this.weapon.position.set(wx,wy,wz)
     this.posture.updateMatrixWorld(true)
     this.placeArm(1,this.grip,false)
-    this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',state==='drink'?this.potionHand:undefined)
+    let leftHand=state==='drink'?this.potionHand:undefined
+    if(this.prankster) {
+      const draw=state==='charge'?p : aiming && p<1 ? p*.65:0
+      const pouch=this.pranksterModel!.draw(draw)
+      if(aiming) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.copy(pouch)))
+    }
+    this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',leftHand)
     this.costume?.pose(this.costumeRig)
     return run > .18 && lastStep !== Math.floor((this.stride + Math.PI*.5) / Math.PI)
   }
