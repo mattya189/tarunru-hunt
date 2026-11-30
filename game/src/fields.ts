@@ -5,6 +5,7 @@ type Spawn = readonly [x: number, z: number]
 type ViewSizes = { portrait: number; landscape: number; victory: number }
 export interface FieldCamera {
   pitch: number
+  far?: number
   distance: ViewSizes
   focusHeight: ViewSizes
   targetTracking?: { fraction: number; distance: number }
@@ -28,7 +29,13 @@ interface FieldData {
   }
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
-  landscape: 'shore' | 'summit' | 'deepwood' | { path: string; scale: number; floor: number; surround?: number }
+  landscape: 'shore' | 'summit' | 'deepwood' | {
+    path: string
+    scale: number
+    floor: number
+    surround?: number
+    scenery?: 'open-city'
+  }
 }
 
 const fields = {
@@ -99,6 +106,22 @@ const fields = {
       focusHeight: { portrait: 2.4, landscape: 2.15, victory: 1.8 },
       targetTracking: { fraction: .14, distance: 1.8 },
       closeDistance: .8,
+    },
+  },
+  FIELD_006: {
+    name: '東京スクランブル', radius: 27, playerSpawn: [0, 9], monsterSpawn: [0, -6],
+    background: '#bddcf0', fog: { color: '#bcd6e8', density: .0045 },
+    lighting: {
+      sky: 0xe5f1ff, ground: 0x747575, fill: 1.72,
+      sun: { color: 0xffefd7, intensity: 2.75, position: [-39, 61.5, -23.25] },
+    },
+    landscape: { path: 'fields/tokyo-scramble.glb', scale: 1, floor: 0, scenery: 'open-city' },
+    camera: {
+      pitch: .24, far: 280,
+      distance: { portrait: 11.8, landscape: 10.5, victory: 9.5 },
+      focusHeight: { portrait: 2.65, landscape: 2.35, victory: 1.95 },
+      targetTracking: { fraction: .18, distance: 2.1 },
+      closeDistance: .7,
     },
   },
 } as const satisfies Record<string, FieldData>

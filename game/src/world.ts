@@ -1,8 +1,8 @@
 import {
-  Box3, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
+  AnimationMixer, Box3, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, FogExp2, Group, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial,
   Object3D, PlaneGeometry, RepeatWrapping, Scene, SphereGeometry, SRGBColorSpace, Vector3, BufferAttribute, InstancedBufferAttribute, DynamicDrawUsage,
-  ShaderMaterial, BackSide, Material, Matrix4, Texture, type WebGLRenderer,
+  ShaderMaterial, BackSide, Material, Matrix4, Texture, type AnimationClip, type WebGLRenderer,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -74,7 +74,12 @@ export class Arena {
       this.sun.intensity = lighting.sun.intensity
     }
     this.sun.castShadow = true
-    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 })
+    const city = typeof landscape === 'object' && landscape.scenery === 'open-city'
+    const shadowExtent = city ? 45 : 26
+    Object.assign(this.sun.shadow.camera, {
+      left: -shadowExtent, right: shadowExtent, top: shadowExtent, bottom: -shadowExtent,
+      near: 1, far: city ? 160 : 100,
+    })
     this.sun.shadow.normalBias = .045
     this.sun.shadow.bias = -.00015
     this.root.add(new HemisphereLight(lighting.sky, lighting.ground, lighting.fill), this.sun)
@@ -90,11 +95,12 @@ export class Arena {
       else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
+        const { scene, animations } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
         scene.scale.setScalar(landscape.scale)
         scene.position.y = landscape.floor
         this.scenery.add(scene)
-        this.prepareArchitecture(scene, landscape.floor)
+        if (landscape.scenery === 'open-city') this.prepareCity(scene, animations)
+        else this.prepareArchitecture(scene, landscape.floor)
         if (landscape.surround !== undefined) {
           const ground = new Mesh(new CircleGeometry(112, 48).rotateX(-Math.PI / 2),
             new MeshStandardMaterial({ color: landscape.surround, roughness: 1 }))
@@ -108,6 +114,36 @@ export class Arena {
     }
     this.prepared = true
     return true
+  }
+
+  private prepareCity(scene: Group, animations: AnimationClip[]) {
+    const animatedVisibility: Object3D[] = []
+    scene.traverse(object => {
+      if (/^(Display_\d+_frame_\d+|(Traffic|Pedestrian)_\d+_lamp_\d+)$/.test(object.name)) {
+        animatedVisibility.push(object)
+      }
+      if (!(object instanceof Mesh)) return
+      const parent = object.parent?.name ?? ''
+      const materials: Material[] = Array.isArray(object.material) ? object.material : [object.material]
+      if (parent.startsWith('Sky_dome') || parent.startsWith('Cloud_bank_')) {
+        for (const material of materials) {
+          if ('fog' in material) material.fog = false
+          material.toneMapped = false
+        }
+        return
+      }
+      object.receiveShadow = !parent.startsWith('Skyline_district_')
+      // City blocks sit outside the playable circle and need only render-time shadows.
+      object.castShadow = parent.startsWith('Corner_block_') && materials.every(material => material.name !== 'Sky reflected in glass and blinds')
+        || parent.startsWith('Street_trees')
+    })
+    const mixer = new AnimationMixer(scene)
+    for (const clip of animations) mixer.clipAction(clip).play()
+    this.animateScenery = dt => {
+      mixer.update(dt)
+      for (const object of animatedVisibility) object.visible = object.scale.x > 0
+    }
+    this.animateScenery(0)
   }
 
   private prepareArchitecture(scene: Group, floor: number) {
