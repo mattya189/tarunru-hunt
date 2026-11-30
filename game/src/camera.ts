@@ -4,9 +4,10 @@ import type { Arena } from './world'
 import { clamp, damp, flatDistance, forward, wrap, yawTo } from './math'
 
 const chasePitch = .37
+const defaultFar = 145
 
 export class HuntCamera {
-  readonly camera = new PerspectiveCamera(51,1,.10,145)
+  readonly camera = new PerspectiveCamera(51,1,.10,defaultFar)
   yaw = Math.PI
   readonly pitch = chasePitch
   private targetYaw = Math.PI
@@ -23,8 +24,14 @@ export class HuntCamera {
   private screenPoint = new Vector3()
   private dist = 7.45
   private baseFov = 49
-  constructor(private arena: Arena) {}
-  setArena(arena:Arena) { this.arena=arena }
+  constructor(private arena: Arena) { this.setArena(arena) }
+  setArena(arena: Arena) {
+    this.arena=arena
+    const far=arena.data.camera?.far ?? defaultFar
+    if(this.camera.far===far) return
+    this.camera.far=far
+    this.camera.updateProjectionMatrix()
+  }
   resize(width: number, height: number) {
     this.camera.aspect=width/height
     this.baseFov=width<height?57:49
