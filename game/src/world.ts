@@ -9,6 +9,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Obstacle, RegisteredField } from './fields'
 import { clamp, damp } from './math'
 import { buildSummit } from './wanda/summit'
+import { buildDeepwood } from './fields/deepwood'
 
 type Prop = [number, number, number, number, number, number, number, Color]
 interface CameraProp { x: number; z: number; radius: number; bottom: number; top: number }
@@ -61,6 +62,7 @@ export class Arena {
   private cameraBatches: CameraBatch[] = []
   private readonly architecture: Box3[] = []
   private prepared = false
+  private animateScenery?: (dt: number) => void
 
   constructor(readonly data: RegisteredField) {
     this.root.add(this.scenery)
@@ -85,6 +87,7 @@ export class Arena {
     try {
       if (landscape === 'shore') this.buildShore()
       else if (landscape === 'summit') buildSummit(this.scenery, this.radius)
+      else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
         const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
@@ -171,6 +174,8 @@ export class Arena {
     }
   }
 
+  updateScenery(dt: number) { this.animateScenery?.(dt) }
+
   warmTextures(renderer: WebGLRenderer) {
     for (const texture of this.textures()) renderer.initTexture(texture)
   }
@@ -211,6 +216,7 @@ export class Arena {
     for (const geometry of geometries) geometry.dispose()
     for (const material of materials) material.dispose()
     this.scenery.clear()
+    this.animateScenery = undefined
     this.cameraBatches = []
     this.architecture.length = 0
     this.obstacles.length = 0
