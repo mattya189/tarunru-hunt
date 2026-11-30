@@ -19,6 +19,7 @@ try {
   const page = await context.newPage()
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
+  await page.addInitScript(rank=>localStorage.setItem('megane-hunt-guild-v1',JSON.stringify({rank,cleared:[]})),3)
   await page.goto(origin + '/?test')
   const openEditor = async () => {
     await page.locator('[data-cmd="settings"]').tap()
@@ -148,10 +149,9 @@ try {
     await page.locator('[data-cmd="back"]').tap()
     await page.locator('[data-cmd="quest-menu"]').tap()
     await page.locator('[data-cmd="normal-entry"]').tap()
-    await page.locator('[data-hunter="greatsword"]').tap()
-    await page.locator('[data-difficulty="4"]').tap()
-    await page.locator('[data-monster="kouper-raven-duo"]').tap()
+    await page.locator('[data-boss="kouper-raven-duo"]').tap()
     await page.locator('[data-cmd="start"]').tap()
+    await page.locator('[data-hunter="greatsword"]').tap()
     await page.locator('#target-controls button').first().waitFor()
     await page.evaluate(() => {
       const { battle, renderer } = huntTest
@@ -307,10 +307,9 @@ try {
     await pc.goto(origin + '/?test')
     await pc.locator('[data-cmd="quest-menu"]').click()
     await pc.locator('[data-cmd="normal-entry"]').click()
-    await pc.locator('[data-hunter="greatsword"]').click()
-    await pc.locator('[data-difficulty="1"]').click()
-    await pc.locator('[data-monster]').first().click()
+    await pc.locator('[data-boss="ganmel"]').click()
     await pc.locator('[data-cmd="start"]').click()
+    await pc.locator('[data-hunter="greatsword"]').click()
     await pc.waitForFunction(() => huntTest.input.enabled)
     await pc.keyboard.down('KeyW')
     await pc.keyboard.down('KeyD')

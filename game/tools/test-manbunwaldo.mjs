@@ -36,6 +36,7 @@ try {
   const errors = []
   page.on('pageerror', error => errors.push(error.message))
   await page.route('**/manbunwaldo-qa', route => route.fulfill({ contentType: 'text/html', body: '<main id="numbers"></main>' }))
+  await page.addInitScript(rank=>localStorage.setItem('megane-hunt-guild-v1',JSON.stringify({rank,cleared:[]})),3)
   await page.goto(origin + '/manbunwaldo-qa')
   const result = await page.evaluate(async () => {
     const [{ MonsterModel }, { HunterModel }, { FlareModel }, { ReaperModel }, { Arena }, { fieldFor }, { Effects },
@@ -476,11 +477,10 @@ try {
   await page.goto(origin + '/?test=1')
   await page.locator('[data-cmd="quest-menu"]').click({ timeout: 35_000 })
   await page.locator('[data-cmd="normal-entry"]').click({ timeout: 35_000 })
-  await page.locator('[data-hunter="reaper"]').click()
-  await page.locator('[data-difficulty="3"]').click()
-  await page.locator('[data-monster="manbunwaldo"]').click()
+  await page.locator('[data-boss="manbunwaldo"]').click()
   await page.getByRole('heading', { name: 'マンブンワルド' }).waitFor()
   await page.locator('[data-cmd="start"]').click()
+  await page.locator('[data-hunter="reaper"]').click()
   await page.waitForFunction(() => window.huntTest?.battle.monster.data.id === 'manbunwaldo' &&
     !document.querySelector('#attention').hidden, null, { timeout: 40_000 })
   assert.equal(await page.locator('#attention-fill').getAttribute('aria-valuenow'), '0')
@@ -527,10 +527,9 @@ try {
   await page.locator('[data-cmd="title"]').click()
   await page.locator('[data-cmd="quest-menu"]').click()
   await page.locator('[data-cmd="normal-entry"]').click()
-  await page.locator('[data-hunter="greatsword"]').click()
-  await page.locator('[data-difficulty="3"]').click()
-  await page.locator('[data-monster]:not([data-monster="manbunwaldo"])').first().click()
+  await page.locator('[data-boss="shikouki"]').click()
   await page.locator('[data-cmd="start"]').click()
+  await page.locator('[data-hunter="greatsword"]').click()
   await page.waitForFunction(track => track.src.endsWith('/shadow-protocol.mp3'), originalTrack)
   assert.deepEqual(errors, [])
   console.log('Quest selection, Reaper, field, meter and WebGL:', rendering)
