@@ -1,6 +1,6 @@
 import { mimicMaxPoints } from './mimic/combat'
 import { megane } from './mimic/meganesama'
-import { guildQuestAvailable, guildQuests, rankOneCompletion, rankTwoKeyCompletion, type GuildProgress, type GuildQuest } from './guild'
+import { guildQuestAvailable, guildQuests, keyCompletion, rankOneCompletion, rankTwoKeyCompletion, type GuildProgress, type GuildQuest } from './guild'
 import { fieldFor } from './fields'
 import type { MonsterData } from './config'
 import type { Battle } from './battle'
@@ -11,15 +11,15 @@ import { clamp } from './math'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { controlsGuide } from './controls-guide'
-import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } from './quests'
+import { quests, questIcons } from './quests'
 import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'quest-menu' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
-export type Command = 'quest-menu' | 'normal-entry' | 'guild-entry' | 'guild' | 'guild-next' | 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
+export type Screen = 'quest-menu' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
+export type Command = 'quest-menu' | 'normal-entry' | 'guild' | 'guild-detail' | 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildQuest?:GuildQuest;guildStage?:number;guildResult?:string}
+type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildQuest?:GuildQuest;choosingGuildHunter?:boolean;guildResult?:string}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -67,10 +67,10 @@ export class Interface {
   private charge=select('charge-meter')
   private banner=select('quest-banner')
   private current: Screen | null = null
-  private monsterPage=0
+  private guildScroll=new Map<number,number>()
   private cache = new Map<HTMLElement,string>()
 
-  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private chooseDifficulty: (level:Difficulty) => void, private choose: (id:string) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void) {
+  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void) {
     document.documentElement.classList.toggle('coarse',coarse)
     this.panel.addEventListener('input',event=>{
       const slider=event.target as HTMLInputElement
@@ -83,13 +83,10 @@ export class Interface {
     this.panel.addEventListener('click',e => {
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if (!button) return
-      const level=difficulties.find(level=>String(level)===button.dataset.difficulty)
-      if (level) this.chooseDifficulty(level)
       if (button.dataset.guildQuest) this.chooseGuildQuest(button.dataset.guildQuest)
       if (button.dataset.guildRank) this.chooseGuildRank(Number(button.dataset.guildRank))
       if (button.dataset.skin) this.chooseSkin(button.dataset.skin)
       if (button.dataset.hunter) this.chooseHunter(button.dataset.hunter)
-      if (button.dataset.monster) this.choose(button.dataset.monster)
       if (button.dataset.cmd) this.send(button.dataset.cmd as Command)
       if (button.dataset.quality) {
         this.onQuality(button.dataset.quality as Quality)
@@ -104,8 +101,9 @@ export class Interface {
   selectMonster(data:MonsterData) {
     this.data=data
   }
-  show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, difficulty:Difficulty=1, hunter:HunterId='greatsword', clear?:ClearResult, state:MenuState={}) {
-    if(screen==='monsters' && this.current==='difficulty') this.monsterPage=0
+  show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, hunter:HunterId='greatsword', clear?:ClearResult, state:MenuState={}) {
+    const oldGuildList=this.current==='guild'?this.panel.querySelector<HTMLElement>('.guild-list'):null
+    if(oldGuildList) this.guildScroll.set(Number(oldGuildList.dataset.rank),oldGuildList.scrollTop)
     this.current=screen
     this.menu.hidden=!screen || screen==='layout' || screen==='intro'
     this.menu.dataset.screen=screen??''
@@ -168,42 +166,10 @@ export class Interface {
     if (screen==='quest-menu') this.panel.innerHTML=`
       <h2>クエスト</h2>
       <div class="difficulty-list quest-modes">
-        <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>難易度・モンスターを選ぶ</span></button>
-        <button class="secondary difficulty-button" data-cmd="guild-entry"><strong>集会クエスト</strong><span>討伐集会所・マッチランク昇格</span></button>
+        <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>集会場でマッチランクを進める</span></button>
         <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>特別な討伐依頼・クリア報酬</span></button>
       </div>
       <div class="menu-actions">${button('title','戻る')}</div>`
-    if (screen==='guild' && state.guildProgress) {
-      const progress=state.guildProgress
-      const rank=state.guildRank??progress.rank
-      const available=guildQuests.filter(quest=>quest.rank===rank)
-      const selected=state.guildQuest
-      const emergency=available.find(quest=>quest.promotion)
-      const requirements=emergency?.promotion?.requires??[]
-      const completed=requirements.filter(id=>progress.cleared.includes(id)).length
-      const ranks=[...new Set([...guildQuests.map(quest=>quest.rank),progress.rank])].filter(level=>level<=progress.rank).sort((a,b)=>a-b)
-      this.panel.innerHTML=`
-        <div class="guild-header"><h2>討伐集会所</h2><strong>マッチランク ${progress.rank}</strong></div>
-        <div class="guild-tabs" role="group" aria-label="依頼のマッチランク">${ranks.map(level=>`<button class="secondary" data-guild-rank="${level}" aria-pressed="${rank===level}">MR${level}</button>`).join('')}</div>
-        <div class="guild-board">
-          <div class="guild-list" role="group" aria-label="依頼一覧">
-            ${emergency?`<p>${progress.cleared.includes(emergency.id)?'昇格緊急クリア':completed===requirements.length?'緊急クエスト解放':`緊急解放まで キー依頼 ${completed}/${requirements.length}`}</p>`:''}
-            ${available.map(quest=>`
-              <button class="secondary" data-guild-quest="${quest.id}" aria-pressed="${quest===selected}">
-                <small>${quest.promotion?'緊急':requirements.includes(quest.id)?'キー':'フリー'}</small>
-                <span>${quest.name}</span>
-                <small>${progress.cleared.includes(quest.id)?'済':guildQuestAvailable(quest,progress)?'':'未解放'}</small>
-              </button>`).join('')}
-          </div>
-          <section class="guild-detail">
-            ${selected?`<h3>${selected.name}</h3><p>${selected.brief}</p>
-              <ul>${selected.targets.map(target=>`<li>${quests.find(quest=>quest.monster===target)?.name??target.name} · ${fieldFor(target.fieldId).name}</li>`).join('')}</ul>
-              ${guildQuestAvailable(selected,progress)?button('start','出撃',true):'<p>指定のキー依頼をクリアすると受注できる。</p>'}`
-              :available.length?'<p>受付の依頼を選んで出撃しよう。</p>':'<h3>今回の調査完了</h3><p>密林では滝のしぶきが空へ昇ったという。</p>'}
-          </section>
-        </div>
-        <div class="menu-actions compact-actions">${button('hunters','武器変更')}${button('title','タイトルへ')}</div>`
-    }
     if (screen==='skins') {
       const option=(id:string,name:string,available:boolean)=>{
         const equipped=id===(state.equippedSkin??'default')
@@ -225,42 +191,74 @@ export class Interface {
     const selected=quests.find(quest=>quest.monster.id===this.data.id)!
     const event=selected?.event
     const reward=event?skinReward(selected.monster.id):undefined
-    if (screen==='hunters') {
-      const guildProgress=state.guildProgress??{rank:1,cleared:[]}
-      const progress=rankOneCompletion(guildProgress)
-      const mimic=rankTwoKeyCompletion(guildProgress)
-      this.panel.innerHTML=`
-      <h2>キャラクターを選ぶ</h2>
-      <div class="difficulty-list">
-        <button class="secondary difficulty-button" data-hunter="greatsword"><strong>大剣</strong><span>ハンター</span></button>
-        <button class="secondary difficulty-button" data-hunter="flare"><strong>フレア</strong><span>魔法使い</span></button>
-        <button class="secondary difficulty-button" data-hunter="reaper"><strong>死神</strong><span>大鎌・吸血</span></button>
-        <button class="secondary difficulty-button" data-hunter="prankster" ${progress.complete?'':'disabled'}><strong>スケベなガキ</strong><span>${progress.complete?'パチンコ・爆竹 ／ 中上級者向け':`マッチランク1 全クリア ${progress.cleared}/${progress.total}`}</span></button>
-        <button class="secondary difficulty-button" data-hunter="mimic" ${mimic.complete?'':'disabled'}><strong>ミミック</strong><span>${mimic.complete?'ジャストガードで召喚ポイント獲得 ／ 上級者向け':`マッチランク2 キークエスト ${mimic.cleared}/${mimic.total}`}</span></button>
-      </div>
-      <div class="menu-actions">${button('quest-menu','戻る')}</div>`
+    const progress=state.guildProgress??{rank:1,cleared:[]}
+    const hunterChoices=()=>{
+      const prankster=rankOneCompletion(progress)
+      const mimic=rankTwoKeyCompletion(progress)
+      return `<div class="hunter-choices" aria-label="出撃するキャラクター">
+        <button class="secondary" data-hunter="greatsword">大剣</button>
+        <button class="secondary" data-hunter="flare">フレア（魔法使い）</button>
+        <button class="secondary" data-hunter="reaper">死神</button>
+        <button class="secondary" data-hunter="prankster" ${prankster.complete?'':'disabled'}>スケベなガキ${prankster.complete?'':`<small>MR1 全クリア ${prankster.cleared}/${prankster.total}</small>`}</button>
+        <button class="secondary" data-hunter="mimic" ${mimic.complete?'':'disabled'}>ミミック${mimic.complete?'':`<small>MR2 キー ${mimic.cleared}/${mimic.total}</small>`}</button>
+      </div>`
     }
-    if (screen==='difficulty') this.panel.innerHTML=`
-      <h2>難易度を選ぶ</h2>
-      <div class="difficulty-list">${difficulties.map(level=>
-        `<button class="secondary difficulty-button" data-difficulty="${level}"><strong>${difficultyInfo[level].name}</strong><span>${difficultyInfo[level].description}</span></button>`).join('')}</div>
-      <div class="menu-actions">${button('hunters','戻る')}</div>`
+    if (screen==='hunters') this.panel.innerHTML=`<h2>キャラクターを選ぶ</h2>
+      ${hunterChoices()}<div class="menu-actions">${button('quest','戻る')}</div>`
+    if (screen==='guild') {
+      const rank=state.guildRank??progress.rank
+      const available=guildQuests.filter(quest=>quest.rank===rank && guildQuestAvailable(quest,progress))
+      const quest=state.guildQuest
+      const keys=keyCompletion(rank,progress)
+      const emergency=available.find(quest=>quest.emergency)
+      const emergencyCleared=emergency && progress.cleared.includes(emergency.id)
+      const rewardText=(quest:GuildQuest)=>{
+        if(quest.promotion) return `MR${quest.promotion}昇格（初回）`
+        if(quest.emergency) return '集会場制覇（初回）'
+        return quest.rank===1?'MR1全クリアでキャラ解放':quest.rank===2?'キー2件でミミック解放':'緊急解放に必要'
+      }
+      const personalBest=(id:string)=>{
+        const best=rankedHunters.reduce<{time:number; hunter:HunterId}|undefined>((best,idForHunter)=>{
+          const time=bestClearTime(id,idForHunter)
+          return time!==undefined && (!best || time<best.time)?{time,hunter:idForHunter}:best
+        },undefined)
+        return best?`${rankingTime(best.time)}（${hunterLabels[best.hunter]}）`:'未記録'
+      }
+      this.panel.innerHTML=`
+        <div class="guild-header">
+          <h2>集会場</h2>
+          <nav class="guild-tabs" aria-label="マッチランク">${[1,2,3].map(level=>`<button class="secondary" data-guild-rank="${level}" aria-pressed="${rank===level}" ${level>progress.rank?'disabled':''}>MR${level}</button>`).join('')}</nav>
+          ${button('quest-menu','戻る')}
+        </div>
+        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':`キー ${keys.cleared}/${keys.total} · どれか2件で緊急解放`}</p>
+        <div class="guild-board">
+          <div class="guild-list" data-rank="${rank}" role="group" aria-label="クエスト一覧">
+            ${available.map(item=>`<button class="secondary guild-row" data-guild-quest="${item.id}" data-boss="${item.hunt.monster.id}" aria-pressed="${item===quest}">
+              <span class="guild-row-heading"><small>${item.emergency?'緊急':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small><strong>${item.hunt.name}</strong></span>
+              ${icon(item.hunt)}
+              <span class="guild-row-record"><span>報酬 ${rewardText(item)}</span><span>自己最速 ${personalBest(item.hunt.monster.id)}</span></span>
+            </button>`).join('')}
+          </div>
+          <section class="guild-detail" aria-label="クエスト詳細">
+            ${quest?`<div class="guild-detail-copy">
+                <h3>${quest.hunt.name}</h3>
+                ${state.choosingGuildHunter?`<p>キャラクターを選んで出撃</p>${hunterChoices()}`:`
+                  <p>${quest.brief}</p>
+                  <dl>
+                    <div><dt>フィールド</dt><dd>${fieldFor(quest.hunt.monster.fieldId).name}</dd></div>
+                    <div><dt>クリア条件</dt><dd>${(quest.hunt.targets??[quest.hunt.name]).join('・')}を討伐</dd></div>
+                    <div><dt>おすすめ</dt><dd>${hunterLabels[quest.recommended]}</dd></div>
+                    <div><dt>注意</dt><dd>${quest.note}</dd></div>
+                  </dl>`}
+              </div>
+              <div class="guild-actions">${state.choosingGuildHunter?button('guild-detail','依頼詳細へ'):
+                button('boss-rankings','世界ランキング')+button('start','出撃',true)}</div>`
+              :'<div class="guild-detail-copy"><p>クエストを選ぶと依頼詳細を表示</p></div>'}
+          </section>
+        </div>`
+      this.panel.querySelector('.guild-list')!.scrollTop=this.guildScroll.get(rank)??0
+    }
     const count=(boss:string)=>`<span class="player-count" data-player-count="${boss}">集計中…</span>`
-    if (screen==='monsters') {
-      this.panel.innerHTML=`
-        <h2>${difficultyInfo[difficulty].name}のモンスター</h2>
-        <ul class="quest-list" data-difficulty="${difficulty}" aria-label="討伐対象"></ul>
-        <div class="selection-footer">${button('difficulty','戻る')}</div>`
-      const candidates=quests.filter(quest=>!quest.event && quest.difficulty===difficulty)
-      const list=this.panel.querySelector('.quest-list')!
-      const counts=monsterPlayerCounts()
-      this.paginate(controls=>this.panel.querySelector('.selection-footer')!.append(controls),candidates.length,6,this.monsterPage,(start,end,page)=>{
-        this.monsterPage=page
-        list.innerHTML=candidates.slice(start,end).map(quest=>
-          `<li><button class="secondary quest-row" data-monster="${quest.monster.id}">${icon(quest)}<span class="quest-name"><strong>${quest.name}</strong>${count(quest.monster.id)}</span></button></li>`).join('')
-        void this.showPlayerCounts(list.querySelectorAll<HTMLElement>('[data-player-count]'),counts)
-      })
-    }
     if (screen==='rankings' || screen==='boss-rankings') {
       const dedicated=screen==='boss-rankings'
       let category=hunter
@@ -300,19 +298,16 @@ export class Interface {
       refresh()
     }
     if (screen==='quest') {
-      const best=event?undefined:bestClearTime(this.data.id,hunter)
       this.panel.innerHTML=`
-        <div class="quest-heading" data-difficulty="${selected.difficulty}">${icon(selected)}<div><span class="quest-level">${event?'イベントクエスト':difficultyInfo[selected.difficulty].name}</span><h2>${selected.name}</h2></div></div>
+        <div class="quest-heading">${icon(selected)}<div><span class="quest-level">イベントクエスト</span><h2>${selected.name}</h2></div></div>
         <dl class="quest-facts">
           <div><dt>狩場</dt><dd>${fieldFor(selected.monster.fieldId).name}</dd></div>
           ${selected.targets?`<div><dt>討伐対象</dt><dd>${selected.targets.join('・')}</dd></div>`: ''}
-          <div><dt>武器</dt><dd>${hunterLabels[hunter]}</dd></div>
-          ${event?`<div><dt>クリア報酬</dt><dd>${reward?.name??''}${reward && skinUnlocked(reward)?'（入手済み）':''}</dd></div>
+          <div><dt>クリア報酬</dt><dd>${reward?.name??''}${reward && skinUnlocked(reward)?'（入手済み）':''}</dd></div>
           <div><dt>クリア条件</dt><dd>3体討伐（タイム計測なし）</dd></div>
-          <div><dt>個体強化</dt><dd>移動 約2.6倍・攻撃 1.45倍速・被弾で瀕死</dd></div>`:
-          `<div><dt>自己ベスト</dt><dd>${best===undefined?'未クリア':rankingTime(best)}</dd></div>`}
+          <div><dt>個体強化</dt><dd>移動 約2.6倍・攻撃 1.45倍速・被弾で瀕死</dd></div>
         </dl>
-        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${event?'':button('boss-rankings','ランキング')}${button('monsters','戻る')}</div>`
+        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${button('quest-menu','戻る')}</div>`
     }
     if (screen==='quest-guide') {
       this.panel.innerHTML=`
@@ -333,7 +328,7 @@ export class Interface {
         content.innerHTML=pages[start]
       })
     }
-    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${state.guildQuest?button('guild','集会所へ'):button('title','タイトルへ')}${button('settings','オプション')}</div>`
+    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('help','操作方法')}${button('retry','再挑戦')}${state.guildQuest?button('guild','集会所へ'):''}${button('title','タイトルへ')}${button('settings','オプション')}</div>`
     if (screen==='settings') this.panel.innerHTML=`<h2>オプション</h2>${settings}<div class="menu-actions">${button('back','戻る')}${button('joystick','移動スティック設定')}</div>`
     if (screen==='help') {
       this.panel.innerHTML=controlsGuide()
@@ -343,17 +338,7 @@ export class Interface {
         this.panel.scrollTop=0
       })
     }
-    if ((screen==='victory' || screen==='failure') && state.guildQuest) {
-      const quest=state.guildQuest
-      const victory=screen==='victory'
-      const next=quest.targets[(state.guildStage??0)+1]
-      this.panel.innerHTML=`
-        <div class="result-heading"><h2>${victory?(next?`第${(state.guildStage??0)+1}戦 討伐成功`:state.guildResult):'討伐失敗'}</h2>
-        <p class="result-target">${quest.name} · ${hunterLabels[hunter]}</p></div>
-        ${victory && next?`<p>次の討伐対象は ${next.name}（${fieldFor(next.fieldId).name}）。</p>`:
-          victory && quest.report?`<p>${quest.report}</p>`:''}
-        <div class="menu-actions compact-actions">${victory && next?button('guild-next','次の狩場へ',true):button('retry',victory?'再戦':'再挑戦',true)}${button('guild','集会所へ')}${button('title','タイトルへ')}</div>`
-    } else if (screen==='victory' || screen==='failure') {
+    if (screen==='victory' || screen==='failure') {
       const victory=screen==='victory'
       const difference=clear?.previousBest===undefined?undefined:clear.time-clear.previousBest
       const record=difference===undefined?'初クリア':difference===0?'自己ベストと同タイム':
@@ -364,10 +349,11 @@ export class Interface {
         ${event?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">タイトルの「ハンタースキン」で装備できる。</p></div>`:''):
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
-        <div class="menu-actions compact-actions">${button('retry','再戦',true)}${button('monsters','選択へ')}${victory&&!event?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
+        ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>`:''}
+        <div class="menu-actions compact-actions">${button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):button('quest-menu','選択へ')}${victory&&!event?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
         ${victory&&!event?'<div id="ranking-result"></div>':''}`
     }
-    if (screen==='victory' && !event && !state.guildQuest) void this.showRankingResult(select('ranking-result'),run,result)
+    if (screen==='victory' && !event) void this.showRankingResult(select('ranking-result'),run,result)
     if (screen==='error') {
       this.panel.innerHTML=`<div class="eyebrow">読み込みエラー</div><h2>狩場を開けない</h2><p id="error-detail"></p><div class="menu-actions">${button('refresh','再読み込み',true)}</div>`
       select('error-detail').textContent=error??'読み込みに失敗した。'
