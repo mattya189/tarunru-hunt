@@ -42,8 +42,8 @@ const categories: GuideCategory[] = [
   ]},
   {name:'スケベなガキ', entries:[
     {label:'パチンコ', visual:'attack', key:'J', detail:'遠くの敵を狙える。連続で押すと最大3発。爆竹を貼った敵を撃つと起爆する。'},
-    {label:'デカ玉撃ち', visual:'charge', hint:'長押し', key:'K', detail:'長押しして離すと大玉を撃つ。最大溜めで爆竹を撃つと大爆発する。'},
-    {label:'爆竹貼り', visual:'skill', key:'E', detail:'敵に飛び込んで爆竹を貼る。背後からか、ギリギリで攻撃を回避した直後に貼ると爆発が強くなる。'},
+    {label:'デカ玉撃ち', visual:'charge', hint:'長押し', key:'K', detail:'移動しながら溜められる。最大溜めで爆竹を撃つと大爆発。強化爆竹なら約0.5秒で最大まで溜まる。'},
+    {label:'爆竹貼り', visual:'skill', key:'E', detail:'敵に飛び込んで爆竹を貼る。背後からか、ジャスト回避後4秒以内なら強化。ジャスト回避で貼り直しの待ち時間も解消する。'},
   ]},
   {name:'ミミック', entries:[
     {label:'噛みつき', visual:'attack', key:'J', detail:'近くの敵に噛みつく。続けて押すと最大3連撃。'},

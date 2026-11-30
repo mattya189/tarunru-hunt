@@ -586,7 +586,7 @@ export class Interface {
       }
       this.skillButton.classList.toggle('firecracker-armed',!!bomb)
       this.skillButton.classList.toggle('firecracker-ready',!!mimic?.canSummon(b.elapsed) || perfect && !bomb)
-      this.write(this.skillTimer,b.mimic?mimicLabel:bomb? `設置中 ${Math.ceil(bomb.expires-b.elapsed)}秒` :
+      this.write(this.skillTimer,b.mimic?mimicLabel:bomb? `${bomb.quickCharge?'強化':'設置中'} ${Math.ceil(bomb.expires-b.elapsed)}秒` :
         cooldown?cooldown+'秒':perfect?'強化':'')
       this.skillButton.setAttribute('aria-disabled',String(!!bomb || cooldown>0 || !!b.outcome ||
         !!mimic && !mimic.canSummon(b.elapsed)))
