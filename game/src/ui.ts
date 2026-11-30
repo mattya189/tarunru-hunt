@@ -13,11 +13,11 @@ import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } fro
 import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
-export type Command = 'guild-entry' | 'guild' | 'guild-next' | 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
+export type Screen = 'quest-menu' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
+export type Command = 'quest-menu' | 'normal-entry' | 'guild-entry' | 'guild' | 'guild-next' | 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={choosingEvent?:boolean;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildQuest?:GuildQuest;guildStage?:number;guildResult?:string}
+type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildQuest?:GuildQuest;guildStage?:number;guildResult?:string}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -157,7 +157,15 @@ export class Interface {
     if (screen==='loading') this.panel.innerHTML='<div class="eyebrow">MEGANE HUNT</div><h1>メガネハント</h1><p role="status">闘技場を読み込み中…</p><div class="loading-line"></div>'
     if (screen==='title') this.panel.innerHTML=`
       <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
-      <div class="menu-actions title-actions">${button('hunters','狩りに出る',true)}${button('guild-entry','討伐集会所')}${button('event','イベントクエスト')}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('layout','操作配置')}${button('settings','オプション')}</div>`
+      <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('layout','操作配置')}${button('settings','オプション')}</div>`
+    if (screen==='quest-menu') this.panel.innerHTML=`
+      <h2>クエスト</h2>
+      <div class="difficulty-list quest-modes">
+        <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>難易度・モンスターを選ぶ</span></button>
+        <button class="secondary difficulty-button" data-cmd="guild-entry"><strong>集会クエスト</strong><span>討伐集会所・マッチランク昇格</span></button>
+        <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>特別な討伐依頼・クリア報酬</span></button>
+      </div>
+      <div class="menu-actions">${button('title','戻る')}</div>`
     if (screen==='guild' && state.guildProgress) {
       const progress=state.guildProgress
       const rank=state.guildRank??progress.rank
@@ -217,7 +225,7 @@ export class Interface {
         <button class="secondary difficulty-button" data-hunter="flare"><strong>フレア</strong><span>魔法使い</span></button>
         <button class="secondary difficulty-button" data-hunter="reaper"><strong>死神</strong><span>大鎌・吸血</span></button>
       </div>
-      <div class="menu-actions">${button('title','戻る')}</div>`
+      <div class="menu-actions">${button('quest-menu','戻る')}</div>`
     if (screen==='difficulty') this.panel.innerHTML=`
       <h2>難易度を選ぶ</h2>
       <div class="difficulty-list">${difficulties.map(level=>

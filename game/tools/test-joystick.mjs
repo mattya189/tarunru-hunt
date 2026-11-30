@@ -146,7 +146,8 @@ try {
 
   if (!useWebKit) {
     await page.locator('[data-cmd="back"]').tap()
-    await page.locator('[data-cmd="hunters"]').tap()
+    await page.locator('[data-cmd="quest-menu"]').tap()
+    await page.locator('[data-cmd="normal-entry"]').tap()
     await page.locator('[data-hunter="greatsword"]').tap()
     await page.locator('[data-difficulty="4"]').tap()
     await page.locator('[data-monster="kouper-raven-duo"]').tap()
@@ -304,7 +305,8 @@ try {
     await desktop.route('https://*.supabase.co/**', route => route.fulfill({ json: [] }))
     const pc = await desktop.newPage()
     await pc.goto(origin + '/?test')
-    await pc.locator('[data-cmd="hunters"]').click()
+    await pc.locator('[data-cmd="quest-menu"]').click()
+    await pc.locator('[data-cmd="normal-entry"]').click()
     await pc.locator('[data-hunter="greatsword"]').click()
     await pc.locator('[data-difficulty="1"]').click()
     await pc.locator('[data-monster]').first().click()
