@@ -71,3 +71,9 @@ export function clearGuildQuest(quest:GuildQuest, progress:GuildProgress) {
   try { localStorage.setItem(storageKey,JSON.stringify(updated)) } catch { /* Keep progress for this session. */ }
   return updated
 }
+
+export function rankOneCompletion(progress:GuildProgress) {
+  const quests=guildQuests.filter(quest=>quest.rank===1)
+  const cleared=quests.filter(quest=>progress.cleared.includes(quest.id)).length
+  return {cleared,total:quests.length,complete:quests.length>0 && cleared===quests.length}
+}

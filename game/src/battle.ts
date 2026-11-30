@@ -1,3 +1,4 @@
+import { firecrackerDash, heavyPellet, PranksterCombat, pranksterWeapon } from './prankster/combat'
 import { Vector3 } from 'three'
 import { advancingSlash, greatswordCharge, type Attack, type AttackId, type WeaponData, type WeaponStrike } from './config'
 import type { Arena } from './world'
@@ -89,6 +90,8 @@ export class Battle {
   private flareModel?: FlareModel
   private magic?: FlareCombat
   reaper?:ReaperCombat
+  prankster?:PranksterCombat
+  private perfectDodgeAwarded=false
   private skillReadyAt = 0
   private skillDirection = new Vector3()
   private skillPosition = new Vector3()
@@ -111,7 +114,13 @@ export class Battle {
     return !this.outcome && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
   }
   get flare() { return this.flareModel ? this.magic : undefined }
-  selectHunter(model?:FlareModel,reaper?:ReaperModel) {
+  get weapon() { return this.prankster ? pranksterWeapon : this.baseWeapon }
+  private get activeSkill() { return this.flare ? emberHop : this.prankster ? firecrackerDash : advancingSlash }
+
+  selectHunter(model?:FlareModel,reaper?:ReaperModel,prankster=false) {
+    this.prankster?.reset()
+    this.prankster=prankster ? this.prankster ?? new PranksterCombat() : undefined
+    this.hunter.equipPrankster(prankster)
     this.reaper=reaper?new ReaperCombat():undefined
     this.hunter.equipReaper(reaper)
     this.flareModel?.root.removeFromParent()
@@ -125,9 +134,9 @@ export class Battle {
     this.hunter.showSword(!model)
   }
 
-  constructor(readonly monster: MonsterModel, readonly hunter: HunterModel, protected arena: Arena, protected fx: Effects, readonly weapon: WeaponData) {
+  constructor(readonly monster: MonsterModel, readonly hunter: HunterModel, protected arena: Arena, protected fx: Effects, private readonly baseWeapon: WeaponData) {
     this.p = hunter.root.position
-    this.hp=weapon.hp; this.stamina=weapon.stamina; this.strike=weapon.swings[0]
+    this.hp=baseWeapon.hp; this.stamina=baseWeapon.stamina; this.strike=baseWeapon.swings[0]
     this.m = monster.root.position
     this.bossHp = monster.data.hp
     this.reset()
@@ -150,6 +159,8 @@ export class Battle {
     this.spellAfterBoss=undefined
     this.magic?.reset(); this.flareModel?.reset()
     this.reaper?.reset()
+    this.prankster?.reset()
+    this.perfectDodgeAwarded=false
     if(this.reaper) this.hunter.reaperBlood=false
     if(this.flareModel) this.flareModel.root.position.y=0
     this.fx.clear(); this.setPlayer('free'); this.setBoss('idle')
@@ -163,6 +174,7 @@ export class Battle {
       if (this.drinking) this.setPlayer('free')
       input.clearCombatBuffer()
       this.outcomeTime += dt
+      this.prankster?.clearMark()
       if (this.outcome === 'victory') this.animateBossDefeat(dt)
       if(this.flareModel) {
         this.magic!.stop()
@@ -187,6 +199,7 @@ export class Battle {
     this.recentlyStaggered=Math.max(0,this.recentlyStaggered-dt)
     if (!this.staminaDelay) this.stamina=Math.min(this.weapon.stamina,this.stamina+24*dt)
     this.reverseMovement=Math.max(0,this.reverseMovement-dt)
+    this.prankster?.update(this.elapsed,this.reticleTargets)
     this.updatePlayer(dt,input,viewYaw)
     this.updateBoss(dt)
     const spell=this.spellAfterBoss
@@ -199,7 +212,11 @@ export class Battle {
       }
       if(this.outcome) this.magic.stop()
     } else if(this.reaper) this.strikeWithScythe(this.reaper)
-    else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
+    else if(this.prankster && !this.outcome) {
+      if(this.playerState==='skill') this.plantFirecracker(this.prankster)
+      else this.firePellet(this.prankster)
+      this.prankster.update(this.elapsed,this.reticleTargets)
+    } else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
     else this.strikeMonster()
     if (this.lockedMonster && !this.reticleTargets.includes(this.lockedMonster)) {
       this.lockedMonster = this.defaultLockTarget()
@@ -285,7 +302,7 @@ export class Battle {
         const cast=this.flare?.cast
         return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay)-this.pt):0
       }
-      case 'skill': return Math.max(0,(this.flare?emberHop.duration:advancingSlash.dodgeAfter)-this.pt)
+      case 'skill': return Math.max(0,(this.flare?emberHop.duration:this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)-this.pt)
       case 'drink': return Math.max(0,healingPotion.duration-this.pt)
       case 'dodge': return Math.max(0,dodgeTiming.duration-this.pt)
       case 'hit': return Math.max(0,this.playerHitDuration-this.pt)
@@ -359,13 +376,13 @@ export class Battle {
       return
     }
     const requestedSkill=input.take('skill')
-    if(this.playerState==='skill' && this.pt+1e-9>=(magic ? emberHop.duration : advancingSlash.duration)) {
+    if(this.playerState==='skill' && this.pt+1e-9>=this.activeSkill.duration) {
       this.setPlayer('free')
     }
     const canDodge = this.playerState==='free' || this.playerState==='charge' ||
       (this.playerState==='swing' && this.pt > this.strike.windup+this.strike.active+(this.charged?0:.06)) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
-      (this.playerState==='skill' && !magic && this.pt+1e-9>=advancingSlash.dodgeAfter)
+      (this.playerState==='skill' && !magic && this.pt+1e-9>=(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter))
     if (canDodge && input.take('dodge') && this.useStamina(20)) {
       input.clearCombatBuffer()
       this.startDodge(dir,magnitude)
@@ -376,7 +393,7 @@ export class Battle {
     if (this.playerState==='free') {
       this.guard=input.held('guard') && this.stamina >= 5
       if (this.guard && !wasGuarding) this.fx.sound('guard-raise',this.p)
-      if (!this.guard && !reaper && requestedSkill && !this.skillCooldown) {
+      if (!this.guard && !reaper && requestedSkill && !this.skillCooldown && !this.prankster?.mark) {
         input.clearCombatBuffer()
         this.beginSkill(dir,magnitude)
       } else {
@@ -404,7 +421,7 @@ export class Battle {
         } else if (!this.guard && !magic && !reaper && charge && this.useStamina(12)) {
           input.clearCombatBuffer()
           this.setPlayer('charge')
-          this.fx.sound('sword-charge',this.p)
+          this.fx.sound(this.prankster?'magic-charge':'sword-charge',this.p)
         } else {
           pose=this.guard?'guard':magnitude>0?'run':'idle'
           this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk*this.walkingScale)*dt,.44,this.m,this.bossGroundRadius)
@@ -412,17 +429,17 @@ export class Battle {
       }
     }
     if (this.playerState==='skill') {
-      this.moveSkill(dt,magic ? emberHop : advancingSlash)
+      this.moveSkill(dt,this.activeSkill)
       if(!magic) {
         pose='swing'
-        const { windup,activeUntil,duration }=advancingSlash
+        const { windup,activeUntil,duration }=this.prankster?firecrackerDash:advancingSlash
         phase=this.pt<windup ? this.pt/windup : this.pt<activeUntil ? 1+(this.pt-windup)/(activeUntil-windup) :
           2+clamp((this.pt-activeUntil)/(duration-activeUntil),0,1)
         if(this.pt>=windup && this.pt-dt<windup) this.fx.sound('sword-light',this.p)
       }
     }
     if (this.playerState==='charge') {
-      const charge=greatswordCharge
+      const charge=this.prankster?heavyPellet:greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
       this.moveEntity(this.p,dir,dt*1.1*this.walkingScale,.44,this.m,this.bossGroundRadius)
@@ -436,7 +453,7 @@ export class Battle {
       pose='swing'
       const s=this.strike, duration=s.windup+s.active+s.recovery
       if (this.pt >= s.windup && this.pt - dt < s.windup) {
-        this.fx.sound(this.charged || this.combo===2 ? 'sword-heavy' : 'sword-light',this.p)
+        this.fx.sound(this.prankster?'magic-shot':this.charged || this.combo===2 ? 'sword-heavy' : 'sword-light',this.p)
         if(reaper?.strike===deathline) {
           this.fx.ring(this.p,.5,2.25,.45,0xf63264,.65)
           this.fx.burst(this.p,0xfb265e,true,.65)
@@ -447,7 +464,7 @@ export class Battle {
         const markedTarget=reaper?.strike===markSlash ? reaper.markTarget : reaper?.strike===markReap ? reaper.mark?.target : undefined
         if(markedTarget) {
           this.playerYaw += wrap(yawTo(this.p,markedTarget.root.position)-this.playerYaw)*Math.min(1,10*dt)
-        } else if (this.lock || (flatDistance(this.p,target)<4.0 && Math.abs(wrap(angle-this.playerYaw))<1.1)) {
+        } else if (this.lock || (flatDistance(this.p,target)<(this.prankster?8:4) && Math.abs(wrap(angle-this.playerYaw))<1.1)) {
           this.playerYaw += wrap(angle-this.playerYaw)*Math.min(1,10*dt)
         }
       }
@@ -518,10 +535,10 @@ export class Battle {
       }
       return
     }
-    if (this.hunter.pose(pose,phase,dt,this.combo,magnitude,this.dodgeBack)) this.fx.sound('footstep',this.p,.75+.25*magnitude)
+    if (this.hunter.pose(pose,phase,dt,this.combo,magnitude,this.dodgeBack,this.playerState==='skill')) this.fx.sound('footstep',this.p,.75+.25*magnitude)
     this.previousA.copy(this.bladeA); this.previousB.copy(this.bladeB)
     this.hunter.blade(this.bladeA,this.bladeB)
-    if (pose==='swing' && phase>.98 && phase<1.99) {
+    if (!this.prankster && pose==='swing' && phase>.98 && phase<1.99) {
       const tint=reaper && (reaper.strike===deathline || this.hunter.reaperBlood ? 0xff416c : reaper.strike===soulSiphon ? 0xc38cf2 : 0xf9bdc9)
       this.fx.blade(this.bladeA,this.bladeB,this.charged && this.power>1,tint)
     }
@@ -547,12 +564,12 @@ export class Battle {
   }
   private beginSkill(direction:Vector3,magnitude:number) {
     const magic=this.flare
-    this.skillReadyAt=this.elapsed+(magic ? emberHop.cooldown : advancingSlash.cooldown)
+    this.skillReadyAt=this.elapsed+this.activeSkill.cooldown
     this.skillBlocked=false
     this.skillTargets.clear()
     this.setPlayer('skill')
     if(magnitude>.13) this.skillDirection.copy(direction).normalize()
-    else forward(this.playerYaw,this.skillDirection).multiplyScalar(magic ? -1 : 1)
+    else forward(this.prankster && this.lock?yawTo(this.p,this.lockTarget):this.playerYaw,this.skillDirection).multiplyScalar(magic ? -1 : 1)
 
     if(magic) {
       magic.plantEmber(this.p,this.elapsed)
@@ -564,7 +581,7 @@ export class Battle {
     }
   }
 
-  private moveSkill(dt:number, skill:typeof emberHop | typeof advancingSlash) {
+  private moveSkill(dt:number, skill:{moveDuration:number;distanceRatio:number}) {
     if(this.skillBlocked) return
     const fraction=(clamp(this.pt,0,skill.moveDuration)-clamp(this.pt-dt,0,skill.moveDuration))/skill.moveDuration
     if(fraction<=0) return
@@ -583,6 +600,91 @@ export class Battle {
     this.fx.burst(position,color,false,radius*.55)
     this.strikeWithMagic(center=>flatDistance(position,center)**2/radius**2,
       Math.round(flareSpells[0].damage*damageRatio),'残火跳び')
+  }
+
+  private plantFirecracker(prankster:PranksterCombat) {
+    const {windup,activeUntil,reach}=firecrackerDash
+    if(prankster.mark || this.pt<windup || this.pt>activeUntil) return
+    const volume:HitVolume=(center,radius)=>{
+      const angle=Math.abs(wrap(yawTo(this.p,center)-this.playerYaw))
+      if(angle>1.1) return Infinity
+      const horizontal=Math.max(0,flatDistance(this.p,center)-reach)
+      const vertical=center.y-clamp(center.y,.35,1.74)
+      return (horizontal**2+vertical**2)/radius**2
+    }
+    const target=this.reticleTargets.filter(model=>!this.skillTargets.has(model) && this.findStrike(model,volume))
+      .sort((a,b)=>flatDistance(this.p,a.root.position)-flatDistance(this.p,b.root.position))[0]
+    const part=target && this.findStrike(target,volume)
+    if(!target || !part) return
+    this.skillTargets.add(target)
+    if(!this.acceptsFirecracker(target)) return
+    const fromBehind=Math.abs(wrap(yawTo(target.root.position,this.p)-target.root.rotation.y))>2.04
+    prankster.plant(target,this.hitPoint.copy(this.p).setY(part.center.y),this.elapsed,fromBehind)
+    this.fx.ring(this.p,.35,1.3,.26,0xffad5c)
+    this.fx.sound('guard-raise',this.p)
+  }
+
+  acceptsFirecracker(target:MonsterModel) {
+    return target!==this.monster || this.acceptBossDamage()
+  }
+
+  private firePellet(prankster:PranksterCombat) {
+    const strike=this.strike
+    if(this.playerState!=='swing' || this.struck || this.pt<strike.windup || this.pt>strike.windup+strike.active) return
+    this.struck=true
+    const range=this.charged?10.5:7.2
+    const start=prankster.shotStart.copy(this.p)
+    start.y+=1.49
+    const direction=forward(this.playerYaw,prankster.shotDirection)
+    const aimed=this.aimedMonster
+    if(Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56) {
+      const aim=aimed.parts[0]?.center
+      if(aim) direction.y=clamp((aim.y-start.y)/Math.max(1,flatDistance(start,aim)),-.45,.75)
+    }
+    direction.normalize()
+    let distance=range
+    for(let step=.35;step<range;step+=.35) {
+      if(this.arena.blocksGround(start.x+step*direction.x,start.z+step*direction.z,.06)) {
+        distance=step
+        break
+      }
+    }
+    const end=prankster.shotEnd.copy(start).addScaledVector(direction,distance)
+    const volume:HitVolume=(center,radius)=>pointSegmentSquared(center,start,end)/((radius+.16)**2)
+    const target=this.reticleTargets.filter(model=>this.findStrike(model,volume))
+      .sort((a,b)=>flatDistance(start,a.root.position)-flatDistance(start,b.root.position))[0]
+    const part=target?this.findStrike(target,volume):undefined
+    const full=this.charged && this.power>=heavyPellet.fullPower
+    const close=!!part && flatDistance(start,part.center)<3.25
+    const damage=strike.damage*this.power*(this.charged || close ? 1 : this.combo===2 ? .57 : .73)
+    const mark=prankster.mark?.target===target?prankster.mark:undefined
+    const label=mark ? full?'爆竹大爆発':'爆竹起爆' : this.charged?'デカ玉撃ち':'パチンコ'
+    this.fx.pellet(start,part?.center??end,this.charged)
+    if(!target) {
+      this.strikeSecondary(damage,volume)
+      return
+    }
+    const total=damage+(mark ? mark.power*(full?170:64):0)
+    this.hitWithPrankster(target,volume,total,label,new Set(),(_model,position)=>{
+      if(!mark) return
+      prankster.clearMark()
+      this.fx.ring(position,.28,full?3.4:1.8,.43,0xffb537)
+      this.fx.burst(position,0xff6235,true,full?1.45:.8)
+      this.fx.sound(full?'flare-2':'flare-1',position)
+    })
+  }
+
+  private hitWithPrankster(target:MonsterModel,volume:HitVolume,damage:number,label:string,targets:Set<object>,onDamage:SecondaryStrike['onDamage']) {
+    if(target!==this.monster || !this.usesPrimaryHurtbox) {
+      this.strikeSecondary(damage,volume,true,targets,label,{target,onDamage})
+      return
+    }
+    const part=this.findStrike(target,volume)
+    if(!part) return
+    targets.add(target)
+    if(this.acceptBossDamage() && this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label,0xffaf58,label==='パチンコ' ? .7 : 1)>0) {
+      onDamage(target,part.center)
+    }
   }
 
   private strikeWithAdvancingSlash() {
@@ -632,6 +734,7 @@ export class Battle {
 
   private startDodge(direction: Vector3, magnitude: number) {
     this.setPlayer('dodge')
+    this.perfectDodgeAwarded=false
     if(this.reaper) this.reaper.shadowUntil=this.elapsed+dodgeTiming.duration+.22
     this.fx.sound('dodge',this.p)
     this.dodgeBack=magnitude===0
@@ -650,7 +753,7 @@ export class Battle {
       this.hp-=cost
       reaper.bloodUntil=this.elapsed+bloodDuration
       this.hunter.reaperBlood=true
-      this.fx.sound('sword-charge',this.p)
+      this.fx.sound(this.prankster?'magic-charge':'sword-charge',this.p)
       this.fx.ring(this.p,.4,1.5,.32,0xe02f59)
     }
     if(input.take('mark') && this.beginMarkAction(reaper)) return true
@@ -1034,10 +1137,21 @@ export class Battle {
     const ignoreHitImmunity=guardEffect==='ignore-hit-immunity'
     const statusExpiry=guardEffect==='status-expiry'
     const guardResponse=typeof guardEffect==='object'?guardEffect:undefined
-    if (!statusExpiry && (this.dodgeInvulnerable || !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down'))) return false
+    if(!statusExpiry && this.dodgeInvulnerable) {
+      if(this.prankster && !this.perfectDodgeAwarded && this.pt<=.115) {
+        this.perfectDodgeAwarded=true
+        this.immune=Math.max(this.immune,.25)
+        this.prankster.perfectUntil=this.elapsed+4
+        this.fx.ring(this.p,.25,1.65,.38,0xffd467)
+        this.hitPoint.copy(this.p).y+=1
+        this.fx.burst(this.hitPoint,0xffd467,false,.35)
+      }
+      return false
+    }
+    if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
     const toward=yawTo(this.p,source)
     const guarded=!statusExpiry && this.guard && Math.abs(wrap(toward-this.playerYaw))<=1.30 && this.useStamina(a.knockdown?23:15)
-    const impactDamage=Math.max(1,Math.round(a.damage*multiplier))*damageScale
+    const impactDamage=Math.max(1,Math.round(a.damage*multiplier*(this.prankster && !guarded ? 1.15 : 1)))*damageScale
     const damage=statusExpiry?a.damage:guarded?Math.max(1,Math.round(impactDamage*.24)):impactDamage
     this.hp=Math.max(0,this.hp-damage)
     this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)

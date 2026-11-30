@@ -1,6 +1,6 @@
-import { guildQuestAvailable, guildQuests, type GuildProgress, type GuildQuest } from './guild'
+import { guildQuestAvailable, guildQuests, rankOneCompletion, type GuildProgress, type GuildQuest } from './guild'
 import { fieldFor } from './fields'
-import type { MonsterData, WeaponData } from './config'
+import type { MonsterData } from './config'
 import type { Battle } from './battle'
 import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
@@ -10,7 +10,7 @@ import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { controlsGuide } from './controls-guide'
 import { difficulties, difficultyInfo, quests, questIcons, type Difficulty } from './quests'
-import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
+import { listScores, monsterPlayerCounts, rankingTime, saveScore, type HunterId, type RankedHunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export type Screen = 'quest-menu' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'difficulty' | 'monsters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
@@ -18,7 +18,8 @@ export type Command = 'quest-menu' | 'normal-entry' | 'guild-entry' | 'guild' | 
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildQuest?:GuildQuest;guildStage?:number;guildResult?:string}
-const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神'}
+const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ'}
+const rankedHunters:readonly RankedHunterId[]=['greatsword','flare','reaper']
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
 const clock = (seconds: number) => {
@@ -68,7 +69,7 @@ export class Interface {
   private monsterPage=0
   private cache = new Map<HTMLElement,string>()
 
-  constructor(private data: MonsterData, private weapon: WeaponData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private chooseDifficulty: (level:Difficulty) => void, private choose: (id:string) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void) {
+  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private chooseDifficulty: (level:Difficulty) => void, private choose: (id:string) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void) {
     document.documentElement.classList.toggle('coarse',coarse)
     this.panel.addEventListener('input',event=>{
       const slider=event.target as HTMLInputElement
@@ -114,6 +115,7 @@ export class Interface {
     this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout')
     const flare=!!battle?.flare && (!screen || screen==='paused')
     const reaper=!!battle?.reaper && (!screen || screen==='paused')
+    const prankster=!!battle?.prankster && (!screen || screen==='paused')
     this.flareStatus.hidden=!flare && !reaper
     this.energy.setAttribute('aria-label',reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
@@ -127,18 +129,19 @@ export class Interface {
     this.specialButton.classList.remove('soul-full','blood-active')
     this.specialButton.style.removeProperty('--soul')
     this.specialButton.removeAttribute('aria-label')
-    this.skillLabel.textContent=flare?'残火':'踏み込み'
-    this.skillButton.setAttribute('aria-label',flare?'残火跳び':'踏み込み斬り')
+    this.skillLabel.textContent=prankster?'爆竹貼り':flare?'残火':'踏み込み'
+    this.skillButton.setAttribute('aria-label',prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
     this.write(this.skillTimer,'')
     this.skillButton.removeAttribute('aria-disabled')
-    this.attackButton.innerHTML=reaper?'大鎌<small>長押し吸血</small>':flare?'魔弾':'斬撃'
+    this.attackButton.innerHTML=reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
     if(reaper) this.attackButton.setAttribute('aria-label','大鎌。長押しで魂啜り')
     else this.attackButton.removeAttribute('aria-label')
-    this.specialButton.innerHTML=reaper?'血装<small>HP 10%消費</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
+    this.specialButton.innerHTML=reaper?'血装<small>HP 10%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
-    this.keyHint.textContent=reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.skillButton.classList.remove('firecracker-armed','firecracker-ready')
+    this.keyHint.textContent=prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout' || screen==='intro') return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -218,14 +221,18 @@ export class Interface {
     const selected=quests.find(quest=>quest.monster.id===this.data.id)!
     const event=selected?.event
     const reward=event?skinReward(selected.monster.id):undefined
-    if (screen==='hunters') this.panel.innerHTML=`
+    if (screen==='hunters') {
+      const progress=rankOneCompletion(state.guildProgress??{rank:1,cleared:[]})
+      this.panel.innerHTML=`
       <h2>キャラクターを選ぶ</h2>
       <div class="difficulty-list">
         <button class="secondary difficulty-button" data-hunter="greatsword"><strong>大剣</strong><span>ハンター</span></button>
         <button class="secondary difficulty-button" data-hunter="flare"><strong>フレア</strong><span>魔法使い</span></button>
         <button class="secondary difficulty-button" data-hunter="reaper"><strong>死神</strong><span>大鎌・吸血</span></button>
+        <button class="secondary difficulty-button" data-hunter="prankster" ${progress.complete?'':'disabled'}><strong>スケベなガキ</strong><span>${progress.complete?'パチンコ・爆竹 ／ 中上級者向け':`マッチランク1 全クリア ${progress.cleared}/${progress.total}`}</span></button>
       </div>
       <div class="menu-actions">${button('quest-menu','戻る')}</div>`
+    }
     if (screen==='difficulty') this.panel.innerHTML=`
       <h2>難易度を選ぶ</h2>
       <div class="difficulty-list">${difficulties.map(level=>
@@ -249,6 +256,7 @@ export class Interface {
     }
     if (screen==='rankings' || screen==='boss-rankings') {
       const dedicated=screen==='boss-rankings'
+      let category:RankedHunterId=hunter==='prankster'?'greatsword':hunter
       this.panel.innerHTML=`
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
@@ -257,15 +265,14 @@ export class Interface {
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
           <span class="player-count-note">${count(selected.monster.id)} · 自分を除く</span>
         </div>
-        <div class="ranking-hunters settings"><div role="group" aria-label="ランキングの部門">${(Object.keys(hunterLabels) as HunterId[]).map(id=>
-          `<button type="button" data-ranking-hunter="${id}" aria-pressed="${id===hunter}">${hunterLabels[id]}</button>`).join('')}</div></div>
+        <div class="ranking-hunters settings"><div role="group" aria-label="ランキングの部門">${rankedHunters.map(id=>
+          `<button type="button" data-ranking-hunter="${id}" aria-pressed="${id===category}">${hunterLabels[id]}</button>`).join('')}</div></div>
         <small class="ranking-rule">一時停止中も計測</small></div>
         <div id="ranking-list" aria-live="polite"></div>
         <div class="ranking-footer">${button('ranking-back','戻る')}</div>`
       const list=select('ranking-list')
       const footer=this.panel.querySelector('.ranking-footer')!
       const boss=this.panel.querySelector<HTMLSelectElement>('#ranking-boss')
-      let category=hunter
       const refresh=()=>void this.refreshRankings(boss?.value??this.data.id,category,list,footer)
       const playerCount=this.panel.querySelector<HTMLElement>('[data-player-count]')!
       const counts=monsterPlayerCounts()
@@ -277,7 +284,7 @@ export class Interface {
       })
       const tabs=this.panel.querySelectorAll<HTMLButtonElement>('[data-ranking-hunter]')
       for(const tab of tabs) tab.addEventListener('click',()=>{
-        const next=tab.dataset.rankingHunter as HunterId
+        const next=tab.dataset.rankingHunter as RankedHunterId
         if(next===category) return
         category=next
         for(const item of tabs) item.setAttribute('aria-pressed',String(item===tab))
@@ -351,9 +358,9 @@ export class Interface {
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         <div class="menu-actions compact-actions">${button('retry','再戦',true)}${button('monsters','選択へ')}${victory&&!event?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
-        ${victory&&!event?'<div id="ranking-result"></div>':''}`
+        ${victory&&!event&&hunter!=='prankster'?'<div id="ranking-result"></div>':''}`
     }
-    if (screen==='victory' && !event && !state.guildQuest) void this.showRankingResult(select('ranking-result'),run,result)
+    if (screen==='victory' && !event && !state.guildQuest && hunter!=='prankster') void this.showRankingResult(select('ranking-result'),run,result)
     if (screen==='error') {
       this.panel.innerHTML=`<div class="eyebrow">読み込みエラー</div><h2>狩場を開けない</h2><p id="error-detail"></p><div class="menu-actions">${button('refresh','再読み込み',true)}</div>`
       select('error-detail').textContent=error??'読み込みに失敗した。'
@@ -394,7 +401,7 @@ export class Interface {
       label.textContent=counts ? `挑戦者 ${playerCountFormat.format(counts.get(boss)??0)}人` : '挑戦者数 未取得'
     }
   }
-  private async refreshRankings(selected:string, hunter:HunterId, list:HTMLElement, footer:Element) {
+  private async refreshRankings(selected:string, hunter:RankedHunterId, list:HTMLElement, footer:Element) {
     footer.querySelector('.page-controls')?.remove()
     const loading=document.createElement('p')
     loading.textContent='ランキングを読み込み中…'
@@ -477,8 +484,8 @@ export class Interface {
   }
   status(b: Battle, lock: boolean) {
     if (this.current && this.current!=='paused' && this.current!=='layout') return
-    this.gauge(this.hp,b.hp,this.weapon.hp)
-    this.gauge(this.stamina,Math.floor(b.stamina),this.weapon.stamina)
+    this.gauge(this.hp,b.hp,b.weapon.hp)
+    this.gauge(this.stamina,Math.floor(b.stamina),b.weapon.stamina)
     const drinking=this.current!=='layout' && b.drinking
     const potionLabel=drinking?'服用中':'回復薬'
     this.write(this.potionLabel,potionLabel)
@@ -497,7 +504,7 @@ export class Interface {
       this.specialButton.setAttribute('aria-disabled',String(!spell))
     } else if(b.reaper && this.current!=='layout') {
       const reaper=b.reaper
-      const ratio=b.hp/this.weapon.hp
+      const ratio=b.hp/b.weapon.hp
       const power=Math.round((lowHealthPower(ratio)-1)*100)
       const mark=b.activeReaperMark
       const markCooldown=Math.ceil(reaper.markReadyAt-b.elapsed)
@@ -522,8 +529,12 @@ export class Interface {
     }
     if(this.current!=='layout') {
       const cooldown=Math.ceil(b.skillCooldown)
-      this.write(this.skillTimer,cooldown ? cooldown+'秒' : '')
-      this.skillButton.setAttribute('aria-disabled',String(cooldown>0 || !!b.outcome))
+      const bomb=b.prankster?.mark
+      const perfect=(b.prankster?.perfectUntil??0)>b.elapsed
+      this.skillButton.classList.toggle('firecracker-armed',!!bomb)
+      this.skillButton.classList.toggle('firecracker-ready',perfect && !bomb)
+      this.write(this.skillTimer,bomb ? `設置中 ${Math.ceil(bomb.expires-b.elapsed)}秒` : cooldown ? cooldown+'秒' : perfect?'強化':'')
+      this.skillButton.setAttribute('aria-disabled',String(!!bomb || cooldown>0 || !!b.outcome))
     }
     this.gauge(this.bossHp,primary.hp,primary.max)
     const attention=b.attentionLevel
