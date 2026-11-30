@@ -1,4 +1,3 @@
-import type { NormalImpact } from '../mimic/combat'
 import { Group, Vector3 } from 'three'
 import { Battle } from '../battle'
 import { GanmelWarnings } from '../ganmel/warnings'
@@ -13,7 +12,6 @@ interface Impact {
   damage: number
   contains: (player: Vector3) => boolean
   warning: { hide(): void }
-  shape: NormalImpact['shape']
   source: Vector3
   finish?: () => void
 }
@@ -212,9 +210,7 @@ export class KogobonEmperorBattle extends Battle {
   private sector(warning: KogobonTelegraph, center: Vector3, yaw: number, radius: number, angle: number, at: number, damage: number) {
     const source = center.clone()
     warning.show(source, yaw, radius, angle)
-    this.impacts.push({ at, damage, warning, source,
-      shape:angle===Math.PI?{kind:'circle',radius,distance:flatDistance(source,this.m)}:{kind:'arc',range:radius,halfAngle:angle},
-      contains: player => {
+    this.impacts.push({ at, damage, warning, source, contains: player => {
       const distance = flatDistance(source, player)
       return distance <= radius && (distance < .01 || Math.abs(wrap(yawTo(source, player) - yaw)) <= angle)
     }, finish: () => this.fx.ring(source, .35, radius, .30, 0xffbd97) })
@@ -225,7 +221,7 @@ export class KogobonEmperorBattle extends Battle {
     const { x, z } = direction
     warning.line(source, direction, length, width, false)
     warning.styleLane(color, .23)
-    this.impacts.push({ at, damage, warning, source,shape:{kind:'line',range:length,halfWidth:width/2},contains: player => {
+    this.impacts.push({ at, damage, warning, source, contains: player => {
       const dx = player.x - source.x, dz = player.z - source.z
       const along = dx * x + dz * z
       return along >= 0 && along <= length && Math.abs(dx * z - dz * x) <= width / 2
@@ -353,8 +349,7 @@ export class KogobonEmperorBattle extends Battle {
       const facingSource = flatDistance(source, this.p) < .01
         ? this.sample.copy(source).add(forward(this.bossYaw + Math.PI, this.heading)) : source
       this.damagePlayer({ damage: Math.ceil(this.weapon.hp * impact.damage / 100), knockdown: false },
-        facingSource, 1, 1, { push: .25 }, label,
-        this.id && this.id!=='ultimate'?{name:label,windup:impact.at,shape:impact.shape}:undefined)
+        facingSource, 1, 1, { push: .25 }, label)
     }
   }
 }

@@ -1,4 +1,3 @@
-import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, pointSegmentSquared, wrap, yawTo } from '../math'
@@ -304,10 +303,10 @@ export class RavenBattle extends Battle {
     }
   }
 
-  private hurt(multiplier:number,source:Vector3,knockdown=false,push=.18,normalImpact?:NormalImpact) {
+  private hurt(multiplier:number,source:Vector3,knockdown=false,push=.18) {
     if(this.outcome) return false
     return this.damagePlayer({damage:baseDamage,knockdown},source,multiplier*(this.rage?ragePower:1),1,
-      {push},'',normalImpact)
+      {push})
   }
 
   private inArea(range:number,halfAngle=Math.PI) {
@@ -323,9 +322,7 @@ export class RavenBattle extends Battle {
         this.fx.ring(this.m,.7,3.15,.36,0xf47395)
         this.fx.burst(this.m,0xc09072,true)
       }
-      if(this.inArea(3,armAngle)) this.hurt(slam?1.12:attacks.arms.multiplier,this.m,slam,.34,{
-        name:attacks.arms.name,windup:attacks.arms.windup,shape:{kind:'arc',range:attacks.arms.range,halfAngle:armAngle},
-      })
+      if(this.inArea(3,armAngle)) this.hurt(slam?1.12:attacks.arms.multiplier,this.m,slam,.34)
     }
     if(this.events<count) this.visuals.zone.sector(this.m,this.heading,3,armAngle,1)
     else this.visuals.zone.hide()
@@ -341,9 +338,7 @@ export class RavenBattle extends Battle {
     const bladeYaw=this.heading + time/spin.active*Math.PI*2
     const angle=Math.abs(wrap(yawTo(this.m,this.p)-bladeYaw))
     if(!this.chargedHit && flatDistance(this.m,this.p)<=spin.range && angle<=.57) {
-      this.chargedHit=this.hurt(spin.multiplier,this.m,true,.51,{
-        name:spin.name,windup:spin.windup,shape:{kind:'circle',radius:spin.range},
-      })
+      this.chargedHit=this.hurt(spin.multiplier,this.m,true,.51)
     }
   }
 
@@ -356,11 +351,11 @@ export class RavenBattle extends Battle {
       this.destination.copy(this.m).addScaledVector(forward(this.heading,this.ravenDirection),attacks.laser.range)
       const aim=yawTo(origin,this.destination)+side*laser.sweep*(1-progress)
       this.visuals.lines[i].lane(origin,aim,attacks.laser.range,laser.width+.16,warningProgress,magenta)
-      if(active) this.fireBeam(i,origin,aim,attacks.laser.range,attacks.laser.multiplier,muzzle,true)
+      if(active) this.fireBeam(i,origin,aim,attacks.laser.range,attacks.laser.multiplier,muzzle)
     }
   }
 
-  private fireBeam(index:number,origin:Vector3,yaw:number,range:number,multiplier:number,from:Vector3,normal=false) {
+  private fireBeam(index:number,origin:Vector3,yaw:number,range:number,multiplier:number,from:Vector3) {
     this.tip.copy(origin).addScaledVector(forward(yaw,this.ravenDirection),range)
     this.tip.y=0
     const inside=pointSegmentSquared(this.playerFlat,this.ground.set(origin.x,0,origin.z),this.tip)<=(laser.width/2+.27)**2
@@ -368,9 +363,7 @@ export class RavenBattle extends Battle {
     this.visuals.beam(index,from,this.tip,laser.width)
     if(inside && this.elapsed>=this.beamReady) {
       this.source.copy(origin)
-      if(this.hurt(multiplier,this.source,false,undefined,normal?{
-        name:attacks.laser.name,windup:attacks.laser.windup,shape:{kind:'line',range,halfWidth:laser.width/2},
-      }:undefined)) this.beamReady=this.elapsed+laser.tick
+      if(this.hurt(multiplier,this.source)) this.beamReady=this.elapsed+laser.tick
     }
   }
 
@@ -408,9 +401,7 @@ export class RavenBattle extends Battle {
     this.tip.set(this.ground.x,0,this.ground.z)
     this.from.set(this.travel.x,0,this.travel.z)
     const contact=pointSegmentSquared(this.playerFlat,this.from,this.tip)
-    if(!this.chargedHit && contact<=1.48**2) this.chargedHit=this.hurt(attacks.charge.multiplier,this.travel,true,.85,{
-      name:attacks.charge.name,windup:attacks.charge.windup,shape:{kind:'line',range:attacks.charge.range,halfWidth:1.48},
-    })
+    if(!this.chargedHit && contact<=1.48**2) this.chargedHit=this.hurt(attacks.charge.multiplier,this.travel,true,.85)
     if(flatDistance(this.ground,this.p)<this.monster.data.radius+.44) {
       // The armor settles at contact. A well-timed roll remains protected by Battle.
       this.activeCompleted=true
@@ -513,9 +504,7 @@ export class RavenBattle extends Battle {
       if(shot.distance>=feather.range || flatDistance(this.ground,position)>.05) {
         shot.mesh.visible=false
       } else if(pointSegmentSquared(this.playerFlat,this.from,this.tip)<=(.30+feather.radius)**2) {
-        this.hurt(shot.phase ? .5 : attacks.feathers.multiplier,this.from,false,undefined,shot.phase?undefined:{
-          name:attacks.feathers.name,windup:attacks.feathers.windup,shape:{kind:'line',range:feather.range,halfWidth:feather.radius},
-        })
+        this.hurt(shot.phase ? .5 : attacks.feathers.multiplier,this.from)
         shot.mesh.visible=false
       }
     }

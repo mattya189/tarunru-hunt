@@ -1,4 +1,5 @@
-import { mimicFallbackCost } from './mimic/combat'
+import { mimicMaxPoints } from './mimic/combat'
+import { megane } from './mimic/meganesama'
 import { guildQuestAvailable, guildQuests, rankOneCompletion, rankTwoKeyCompletion, type GuildProgress, type GuildQuest } from './guild'
 import { fieldFor } from './fields'
 import type { MonsterData } from './config'
@@ -117,8 +118,8 @@ export class Interface {
     const reaper=!!battle?.reaper && (!screen || screen==='paused')
     const mimic=!!battle?.mimic && (!screen || screen==='paused')
     const prankster=!!battle?.prankster && (!screen || screen==='paused')
-    this.flareStatus.hidden=!flare && !reaper
-    this.energy.setAttribute('aria-label',reaper?'魂ゲージ':'エネルギー')
+    this.flareStatus.hidden=!flare && !reaper && !mimic
+    this.energy.setAttribute('aria-label',mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
     this.skillButton.hidden=reaper
     this.markButton.hidden=!reaper
@@ -130,8 +131,8 @@ export class Interface {
     this.specialButton.classList.remove('soul-full','blood-active')
     this.specialButton.style.removeProperty('--soul')
     this.specialButton.removeAttribute('aria-label')
-    this.skillLabel.textContent=mimic?'お返し':prankster?'爆竹貼り':flare?'残火':'踏み込み'
-    this.skillButton.setAttribute('aria-label',mimic?'お返し':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
+    this.skillLabel.textContent=mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
+    this.skillButton.setAttribute('aria-label',mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
     this.write(this.skillTimer,'')
     this.skillButton.removeAttribute('aria-disabled')
     this.attackButton.innerHTML=mimic?'噛みつき':reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
@@ -144,7 +145,7 @@ export class Interface {
     this.skillButton.classList.remove('firecracker-armed','firecracker-ready')
     this.skillButton.classList.toggle('mimic-return',mimic)
     delete this.skillButton.dataset.technique
-    this.keyHint.textContent=mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E お返し　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.keyHint.textContent=mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout' || screen==='intro') return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -235,7 +236,7 @@ export class Interface {
         <button class="secondary difficulty-button" data-hunter="flare"><strong>フレア</strong><span>魔法使い</span></button>
         <button class="secondary difficulty-button" data-hunter="reaper"><strong>死神</strong><span>大鎌・吸血</span></button>
         <button class="secondary difficulty-button" data-hunter="prankster" ${progress.complete?'':'disabled'}><strong>スケベなガキ</strong><span>${progress.complete?'パチンコ・爆竹 ／ 中上級者向け':`マッチランク1 全クリア ${progress.cleared}/${progress.total}`}</span></button>
-        <button class="secondary difficulty-button" data-hunter="mimic" ${mimic.complete?'':'disabled'}><strong>ミミック</strong><span>${mimic.complete?'直前ガードで通常技を盗む ／ 上級者向け':`マッチランク2 キークエスト ${mimic.cleared}/${mimic.total}`}</span></button>
+        <button class="secondary difficulty-button" data-hunter="mimic" ${mimic.complete?'':'disabled'}><strong>ミミック</strong><span>${mimic.complete?'ジャストガードで召喚ポイント獲得 ／ 上級者向け':`マッチランク2 キークエスト ${mimic.cleared}/${mimic.total}`}</span></button>
       </div>
       <div class="menu-actions">${button('quest-menu','戻る')}</div>`
     }
@@ -537,17 +538,22 @@ export class Interface {
       const cooldown=Math.ceil(b.skillCooldown)
       const bomb=b.prankster?.mark
       const perfect=(b.prankster?.perfectUntil??0)>b.elapsed
-      const stored=b.mimic?.stored
-      const mimicLabel=stored?.name??'飛び噛み'
+      const mimic=b.mimic
+      const next=mimic?megane[mimic.nextColor]:undefined
+      const mimicLabel=mimic && next? cooldown?cooldown+'秒':`${next.label} · 残${mimic.remainingInVolley(b.elapsed)}`:''
+      if(mimic && next) {
+        this.gauge(this.energy,mimic.points,mimicMaxPoints)
+        this.write(this.energyValue,`召喚 ${mimic.points}/${mimicMaxPoints} · 次 ${next.label}`)
+      }
       this.skillButton.classList.toggle('firecracker-armed',!!bomb)
-      this.skillButton.classList.toggle('firecracker-ready',!!stored || perfect && !bomb)
+      this.skillButton.classList.toggle('firecracker-ready',!!mimic?.canSummon(b.elapsed) || perfect && !bomb)
       this.write(this.skillTimer,b.mimic?mimicLabel:bomb? `設置中 ${Math.ceil(bomb.expires-b.elapsed)}秒` :
         cooldown?cooldown+'秒':perfect?'強化':'')
       this.skillButton.setAttribute('aria-disabled',String(!!bomb || cooldown>0 || !!b.outcome ||
-        !!b.mimic && !stored && b.stamina<mimicFallbackCost))
+        !!mimic && !mimic.canSummon(b.elapsed)))
       if(b.mimic && this.skillButton.dataset.technique!==mimicLabel) {
         this.skillButton.dataset.technique=mimicLabel
-        this.skillButton.setAttribute('aria-label',`お返し、${mimicLabel}`)
+        this.skillButton.setAttribute('aria-label',`メガネ様、${next?.effect??''}、${mimicLabel}`)
       }
     }
     this.gauge(this.bossHp,primary.hp,primary.max)

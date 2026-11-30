@@ -1,4 +1,3 @@
-import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import type { Motion } from '../config'
 import type { SoundCue } from '../battle-audio'
@@ -6,7 +5,6 @@ import { clamp, flatDistance, yawTo } from '../math'
 import { crystal, damageScale, moves, phases, shikouki, type MoveId } from './config'
 
 export interface Hazard {
-  normalImpact?: NormalImpact
   origin: Vector3
   angle: number
   shape: 'circle' | 'box' | 'fan'
@@ -46,7 +44,7 @@ type DamageScale=typeof damageScale[keyof typeof damageScale]
 interface Ports {
   ground: (x: number, z: number) => number
   resolve: (point: Vector3) => void
-  damage: (damage: number, source: Vector3, knockdown: boolean, scale: DamageScale, normalImpact?:NormalImpact) => boolean
+  damage: (damage: number, source: Vector3, knockdown: boolean, scale: DamageScale) => boolean
   ring: (point: Vector3, size: number, color: number) => void
   sound: (cue: SoundCue, point: Vector3, intensity?: number) => void
 }
@@ -182,15 +180,7 @@ export class ShikoukiAttacks {
     this.last=id; this.cooldowns[id]=this.time+m.cooldown
     this.callout=m.label
     const event=(at:number,run:()=>void)=>action.events.push({at,run})
-    const warn=(when:number,hit:number,h:Hazard,life=.15)=>event(when,()=>{
-      if(id!=='ultimate' && !h.pillar && h.damage>0) {
-        const shape:NormalImpact['shape']=h.shape==='box'?{kind:'line',range:h.length,halfWidth:h.width}:
-          h.shape==='fan'?{kind:'arc',range:h.radius,halfAngle:h.arc}:
-          {kind:'circle',radius:h.radius,distance:flatDistance(origin,h.origin)}
-        h.normalImpact={name:m.label,windup:hit/rate,shape}
-      }
-      this.addHazard(h,(hit-when)/rate,life)
-    })
+    const warn=(when:number,hit:number,h:Hazard,life=.15)=>event(when,()=>this.addHazard(h,(hit-when)/rate,life))
     const ring=(p:Vector3,radius:number,damage:number,extra:Partial<Hazard>={})=>footprint(p,'circle',{radius,damage,...extra})
     const line=(length:number,width:number,damage:number,extra:Partial<Hazard>={})=>footprint(origin,'box',{angle:aim,length,width,damage,...extra})
 
@@ -299,9 +289,7 @@ export class ShikoukiAttacks {
       this.ports.resolve(this.boss)
       if(a.id==='charge' && !a.chargeHit && overlaps(footprint(this.previous,'box',{
         angle:yawTo(this.previous,this.boss),length:flatDistance(this.previous,this.boss),width:1.45,
-      }),player,bodyRadius)) a.chargeHit=this.ports.damage(22*phases[this.phase].power,this.boss,true,damageScale.heavy,{
-        name:moves.charge.label,windup:travel.start/a.rate,shape:{kind:'line',range:flatDistance(travel.from,travel.to),halfWidth:1.45},
-      })
+      }),player,bodyRadius)) a.chargeHit=this.ports.damage(22*phases[this.phase].power,this.boss,true,damageScale.heavy)
     }
     this.motion=a.motion
     this.progress=this.poseProgress(a)
@@ -363,7 +351,7 @@ export class ShikoukiAttacks {
       if(h.shock) this.ports.ring(h.origin,h.radius,0xe883fa)
     } else if(h.rotate) h.angle+=h.rotate*dt
     if(h.hit || !h.damage || !overlaps(h,player,bodyRadius)) return
-    h.hit=this.ports.damage(h.damage,h.origin,!!h.shock,h.scale,h.normalImpact)
+    h.hit=this.ports.damage(h.damage,h.origin,!!h.shock,h.scale)
   }
 
   private crystalPoint(center:Vector3, i:number, radius:number, margin:number) {

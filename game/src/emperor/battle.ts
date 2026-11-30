@@ -193,13 +193,7 @@ export class EmperorBattle extends Battle {
     if (heavy) this.fx.shake = Math.max(this.fx.shake, .23)
     if (strike.hitbox.kind === 'band') this.fx.burst(this.attackCenter, 0xff9658, true, 1.3)
     if (inEmperorHitbox(this.p, this.attackCenter, this.strikeYaw, strike.hitbox)) {
-      const move=this.moveId && emperorMoves[this.moveId]
-      const hitbox=strike.hitbox
-      this.damagePlayer({ damage: Math.round(this.weapon.hp * strike.damageRatio), knockdown: heavy },
-        this.m,undefined,1,undefined,'',move?{
-          name:move.label,windup:strike.windup,shape:hitbox.kind==='arc'?hitbox:
-            {kind:'line',range:hitbox.halfLength,halfWidth:hitbox.halfWidth},
-        }:undefined)
+      this.damagePlayer({ damage: Math.round(this.weapon.hp * strike.damageRatio), knockdown: heavy }, this.m)
     }
   }
 }

@@ -67,14 +67,15 @@ export class Effects {
     this.trail.material.color.setHex(color)
     this.trailLife=.118
   }
-  pellet(start:Vector3,end:Vector3,heavy:boolean,color=heavy?0xffb539:0xfcebba,width=heavy?.053:.027) {
+  pellet(start:Vector3,end:Vector3,heavy:boolean) {
     const span=this.shotDirection.subVectors(end,start)
     this.shotLife=.13
     this.shot.visible=true
-    this.shot.material.color.setHex(color)
+    this.shot.material.color.setHex(heavy?0xffb539:0xfcebba)
     this.shot.material.opacity=.78
     this.shot.position.copy(start).lerp(end,.5)
-    this.shot.scale.set(width,span.length(),width)
+    const radius=heavy ? .053 : .027
+    this.shot.scale.set(radius,span.length(),radius)
     this.shot.quaternion.setFromUnitVectors(this.shotAxis,span.normalize())
   }
   endBlade() { this.trailing=false }
