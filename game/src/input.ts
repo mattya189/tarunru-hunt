@@ -1,5 +1,23 @@
 import type { Joystick } from './joystick'
 
+export function bindEditorButton(button: HTMLButtonElement, activate: () => void) {
+  let touch: { id: number; x: number; y: number } | undefined
+  button.addEventListener('click', event => {
+    if (!('pointerType' in event) || event.pointerType !== 'touch') activate()
+  })
+  // Handle a tap even when the browser suppresses the click after a drag.
+  button.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'touch') touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
+  })
+  button.addEventListener('pointercancel', () => { touch = undefined })
+  button.addEventListener('pointerup', event => {
+    if (touch?.id !== event.pointerId) return
+    const traveled = Math.hypot(event.clientX - touch.x, event.clientY - touch.y)
+    touch = undefined
+    if (traveled <= 10 && button.contains(document.elementFromPoint(event.clientX, event.clientY))) activate()
+  })
+}
+
 const actions = ['attack','charge','skill','mark','dodge','guard','lock','pause','potion'] as const
 export type Action = (typeof actions)[number]
 type Gesture = 'blood' | 'deathline' | 'siphon'

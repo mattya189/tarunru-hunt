@@ -1,3 +1,4 @@
+import { bindEditorButton } from './input'
 import type { Box, Joystick } from './joystick'
 import { clamp } from './math'
 import type { JoystickPreferences } from './joystick-settings'
@@ -186,22 +187,7 @@ export class ControlLayout {
 
   private bindButton(id: string, action: () => void) {
     const button = this.editor.querySelector<HTMLButtonElement>('#' + id)!
-    let touch: { id: number; x: number; y: number } | undefined
-    const activate = () => { if (this.draft) action() }
-    button.addEventListener('click', event => {
-      if (!('pointerType' in event) || event.pointerType !== 'touch') activate()
-    })
-    // Handle a tap even when the browser suppresses the click after a drag.
-    button.addEventListener('pointerdown', event => {
-      if (event.pointerType === 'touch') touch = { id: event.pointerId, x: event.clientX, y: event.clientY }
-    })
-    button.addEventListener('pointercancel', () => { touch = undefined })
-    button.addEventListener('pointerup', event => {
-      if (touch?.id !== event.pointerId) return
-      const traveled = Math.hypot(event.clientX - touch.x, event.clientY - touch.y)
-      touch = undefined
-      if (traveled <= 10 && button.contains(document.elementFromPoint(event.clientX, event.clientY))) activate()
-    })
+    bindEditorButton(button, () => { if (this.draft) action() })
   }
 
   private dimensions(): Dimensions {
