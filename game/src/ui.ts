@@ -614,10 +614,11 @@ export class Interface {
     this.write(this.dodgeButton,bindingTime?`封じ ${bindingTime}秒`:'回避')
     this.dodgeButton.setAttribute('aria-disabled',String(bindingTime>0))
     const binding=bindingTime?`波動拘束 ${bindingTime}秒`:''
+    const broken=this.current!=='layout' && b.guardBroken
     const notice=b.callout || (lock?'ロックオン中':'')
     const reverse=b.reverseMovement>0 ? `移動反転 ${Math.ceil(b.reverseMovement)}秒` : ''
-    this.write(this.callout,[binding,reverse,b.statusNotice,notice].filter(Boolean).join(' · '))
-    this.callout.classList.toggle('warning',b.bossState==='windup'||b.bossState==='rage'||b.reverseMovement>0||bindingTime>0)
+    this.write(this.callout,[broken?'ガード崩れ':'',binding,reverse,b.statusNotice,notice].filter(Boolean).join(' · '))
+    this.callout.classList.toggle('warning',b.bossState==='windup'||b.bossState==='rage'||b.reverseMovement>0||bindingTime>0||broken)
     this.rage.hidden=!b.rage
     this.write(this.rage,b.rageLabel)
     this.charge.hidden=b.chargeValue===0

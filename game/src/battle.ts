@@ -20,9 +20,12 @@ export type SecondaryStrike = {
   onDamage: (target:MonsterModel, position:Vector3, dealt:number) => void
 }
 
-type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'down' | 'rise' | 'drink'
+type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'guardBreak' | 'down' | 'rise' | 'drink'
 export const battleStep = 1/60
 export const dodgeTiming = { duration: .59, invincibleFrom: .016, invincibleFor: .275, slowdown: .66 }
+const staminaRecovery = { delay:.68, normalRate:24, guardRate:20, guardDuration:1.5 }
+const guardStaminaCost = .4
+const guardBreakDuration = 1.1
 const rollTravelTime = Array.from({length:Math.ceil(dodgeTiming.duration/battleStep)+1},(_,tick)=>
   (1-dodgeTiming.slowdown*Math.min(1,tick*battleStep/dodgeTiming.duration))*battleStep
 ).reduce((total,tick)=>total+tick,0)
@@ -54,6 +57,7 @@ export class Battle {
   protected bt = 0
   private immune = 0
   private staminaDelay = 0
+  private guardRecoveryUntil = 0
   private guard = false
   private combo = 0
   private charged = false
@@ -154,7 +158,7 @@ export class Battle {
     this.remainingPotions=healingPotion.uses
     this.playerYaw=Math.PI; this.bossYaw=0; this.rage=false; this.elapsed=0; this.outcome=null; this.outcomeTime=0; this.lockedMonster=undefined
     this.windPushDistance=0
-    this.pt=this.bt=this.immune=this.staminaDelay=this.poise=this.legDamage=this.recentlyStaggered=0
+    this.pt=this.bt=this.immune=this.staminaDelay=this.guardRecoveryUntil=this.poise=this.legDamage=this.recentlyStaggered=0
     this.controls?.clearCombatBuffer(); this.dodgeBack=false
     this.chargeValue=this.attackCount=this.rageSequence=this.waveTime=this.milestone=0
     this.lastAttack=undefined; this.attack=undefined
@@ -205,7 +209,10 @@ export class Battle {
     this.immune=Math.max(0,this.immune-dt)
     this.staminaDelay=Math.max(0,this.staminaDelay-dt)
     this.recentlyStaggered=Math.max(0,this.recentlyStaggered-dt)
-    if (!this.staminaDelay) this.stamina=Math.min(this.weapon.stamina,this.stamina+24*dt)
+    if (!this.staminaDelay) {
+      const rate=this.elapsed<this.guardRecoveryUntil?staminaRecovery.guardRate:staminaRecovery.normalRate
+      this.stamina=Math.min(this.weapon.stamina,this.stamina+rate*dt)
+    }
     this.reverseMovement=Math.max(0,this.reverseMovement-dt)
     this.prankster?.update(this.elapsed,this.reticleTargets)
     this.updatePlayer(dt,input,viewYaw)
@@ -305,7 +312,16 @@ export class Battle {
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
   protected get dodgeDirection() { return this.roll }
   protected get playerCollisionImmune() { return this.playerHost?.dodgeInvulnerable??this.dodgeInvulnerable }
-  protected get staminaRecoveryDelay() { return this.playerHost?.staminaDelay??this.staminaDelay }
+  get guardBroken() { return this.playerState==='guardBreak' }
+
+  protected timeToRecoverStamina(target:number):number {
+    if(this.playerHost) return this.playerHost.timeToRecoverStamina(target)
+    const missing=Math.max(0,target-this.stamina)
+    if(missing===0) return 0
+    const slowTime=Math.max(0,this.guardRecoveryUntil-this.elapsed-this.staminaDelay)
+    const slowed=Math.min(missing,slowTime*staminaRecovery.guardRate)
+    return this.staminaDelay+slowed/staminaRecovery.guardRate+(missing-slowed)/staminaRecovery.normalRate
+  }
   private get swingDodgeAfter() {
     return this.strike.windup+this.strike.active+(this.charged?0:.06)+(this.prankster?pranksterRecovery:0)
   }
@@ -322,6 +338,7 @@ export class Battle {
       case 'drink': return Math.max(0,healingPotion.duration-this.pt)
       case 'dodge': return Math.max(0,dodgeTiming.duration-this.pt)
       case 'hit': return Math.max(0,this.playerHitDuration-this.pt)
+      case 'guardBreak': return Math.max(0,guardBreakDuration-this.pt)
       case 'down': return Math.max(0,1.28-this.pt)
       case 'rise': return Math.max(0,.49-this.pt)
       default: return 0
@@ -347,7 +364,7 @@ export class Battle {
   protected setBoss(state: BossState) { this.bossState=state; this.bt=0 }
   private useStamina(cost: number) {
     if (this.stamina < cost) return false
-    this.stamina -= cost; this.staminaDelay = .68; return true
+    this.stamina -= cost; this.staminaDelay = staminaRecovery.delay; return true
   }
   protected moveEntity(pos: Vector3, motion: Vector3, speed: number, radius: number, target: Vector3, targetRadius: number) {
     pos.addScaledVector(motion,speed)
@@ -401,6 +418,7 @@ export class Battle {
       (this.playerState==='swing' && this.pt > this.swingDodgeAfter) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
       (this.playerState==='skill' && !magic && this.pt+1e-9>=(mimic?mimicCastDuration:(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
+    if (this.guardBroken) input.clearCombatBuffer()
     if (this.dodgeLockSeconds>0) input.take('dodge')
     else if (canDodge && input.take('dodge') && this.useStamina(20)) {
       input.clearCombatBuffer()
@@ -410,7 +428,7 @@ export class Battle {
       this.startShadowReap(input)
     }
     if (this.playerState==='free') {
-      this.guard=input.held('guard') && this.stamina >= 5
+      this.guard=input.held('guard') && this.stamina>0
       if (this.guard && !wasGuarding) {
         this.fx.sound('guard-raise',this.p)
         mimic?.raiseGuard(this.elapsed)
@@ -517,9 +535,10 @@ export class Battle {
       this.moveEntity(this.p,this.roll,this.weapon.roll*(1-dodgeTiming.slowdown*phase)*dt,.44,this.m,this.bossGroundRadius)
       if (phase>=1) { this.setPlayer('free'); pose='idle' }
     }
-    if (this.playerState==='hit' || this.playerState==='down' || this.playerState==='rise') {
-      pose=this.playerState
-      const duration=pose==='hit'?this.playerHitDuration:pose==='down'?.79:.49
+    if (this.playerState==='hit' || this.playerState==='guardBreak' || this.playerState==='down' || this.playerState==='rise') {
+      const broken=this.playerState==='guardBreak'
+      pose=this.playerState==='guardBreak'?'hit':this.playerState
+      const duration=broken?guardBreakDuration:pose==='hit'?this.playerHitDuration:pose==='down'?.79:.49
       phase=clamp(this.pt/duration,0,1)
       if (pose==='hit' && this.windPushDistance>0) {
         const travel=clamp(this.pt/.4,0,1)
@@ -1217,7 +1236,7 @@ export class Battle {
   }
 
   protected staggerPlayer(duration:number) {
-    if (this.dodgeInvulnerable || this.immune>0 || this.playerState==='down' || this.playerState==='rise') return false
+    if (this.guardBroken || this.dodgeInvulnerable || this.immune>0 || this.playerState==='down' || this.playerState==='rise') return false
     this.controls?.clearCombatBuffer()
     this.setPlayer('hit')
     this.playerHitDuration=duration
@@ -1227,7 +1246,7 @@ export class Battle {
   }
 
   protected pushPlayerByWind(source:Vector3,distance:number) {
-    if(this.dodgeInvulnerable || this.playerState==='down' || this.playerState==='rise') return
+    if(this.guardBroken || this.dodgeInvulnerable || this.playerState==='down' || this.playerState==='rise') return
     this.controls?.clearCombatBuffer()
     this.setPlayer('hit')
     forward(yawTo(source,this.p),this.shove)
@@ -1262,23 +1281,39 @@ export class Battle {
     }
     if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
     const toward=yawTo(this.p,source)
-    const guarded=!statusExpiry && this.guard && Math.abs(wrap(toward-this.playerYaw))<=1.30 && this.useStamina(a.knockdown?23:15)
+    const guarded=!statusExpiry && this.guard && this.stamina>0 && Math.abs(wrap(toward-this.playerYaw))<=1.30
+    let guardBreak=false
+    if (guarded) {
+      this.stamina=Math.max(0,this.stamina-this.weapon.stamina*guardStaminaCost)
+      this.staminaDelay=staminaRecovery.delay
+      this.guardRecoveryUntil=this.elapsed+this.staminaDelay+staminaRecovery.guardDuration
+      guardBreak=this.stamina===0
+    }
     const impactDamage=Math.max(1,Math.round(a.damage*multiplier*(this.prankster && !guarded ? 1.15 : 1)))*damageScale
     const damage=statusExpiry?a.damage:guarded?Math.max(1,Math.round(impactDamage*.24)):impactDamage
     this.hp=Math.max(0,this.hp-damage)
     this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
-    if(!guarded) {
+    if(guardBreak || !guarded) {
       this.controls?.clearCombatBuffer()
       this.windPushDistance=0
-      this.setPlayer(a.knockdown?'down':'hit')
-      if(!a.knockdown && a.lightReaction) this.playerHitDuration=a.lightReaction.stun
+      if(guardBreak) {
+        this.guard=false
+        this.controls?.cancelGestures()
+        this.setPlayer('guardBreak')
+        this.fx.ring(this.p,.35,1.65,.35,0xffa365)
+      } else if(a.knockdown || !this.guardBroken) {
+        this.setPlayer(a.knockdown?'down':'hit')
+        if(!a.knockdown && a.lightReaction) this.playerHitDuration=a.lightReaction.stun
+      }
       forward(toward+Math.PI,this.shove)
     } else if (guardResponse?.push) {
       forward(toward+Math.PI,this.shove)
       this.moveEntity(this.p,this.shove,guardResponse.push,.44,this.m,this.bossGroundRadius)
     }
     this.hitPoint.copy(this.p); this.hitPoint.y+=1.55
-    this.fx.hit(this.hitPoint,damage,guarded?(sourceLabel?'防御 · '+sourceLabel:'防御'):sourceLabel,guarded?0xffdb9b:0xff7f69,a.knockdown&&!guarded,true,guarded?'guard-hit':'hit-player')
+    const guardLabel=guardBreak?'ガード崩れ':'防御'
+    const label=guarded?[guardLabel,sourceLabel].filter(Boolean).join(' · '):sourceLabel
+    this.fx.hit(this.hitPoint,damage,label,guarded?0xffdb9b:0xff7f69,guardBreak||a.knockdown&&!guarded,true,guarded?'guard-hit':'hit-player')
     if(this.hp<=0) { this.outcome='failure'; this.callout='力尽きた' }
     else if(guarded && this.mimic) {
       const gained=this.mimic.parry(this.elapsed)
