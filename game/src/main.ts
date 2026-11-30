@@ -27,6 +27,7 @@ import { FlareModel } from './flare/model'
 import { loadMeganesama } from './mimic/meganesama'
 import { ReaperModel } from './reaper/model'
 import { HunterModel } from './hunter'
+import { hunterUnlockHint, isHunterId } from './hunter-selection'
 import { clearEvent, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
 import { Controls } from './input'
 import { MonsterModel } from './monster-model'
@@ -92,7 +93,6 @@ let guildProgress=readGuildProgress()
 let guildRank=guildProgress.rank
 let guildStory:GuildStory|undefined
 let guildQuest:GuildQuest|undefined
-let choosingGuildHunter=false
 let guildResult=''
 let handledEventVictory=false
 const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
@@ -100,6 +100,7 @@ let equippedSkin=savedSkin()
 let changingSkin=false
 let skinMessage=''
 let selectedHunter:HunterId='greatsword'
+let previewHunter:HunterId=selectedHunter
 let flareModel:FlareModel|undefined
 let reaperModel:ReaperModel|undefined
 let huntStarted: number | undefined
@@ -165,7 +166,7 @@ function switchTo(next: Screen | null) {
   targeting.clear()
   if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,choosingGuildHunter,guildResult})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -315,13 +316,16 @@ function updateArena() {
   }
 }
 
+function openHunterSelection() {
+  previewHunter=selectedHunter
+  skinMessage=''
+  switchTo('hunters')
+}
+
 function chooseHunter(value:string) {
-  if(screen!=='hunters' && !(screen==='guild' && choosingGuildHunter)) return
-  if(value!=='greatsword' && value!=='flare' && value!=='reaper' && value!=='prankster' && value!=='mimic') return
-  if(value==='mimic' && !rankTwoKeyCompletion(guildProgress).complete) return
-  if(value==='prankster' && !rankOneCompletion(guildProgress).complete) return
-  selectedHunter=value
-  void startHunt()
+  if(screen!=='hunters' || !landscape.matches || !isHunterId(value) || value===previewHunter) return
+  previewHunter=value
+  switchTo('hunters')
 }
 function chooseEventQuest(id:string) {
   if(screen!=='events' || !landscape.matches) return
@@ -344,7 +348,6 @@ function chooseGuildRank(rank:number) {
   if(screen!=='guild' || !Number.isSafeInteger(rank) || rank<1 || rank>guildProgress.rank || rank===guildRank) return
   guildRank=rank
   guildQuest=undefined
-  choosingGuildHunter=false
   switchTo('guild')
 }
 function chooseGuildQuest(id:string) {
@@ -352,17 +355,20 @@ function chooseGuildQuest(id:string) {
   const quest=guildStory?.quests.find(quest=>quest.id===id && quest.rank===guildRank)
   if(!quest || !guildQuestAvailable(quest,guildProgress)) return
   guildQuest=quest
-  choosingGuildHunter=false
   ui.selectMonster(quest.hunt.monster)
   switchTo('guild')
 }
 async function chooseSkin(id:string) {
-  if(screen!=='skins' || changingSkin) return
-  const skin=hunterSkins.find(candidate=>candidate.id===id)
+  const skinScreen=screen
+  if((skinScreen!=='skins' && skinScreen!=='hunters') || changingSkin || !landscape.matches) return
+  const target=skinScreen==='skins'?'greatsword':previewHunter
+  if(target!=='greatsword') return
+  const skin=hunterSkins.find(candidate=>candidate.id===id && candidate.hunterId===target)
   if(id!=='default' && (!skin || !skinUnlocked(skin))) return
+  if(skinScreen==='hunters' && skin===equippedSkin) return
   changingSkin=true
   skinMessage=''
-  switchTo('skins')
+  switchTo(skinScreen)
   try {
     await hunter.equipSkin(skin)
     equippedSkin=skin
@@ -372,7 +378,7 @@ async function chooseSkin(id:string) {
     skinMessage='スキンを読み込めなかった。もう一度試してほしい。'
   } finally {
     changingSkin=false
-    if(screen==='skins') switchTo('skins')
+    if(screen===skinScreen) switchTo(skinScreen)
   }
 }
 async function loadMonsterIntro(id: string) {
@@ -421,16 +427,16 @@ introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.f
 
 async function startHunt(mode: 'start' | 'retry' = 'start') {
   if(!landscape.matches) return
-  if(mode==='start' ? screen!=='hunters' && !(screen==='guild' && choosingGuildHunter && guildQuest) :
+  if(mode==='start' ? screen!=='hunters' || changingSkin :
     screen!=='paused' && screen!=='victory' && screen!=='failure') return
-  if(selectedHunter==='mimic' && !rankTwoKeyCompletion(guildProgress).complete) return
-  if(selectedHunter==='prankster' && !rankOneCompletion(guildProgress).complete) return
+  const hunterId=mode==='start'?previewHunter:selectedHunter
+  if(hunterUnlockHint(hunterId,guildProgress)) return
   if(guildQuest) {
     if(!guildQuestAvailable(guildQuest,guildProgress)) return
     selectedMonster=guildQuest.hunt.monster
-    choosingGuildHunter=false
     guildResult=''
   }
+  selectedHunter=hunterId
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start(selectedMonster.bgm)
@@ -500,7 +506,6 @@ function command(action: Command) {
     case 'title':
       guildStory=undefined
       guildQuest=undefined
-      choosingGuildHunter=false
       huntStarted=undefined; startCuePending=false
       void audio.prepareAmbiance()
       battle.selectHunter(); battle.reset()
@@ -516,7 +521,6 @@ function command(action: Command) {
     case 'quest-menu':
       if(!changingSkin && (screen==='title' || screen==='stories' || screen==='events' || screen==='quest' || screen==='victory' || screen==='failure')) {
         guildQuest=undefined
-        choosingGuildHunter=false
         switchTo('quest-menu')
       }
       break
@@ -524,7 +528,6 @@ function command(action: Command) {
       if(screen==='quest-menu' || screen==='guild') {
         guildStory=undefined
         guildQuest=undefined
-        choosingGuildHunter=false
         switchTo('stories')
       }
       break
@@ -533,16 +536,12 @@ function command(action: Command) {
       break
     case 'guild':
       if(guildQuest) {
-        choosingGuildHunter=false
         if(guildQuest.rank!==guildRank) guildQuest=undefined
         switchTo('guild')
       }
       break
-    case 'guild-detail':
-      if(screen==='guild' && choosingGuildHunter) {
-        choosingGuildHunter=false
-        switchTo('guild')
-      }
+    case 'hunter-back':
+      if(screen==='hunters' && !changingSkin) switchTo(guildQuest?'guild':'quest')
       break
     case 'skins':
       if(screen==='title') {
@@ -551,7 +550,7 @@ function command(action: Command) {
         if(equippedSkin) void chooseSkin(equippedSkin.id)
       }
       break
-    case 'quest': if(screen==='quest-guide' || screen==='hunters') switchTo('quest'); break
+    case 'quest': if(screen==='quest-guide') switchTo('quest'); break
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
@@ -562,11 +561,10 @@ function command(action: Command) {
       break
     case 'ranking-back': switchTo(rankingFrom); break
     case 'start':
-      if(screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress)) {
-        choosingGuildHunter=true
-        switchTo('guild')
-      } else if(screen==='quest' && selectedEvent()) switchTo('hunters')
+      if((screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress)) ||
+        (screen==='quest' && selectedEvent())) openHunterSelection()
       break
+    case 'deploy': void startHunt(); break
     case 'retry': void startHunt('retry'); break
     case 'resume': switchTo(null); break
     case 'layout':
