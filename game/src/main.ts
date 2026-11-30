@@ -412,10 +412,11 @@ function playMonsterIntro(shot: MonsterIntro) {
 }
 introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.finish() })
 
-async function startHunt(nextStage=false) {
+async function startHunt(mode: 'start' | 'retry' | 'next-stage' = 'start') {
   if(!landscape.matches || (screen!=='guild' && screen!=='quest' && screen!=='paused' && screen!=='victory' && screen!=='failure')) return
   if(selectedHunter==='mimic' && !rankTwoKeyCompletion(guildProgress).complete) return
   if(selectedHunter==='prankster' && !rankOneCompletion(guildProgress).complete) return
+  const nextStage=mode==='next-stage'
   const carry=nextStage?guildAdvance:undefined
   if(guildQuest) {
     if(!guildQuestAvailable(guildQuest,guildProgress) || (nextStage && !carry)) return
@@ -428,7 +429,7 @@ async function startHunt(nextStage=false) {
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start(selectedMonster.bgm)
-  const intro = introLoaders.has(selectedMonster.id)
+  const intro = mode!=='retry' && introLoaders.has(selectedMonster.id)
   if (intro) audio.pauseMusic()
   try {
     const field=arenaFor(selectedMonster.fieldId)
@@ -536,7 +537,7 @@ function command(action: Command) {
       }
       break
     case 'guild-next':
-      if(screen==='victory' && guildAdvance) void startHunt(true)
+      if(screen==='victory' && guildAdvance) void startHunt('next-stage')
       break
     case 'skins':
       if(screen==='title') {
@@ -561,7 +562,7 @@ function command(action: Command) {
       break
     case 'ranking-back': switchTo(rankingFrom); break
     case 'start': if(screen!=='guild' || guildQuest) void startHunt(); break
-    case 'retry': void startHunt(); break
+    case 'retry': void startHunt('retry'); break
     case 'resume': switchTo(null); break
     case 'layout':
       if (screen==='title') switchTo('layout')
