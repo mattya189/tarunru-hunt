@@ -1,4 +1,5 @@
 import type { ControlLayout } from './control-layout'
+import { bindEditorButton } from './input'
 import { Joystick, joystickLayout } from './joystick'
 import { defaultJoystick, type JoystickPreferences, type JoystickSettings, type Point } from './joystick-settings'
 
@@ -40,7 +41,7 @@ export class JoystickEditor {
     back: () => void) {
     this.root.className = 'joystick-editor'
     this.root.innerHTML = `
-      <h2 id="joystick-heading" tabindex="-1">移動スティック設定</h2>
+      <h2 id="joystick-heading" tabindex="-1">スティック調整</h2>
       <div class="joystick-editor-body">
         <div class="joystick-fields">
           <label>操作方式<select id="joystick-mode"><option value="semiFloating">半固定式</option><option value="fixed">固定式</option></select></label>
@@ -93,10 +94,10 @@ export class JoystickEditor {
     this.mode.addEventListener('change', () => this.change({ mode: this.mode.value as JoystickSettings['mode'] }))
     this.area.addEventListener('change', () => this.change({ activationArea: this.area.value as JoystickSettings['activationArea'] }))
     this.follow.addEventListener('change', () => this.change({ followFinger: this.follow.checked }))
-    for (const button of this.choices) button.addEventListener('click', () => this.setPreview(button.dataset.preview === 'edit'))
-    this.root.querySelector('[data-joystick="reset"]')!.addEventListener('click', () => this.change(defaultJoystick))
-    this.root.querySelector('[data-joystick="cancel"]')!.addEventListener('click', back)
-    this.root.querySelector('[data-joystick="save"]')!.addEventListener('click', () => {
+    for (const button of this.choices) bindEditorButton(button, () => this.setPreview(button.dataset.preview === 'edit'))
+    bindEditorButton(this.root.querySelector<HTMLButtonElement>('[data-joystick="reset"]')!, () => this.change(defaultJoystick))
+    bindEditorButton(this.root.querySelector<HTMLButtonElement>('[data-joystick="cancel"]')!, back)
+    bindEditorButton(this.root.querySelector<HTMLButtonElement>('[data-joystick="save"]')!, () => {
       this.preferences.save(this.draft)
       back()
     })

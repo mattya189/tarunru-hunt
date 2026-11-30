@@ -48,7 +48,7 @@
       <div id="key-hint">WASD 移動　 J 攻撃　 K 溜め　 E 踏み込み　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン</div>
     </section>
     <section id="touch" hidden aria-label="タッチ操作">
-      <div id="stick-zone" class="joystick-zone" data-control="stick"></div>
+      <div id="stick-zone" class="joystick-zone"></div>
       <div id="stick" class="joystick-base" role="img" aria-label="移動スティック"><i></i></div>
       <div id="target-controls" data-control="lock" role="group" aria-label="照準"></div>
       <button data-action="guard" data-control="guard">ガード</button>
@@ -70,17 +70,17 @@
     </main>
     <section id="control-editor" aria-labelledby="layout-title" data-edge="top" hidden>
       <div class="layout-header">
-        <h2 id="layout-title" tabindex="-1">操作配置</h2>
+        <h2 id="layout-title" tabindex="-1">ボタン配置</h2>
         <div class="layout-panel-buttons">
           <button type="button" class="secondary" id="layout-panel-side">パネルを下へ</button>
           <button type="button" class="secondary" id="layout-panel-toggle" aria-expanded="true">たたむ</button>
         </div>
       </div>
-      <p>ボタンやスティックをドラッグして移動。</p>
-      <label for="control-item">調整する操作</label>
+      <p>ボタンをドラッグして移動。</p>
+      <label for="control-item">調整するボタン</label>
       <select id="control-item"></select>
       <label for="control-size">大きさ</label>
-      <div class="layout-size"><input id="control-size" type="range" min="60" max="160" step="5"><output for="control-size"></output></div>
+      <div class="layout-size"><input id="control-size" type="range" min="65" max="160" step="5"><output for="control-size"></output></div>
       <div class="menu-actions">
         <button type="button" class="secondary" id="layout-default">標準に戻す</button>
         <button type="button" class="secondary" id="layout-cancel">キャンセル</button>
