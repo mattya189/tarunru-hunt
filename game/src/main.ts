@@ -478,7 +478,7 @@ async function startHunt(nextStage=false) {
       battle.remainingPotions=carry.potions
     }
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=(selectedEvent() || guildQuest || selectedHunter==='prankster' || selectedHunter==='mimic')?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=(selectedEvent() || guildQuest)?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
