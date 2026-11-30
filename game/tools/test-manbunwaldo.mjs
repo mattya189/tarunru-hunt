@@ -474,7 +474,8 @@ try {
   assert.ok(result.runs.every(run => run.time <= 140), 'guarding and dodging leave enough time to counter')
 
   await page.goto(origin + '/?test=1')
-  await page.locator('[data-cmd="hunters"]').click({ timeout: 35_000 })
+  await page.locator('[data-cmd="quest-menu"]').click({ timeout: 35_000 })
+  await page.locator('[data-cmd="normal-entry"]').click({ timeout: 35_000 })
   await page.locator('[data-hunter="reaper"]').click()
   await page.locator('[data-difficulty="3"]').click()
   await page.locator('[data-monster="manbunwaldo"]').click()
@@ -524,7 +525,8 @@ try {
   }
   await page.locator('#pause').click()
   await page.locator('[data-cmd="title"]').click()
-  await page.locator('[data-cmd="hunters"]').click()
+  await page.locator('[data-cmd="quest-menu"]').click()
+  await page.locator('[data-cmd="normal-entry"]').click()
   await page.locator('[data-hunter="greatsword"]').click()
   await page.locator('[data-difficulty="3"]').click()
   await page.locator('[data-monster]:not([data-monster="manbunwaldo"])').first().click()

@@ -86,8 +86,7 @@ let wideTouch=false
 let rankingFrom: 'title' | 'quest' | 'victory'='title'
 let difficulty: Difficulty=1
 let selectedMonster=tidebeast
-let selectingEvent=false
-let choosingGuild=false
+let questMode:'normal'|'guild'|'event'='normal'
 let guildProgress=readGuildProgress()
 let guildRank=guildProgress.rank
 let guildQuest:GuildQuest|undefined
@@ -163,9 +162,9 @@ function switchTo(next: Screen | null) {
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='guild' && next!=='skins' && next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='difficulty' && next!=='monsters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{choosingEvent:selectingEvent,equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildQuest,guildStage,guildResult})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,difficulty,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildQuest,guildStage,guildResult})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -314,8 +313,8 @@ function updateArena() {
 function chooseHunter(value:string) {
   if(screen!=='hunters' || (value!=='greatsword' && value!=='flare' && value!=='reaper')) return
   selectedHunter=value
-  if(choosingGuild) switchTo('guild')
-  else if(selectingEvent) {
+  if(questMode==='guild') switchTo('guild')
+  else if(questMode==='event') {
     selectedMonster=cactusRevenge
     ui.selectMonster(selectedMonster)
     switchTo('quest')
@@ -492,8 +491,7 @@ function command(action: Command) {
   if(!battle) return
   switch(action) {
     case 'title':
-      selectingEvent=false
-      choosingGuild=false
+      questMode='normal'
       guildQuest=undefined
       guildAdvance=undefined
       huntStarted=undefined; startCuePending=false
@@ -508,15 +506,24 @@ function command(action: Command) {
       }
       switchTo('title')
       break
+    case 'quest-menu':
+      if(!changingSkin && (screen==='title' || screen==='hunters')) {
+        guildQuest=undefined
+        guildAdvance=undefined
+        switchTo('quest-menu')
+      }
+      break
+    case 'normal-entry':
     case 'guild-entry':
-      if(screen==='title') {
-        choosingGuild=true
-        guildRank=guildProgress.rank
+    case 'event':
+      if(screen==='quest-menu') {
+        questMode=action==='guild-entry'?'guild':action==='event'?'event':'normal'
+        if(questMode==='guild') guildRank=guildProgress.rank
         switchTo('hunters')
       }
       break
     case 'guild':
-      if(choosingGuild) {
+      if(questMode==='guild') {
         guildQuest=undefined
         guildAdvance=undefined
         switchTo('guild')
@@ -524,9 +531,6 @@ function command(action: Command) {
       break
     case 'guild-next':
       if(screen==='victory' && guildAdvance) void startHunt(true)
-      break
-    case 'event':
-      if(screen==='title') { selectingEvent=true; switchTo('hunters') }
       break
     case 'skins':
       if(screen==='title') {
@@ -539,7 +543,7 @@ function command(action: Command) {
       if(!changingSkin) switchTo('hunters')
       break
     case 'difficulty': switchTo('difficulty'); break
-    case 'monsters': switchTo(selectingEvent?'hunters':'monsters'); break
+    case 'monsters': switchTo(questMode==='event'?'hunters':'monsters'); break
     case 'quest': if(screen==='quest-guide') switchTo('quest'); break
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
