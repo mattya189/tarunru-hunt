@@ -458,7 +458,7 @@ async function startHunt(mode: 'start' | 'retry' = 'start') {
     battle.selectHunter(model,reaper,selectedHunter==='prankster',meganeModels)
     updateArena()
     battle.reset(); camera.reset(battle)
-    if(fieldLoaded && typeof field.data.landscape==='object') {
+    if(fieldLoaded && (typeof field.data.landscape==='object' || field.data.landscape==='dotonbori')) {
       field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }

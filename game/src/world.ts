@@ -74,7 +74,8 @@ export class Arena {
       this.sun.intensity = lighting.sun.intensity
     }
     this.sun.castShadow = true
-    Object.assign(this.sun.shadow.camera, { left: -26, right: 26, top: 26, bottom: -26, near: 1, far: 100 })
+    const extent = lighting.shadowExtent ?? 26
+    Object.assign(this.sun.shadow.camera, { left: -extent, right: extent, top: extent, bottom: -extent, near: 1, far: 100 })
     this.sun.shadow.normalBias = .045
     this.sun.shadow.bias = -.00015
     this.root.add(new HemisphereLight(lighting.sky, lighting.ground, lighting.fill), this.sun)
@@ -88,6 +89,10 @@ export class Arena {
       if (landscape === 'shore') this.buildShore()
       else if (landscape === 'summit') buildSummit(this.scenery, this.radius)
       else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
+      else if (landscape === 'dotonbori') {
+        const { buildDotonbori } = await import('./fields/dotonbori')
+        this.animateScenery = buildDotonbori(this.scenery, this.radius)
+      }
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
         const { scene } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
@@ -186,6 +191,11 @@ export class Arena {
       if (!(object instanceof Mesh)) return
       for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
         for (const value of Object.values(material)) if (value instanceof Texture) textures.add(value)
+        if (material instanceof ShaderMaterial) {
+          for (const uniform of Object.values(material.uniforms)) {
+            if (uniform.value instanceof Texture) textures.add(uniform.value)
+          }
+        }
       }
     })
     return textures

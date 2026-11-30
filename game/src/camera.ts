@@ -101,6 +101,11 @@ export class HuntCamera {
     this.normal.set(-this.normal.x*Math.cos(pitch),Math.sin(pitch),-this.normal.z*Math.cos(pitch))
     this.dist = snap ? spacing : this.dist+(spacing-this.dist)*damp(air>0?12:7,dt)
     this.desired.copy(this.anchor).addScaledVector(this.normal,this.dist)
+    const depthLimit=fieldCamera?.depthLimit
+    if (depthLimit!==undefined && Math.abs(this.desired.z)>depthLimit) {
+      const edge=Math.sign(this.desired.z)*depthLimit
+      this.desired.lerp(this.anchor,(this.desired.z-edge)/(this.desired.z-this.anchor.z))
+    }
     this.desired.y=Math.max(this.desired.y,this.arena.height(this.desired.x,this.desired.z)+.48)
     camera.position.copy(this.desired)
     camera.position.x+=Math.sin(battle.elapsed*68)*shake*.32

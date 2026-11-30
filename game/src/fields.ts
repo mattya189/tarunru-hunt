@@ -1,4 +1,5 @@
 export const defaultFieldId = 'FIELD_001'
+export const dotonboriFieldId = 'FIELD_006'
 
 export interface Obstacle { x: number; z: number; radius: number; height: number }
 type Spawn = readonly [x: number, z: number]
@@ -9,6 +10,7 @@ export interface FieldCamera {
   focusHeight: ViewSizes
   targetTracking?: { fraction: number; distance: number }
   closeDistance?: number
+  depthLimit?: number
 }
 
 interface FieldData {
@@ -24,11 +26,12 @@ interface FieldData {
     sky: number
     ground: number
     fill: number
+    shadowExtent?: number
     sun?: { color: number; intensity: number; position: readonly [number, number, number] }
   }
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
-  landscape: 'shore' | 'summit' | 'deepwood' | { path: string; scale: number; floor: number; surround?: number }
+  landscape: 'shore' | 'summit' | 'deepwood' | 'dotonbori' | { path: string; scale: number; floor: number; surround?: number }
 }
 
 const fields = {
@@ -99,6 +102,23 @@ const fields = {
       focusHeight: { portrait: 2.4, landscape: 2.15, victory: 1.8 },
       targetTracking: { fraction: .14, distance: 1.8 },
       closeDistance: .8,
+    },
+  },
+  [dotonboriFieldId]: {
+    name: '浪速道頓堀', radius: 23.5, boundary: 'square',
+    playerSpawn: [1, 7.5], monsterSpawn: [0, -4.5],
+    background: '#90c7ea', fog: { color: '#b6d7e9', density: .008 },
+    lighting: {
+      sky: 0xc7e4ff, ground: 0x807774, fill: 1.55, shadowExtent: 37,
+      sun: { color: 0xffe8c9, intensity: 2.65, position: [-27, 58, 21] },
+    },
+    landscape: 'dotonbori',
+    camera: {
+      pitch: .23,
+      distance: { portrait: 11, landscape: 9.5, victory: 9 },
+      focusHeight: { portrait: 2.5, landscape: 2.1, victory: 1.8 },
+      targetTracking: { fraction: .15, distance: 2 },
+      closeDistance: .75, depthLimit: 29.5,
     },
   },
 } as const satisfies Record<string, FieldData>
