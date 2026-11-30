@@ -202,11 +202,10 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch [data-control] {
   position:absolute; transform:translate(-50%,-50%); pointer-events:auto; touch-action:none;
 }
-#touch.keyboard-only :is(#stick,[data-control]:not(#pause,#potion,[data-control="skill"],[data-control="lock"])) { display:none; }
+#touch.keyboard-only :is(#stick,#stick-zone,[data-control]:not(#pause,#potion,[data-control="skill"],[data-control="lock"])) { display:none; }
 .joystick-zone,.joystick-base { position:absolute; touch-action:none; }
-#touch #stick-zone { transform:none; }
+#touch:not(.editing) #stick-zone { pointer-events:auto; }
 #touch #stick { pointer-events:none; }
-#touch.editing #stick { pointer-events:auto; }
 .joystick-base {
   transform:translate(-50%,-50%); width:102px; aspect-ratio:1;
   display:grid; place-items:center; border-radius:50%; pointer-events:none;
@@ -268,8 +267,8 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch button.held,#touch button.locked { background:#f1cc90; color:#1c2118; text-shadow:none; }
 
 #touch.editing { z-index:2; }
-#touch.editing :is([data-control],#stick) { cursor:grab; }
-#touch.editing :is(button.selected-control,#stick.selected-control) {
+#touch.editing [data-control] { cursor:grab; }
+#touch.editing button.selected-control {
   outline:3px solid #ffe0a2; outline-offset:4px;
 }
 #touch.editing .selected-control { z-index:3; }

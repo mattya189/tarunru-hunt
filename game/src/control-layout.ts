@@ -1,19 +1,18 @@
 import type { Box, Joystick } from './joystick'
 import { clamp } from './math'
-import { defaultJoystick, type JoystickPreferences, type JoystickSettings } from './joystick-settings'
+import type { JoystickPreferences } from './joystick-settings'
 
 const labels = {
-  stick: '移動スティック', attack: '斬撃', charge: '溜め斬り／フレア／血装', skill: '踏み込み／残火／断命の刻印',
+  attack: '斬撃', charge: '溜め斬り／フレア／血装', skill: '踏み込み／残火／断命の刻印',
   guard: 'ガード', dodge: '回避', potion: '回復薬', lock: '照準', pause: '一時停止',
 }
 type Control = keyof typeof labels
 const controls = Object.keys(labels) as Control[]
 type Placement = { x: number; y: number; scale: number }
-type Layout = Partial<Record<Control, Placement>>
+type Layout = Partial<Record<Control, Placement>> & { stick?: unknown }
 type Orientation = 'portrait' | 'landscape'
 type Dimensions = { width: number; height: number; gameWidth: number }
-type ButtonPlacement = { id: ActionControl; x: number; y: number; size: number; boxes: Box[] }
-type ActionControl = Exclude<Control, 'stick'>
+type ButtonPlacement = { id: Control; x: number; y: number; size: number; boxes: Box[] }
 const storageKeys = { portrait: 'shiosai-control-layout', landscape: 'shiosai-control-layout-landscape' }
 const minScale = .65
 const maxScale = 1.60
@@ -23,6 +22,8 @@ function readLayout(orientation: Orientation): Layout {
   const layout: Layout = {}
   try {
     const saved = JSON.parse(localStorage.getItem(storageKeys[orientation]) ?? '{}')
+    // JoystickPreferences still reads this field for layouts saved before joystick settings existed.
+    layout.stick = saved?.stick
     for (const id of controls) {
       const value = saved?.[id]
       if (!value || ![value.x, value.y, value.scale].every(Number.isFinite)) continue
@@ -45,8 +46,7 @@ export class ControlLayout {
   private orientation: Orientation = 'portrait'
   private saved = { portrait: readLayout('portrait'), landscape: readLayout('landscape') }
   private draft?: Record<Orientation, Layout>
-  private joystickDraft?: JoystickSettings
-  private selected: Control = 'stick'
+  private selected: Control = 'attack'
   private drag?: { pointer: number; offsetX: number; offsetY: number }
   private readonly centers = new Map<Control, { x: number; y: number }>()
 
@@ -63,15 +63,14 @@ export class ControlLayout {
       this.keepPanelClear()
     })
     this.bindButton('layout-default', () => {
-      this.draft![this.orientation] = {}
-      this.joystickDraft = { ...this.joystickDraft!, size: defaultJoystick.size, position: defaultJoystick.position }
+      const { stick } = this.draft![this.orientation]
+      this.draft![this.orientation] = { stick }
       this.refresh()
       this.keepPanelClear()
     })
     this.bindButton('layout-cancel', back)
     this.bindButton('layout-save', () => {
       this.saved = this.draft!
-      this.preferences.save(this.joystickDraft!)
       try {
         localStorage.setItem(storageKeys.portrait, JSON.stringify(this.saved.portrait))
         localStorage.setItem(storageKeys.landscape, JSON.stringify(this.saved.landscape))
@@ -104,7 +103,6 @@ export class ControlLayout {
 
   open() {
     this.draft = { portrait: { ...this.saved.portrait }, landscape: { ...this.saved.landscape } }
-    this.joystickDraft = this.preferences.value
     this.editor.hidden = false
     this.placePanel('top')
     this.collapsePanel(false)
@@ -116,7 +114,6 @@ export class ControlLayout {
   close() {
     if (!this.draft) return
     this.draft = undefined
-    this.joystickDraft = undefined
     this.cancelDrag()
     this.surface.classList.remove('editing')
     this.editor.hidden = true
@@ -148,16 +145,10 @@ export class ControlLayout {
         node.classList.toggle('selected-control', !!this.draft && id === this.selected)
       }
     }
-    const settings = this.joystickDraft ?? this.preferences.value
     const geometry = this.joystickGeometry(screen, placements)
-    const home = this.joystick.configure(settings, geometry.surface, geometry.base)
-    if (home) this.centers.set('stick', home)
-    else this.centers.delete('stick')
-    this.surface.querySelector('#stick')!.classList.toggle('selected-control', !!this.draft && this.selected === 'stick')
+    this.joystick.configure(this.preferences.value, geometry.surface, geometry.base)
     if (this.draft) {
       const percent = Math.round(this.placement(this.selected, screen).scale * 100)
-      this.range.min = this.selected === 'stick' ? '60' : '65'
-      this.range.max = this.selected === 'stick' ? '150' : '160'
       this.range.value = String(percent)
       this.output.value = `${percent}%`
     }
@@ -177,7 +168,7 @@ export class ControlLayout {
   }
 
   private buttonPlacements(screen: Dimensions, targetCount: number): ButtonPlacement[] {
-    return controls.filter((id): id is ActionControl => id !== 'stick').map(id => {
+    return controls.map(id => {
       const choice = this.placement(id, screen)
       const size = Math.min(screen.width, screen.height, this.baseSize(id, screen.gameWidth) * choice.scale)
       const radius = size / 2
@@ -225,22 +216,18 @@ export class ControlLayout {
     }
   }
 
-  private baseSize(id: Control, width: number) {
+  private baseSize(id: Control | 'stick', width: number) {
     const base = clamp(width * .16, 49, 70)
     return { stick: clamp(width * .31, 102, 142), attack: base, guard: .93 * base,
       dodge: 1.06 * base, skill: base, charge: 1.19 * base, potion: .92 * base, lock: 48, pause: 44 }[id]
   }
 
   private placement(id: Control, {width: w, height: h, gameWidth}: Dimensions): Placement {
-    if (id === 'stick') {
-      const { position, size } = this.joystickDraft ?? this.preferences.value
-      return { ...position, scale: size }
-    }
     const chosen = (this.draft ?? this.saved)[this.orientation][id]
     if (chosen) return chosen
     const base = this.baseSize('attack', gameWidth)
     const radius = this.baseSize(id, gameWidth) * .5
-    const defaults: Record<ActionControl, [number, number]> = {
+    const defaults: Record<Control, [number, number]> = {
       attack: [w - radius, h - 1.22 * base - radius],
       guard: [w - 1.18 * base - radius, h - 1.10 * base - radius],
       dodge: [w - 1.38 * base - radius, h - radius],
@@ -275,8 +262,7 @@ export class ControlLayout {
   }
 
   private keepPanelClear() {
-    const control = this.elements.get(this.selected)![0]
-    const bounds = (this.selected === 'stick' ? this.surface.querySelector('#stick')! : control).getBoundingClientRect()
+    const bounds = this.elements.get(this.selected)![0].getBoundingClientRect()
     const panel = this.editor.getBoundingClientRect()
     if (bounds.top < panel.bottom && bounds.bottom > panel.top) {
       const game = this.game.getBoundingClientRect()
@@ -287,7 +273,7 @@ export class ControlLayout {
   private beginDrag(event: PointerEvent) {
     if (!this.draft || this.drag || event.button !== 0) return
     const target = event.target as HTMLElement
-    const id = (target.closest('#stick') ? 'stick' : target.closest<HTMLElement>('[data-control]')?.dataset.control) as Control | undefined
+    const id = target.closest<HTMLElement>('[data-control]')?.dataset.control as Control | undefined
     if (!id) return
     event.preventDefault()
     this.selectControl(id)
@@ -318,15 +304,7 @@ export class ControlLayout {
 
   private change(placement: Placement) {
     if (!this.draft) return
-    if (this.selected === 'stick') {
-      const { x, y, scale } = placement
-      this.joystickDraft = { ...this.joystickDraft!, position: { x, y }, size: scale }
-    } else this.draft[this.orientation][this.selected] = placement
+    this.draft[this.orientation][this.selected] = placement
     this.refresh()
-    if (this.selected === 'stick') {
-      const home = this.centers.get('stick')
-      const { width, height } = this.dimensions()
-      if (home && width && height) this.joystickDraft!.position = { x: home.x / width, y: home.y / height }
-    }
   }
 }

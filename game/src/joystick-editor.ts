@@ -40,7 +40,7 @@ export class JoystickEditor {
     back: () => void) {
     this.root.className = 'joystick-editor'
     this.root.innerHTML = `
-      <h2 id="joystick-heading" tabindex="-1">移動スティック設定</h2>
+      <h2 id="joystick-heading" tabindex="-1">スティック調整</h2>
       <div class="joystick-editor-body">
         <div class="joystick-fields">
           <label>操作方式<select id="joystick-mode"><option value="semiFloating">半固定式</option><option value="fixed">固定式</option></select></label>

@@ -133,8 +133,8 @@ const step=battleStep
 const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseEventQuest)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
-const controlsLayout=new ControlLayout(() => switchTo('title'),joystickPreferences,joystick)
-const joystickEditor=new JoystickEditor(joystickPreferences,controlsLayout,()=>switchTo('settings'))
+const controlsLayout=new ControlLayout(() => switchTo('control-menu'),joystickPreferences,joystick)
+const joystickEditor=new JoystickEditor(joystickPreferences,controlsLayout,()=>switchTo('control-menu'))
 const targeting=new TargetControls(model => {
   if (screen!==null || !landscape.matches) return
   battle.selectLockTarget(model,true)
@@ -176,8 +176,7 @@ function switchTo(next: Screen | null) {
     controlsLayout.refresh()
   }
   if (next==='joystick') {
-    const targetCount=settingsFrom==='paused'?Math.max(1,battle.sceneModels.length):2
-    joystickEditor.open(document.querySelector('#panel')!,targetCount)
+    joystickEditor.open(document.querySelector('#panel')!,2)
   }
   if(next===null) targeting.render(battle)
   playStartCue()
@@ -567,8 +566,10 @@ function command(action: Command) {
     case 'deploy': void startHunt(); break
     case 'retry': void startHunt('retry'); break
     case 'resume': switchTo(null); break
+    case 'control-menu': if(screen==='title') switchTo('control-menu'); break
     case 'layout':
-      if (screen==='title') switchTo('layout')
+    case 'joystick':
+      if(screen==='control-menu') switchTo(action)
       break
     case 'help': helpFrom=screen==='paused'?'paused':'title'; switchTo('help'); break
     case 'settings':
@@ -577,8 +578,7 @@ function command(action: Command) {
         switchTo('settings')
       }
       break
-    case 'joystick': if(screen==='settings') switchTo('joystick'); break
-    case 'back': switchTo(screen==='settings'?settingsFrom:helpFrom); break
+    case 'back': switchTo(screen==='control-menu'?'title':screen==='settings'?settingsFrom:helpFrom); break
   }
 }
 function updateViewport() {
