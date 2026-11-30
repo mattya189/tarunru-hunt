@@ -1,4 +1,4 @@
-import { firecrackerDash, heavyPellet, PranksterCombat, pranksterWeapon } from './prankster/combat'
+import { firecrackerDash, heavyPellet, PranksterCombat, pranksterDamageScale, pranksterRecovery, pranksterWeapon } from './prankster/combat'
 import { biteShape, impactVolume, MimicCombat, mimicCharge, mimicColor, mimicFallbackCost, mimicSkill, mimicWeapon, type NormalImpact } from './mimic/combat'
 import { Vector3 } from 'three'
 import { advancingSlash, greatswordCharge, type Attack, type AttackId, type WeaponData, type WeaponStrike } from './config'
@@ -300,10 +300,14 @@ export class Battle {
   protected get dodgeDirection() { return this.roll }
   protected get playerCollisionImmune() { return this.playerHost?.dodgeInvulnerable??this.dodgeInvulnerable }
   protected get staminaRecoveryDelay() { return this.playerHost?.staminaDelay??this.staminaDelay }
+  private get swingDodgeAfter() {
+    return this.strike.windup+this.strike.active+(this.charged?0:.06)+(this.prankster?pranksterRecovery:0)
+  }
+
   protected get playerEvadeDelay():number {
     if(this.playerHost) return this.playerHost.playerEvadeDelay
     switch (this.playerState) {
-      case 'swing': return Math.max(0,this.strike.windup+this.strike.active+(this.charged?0:.06)-this.pt)
+      case 'swing': return Math.max(0,this.swingDodgeAfter-this.pt)
       case 'cast': {
         const cast=this.flare?.cast
         return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay)-this.pt):0
@@ -387,7 +391,7 @@ export class Battle {
       this.setPlayer('free')
     }
     const canDodge = this.playerState==='free' || this.playerState==='charge' ||
-      (this.playerState==='swing' && this.pt > this.strike.windup+this.strike.active+(this.charged?0:.06)) ||
+      (this.playerState==='swing' && this.pt > this.swingDodgeAfter) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
       (this.playerState==='skill' && !magic && this.pt+1e-9>=(mimic?.cast?.duration??(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
     if (canDodge && input.take('dodge') && this.useStamina(20)) {
@@ -683,12 +687,12 @@ export class Battle {
     const damage=strike.damage*this.power*(this.charged || close ? 1 : this.combo===2 ? .57 : .73)
     const mark=prankster.mark?.target===target?prankster.mark:undefined
     const label=mark ? full?'爆竹大爆発':'爆竹起爆' : this.charged?'デカ玉撃ち':'パチンコ'
+    const total=(damage+(mark ? mark.power*(full?170:64):0))*pranksterDamageScale
     this.fx.pellet(start,part?.center??end,this.charged)
     if(!target) {
-      this.strikeSecondary(damage,volume)
+      this.strikeSecondary(total,volume)
       return
     }
-    const total=damage+(mark ? mark.power*(full?170:64):0)
     this.hitWithPrankster(target,volume,total,label,new Set(),(_model,position)=>{
       if(!mark) return
       prankster.clearMark()
