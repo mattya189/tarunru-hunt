@@ -1,6 +1,6 @@
 import { mimicMaxPoints } from './mimic/combat'
 import { megane } from './mimic/meganesama'
-import { guildQuestAvailable, guildStories, keyCompletion, rankOneCompletion, rankTwoKeyCompletion, type GuildProgress, type GuildQuest, type GuildStory } from './guild'
+import { guildQuestAvailable, guildStories, keyCompletion, type GuildProgress, type GuildQuest, type GuildStory } from './guild'
 import { fieldFor } from './fields'
 import type { MonsterData } from './config'
 import type { Battle } from './battle'
@@ -10,16 +10,17 @@ import { bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './r
 import { clamp } from './math'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
+import { hunterSelection } from './hunter-selection'
 import { controlsGuide } from './controls-guide'
 import { difficultyInfo, quests, questIcons } from './quests'
 import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export type Screen = 'quest-menu' | 'stories' | 'events' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'layout' | 'joystick'
-export type Command = 'quest-menu' | 'normal-entry' | 'guild' | 'guild-detail' | 'start' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
+export type Command = 'quest-menu' | 'normal-entry' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;guildQuest?:GuildQuest;choosingGuildHunter?:boolean;guildResult?:string}
+type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -83,7 +84,7 @@ export class Interface {
     })
     this.panel.addEventListener('click',e => {
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
-      if (!button) return
+      if (!button || button.getAttribute('aria-disabled')==='true') return
       if (button.dataset.story) this.chooseGuildStory(button.dataset.story)
       if (button.dataset.eventQuest) this.chooseEventQuest(button.dataset.eventQuest)
       if (button.dataset.guildView) {
@@ -117,6 +118,7 @@ export class Interface {
   show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, hunter:HunterId='greatsword', clear?:ClearResult, state:MenuState={}) {
     const oldGuildList=this.current==='guild'?this.panel.querySelector<HTMLElement>('.guild-list'):null
     if(oldGuildList?.dataset.scrollKey) this.guildScroll.set(oldGuildList.dataset.scrollKey,oldGuildList.scrollTop)
+    const refreshingHunters=this.current==='hunters' && screen==='hunters'
     this.current=screen
     this.menu.hidden=!screen || screen==='layout' || screen==='intro'
     this.menu.dataset.screen=screen??''
@@ -222,19 +224,28 @@ export class Interface {
     const event=selected?.event
     const reward=event?skinReward(selected.monster.id):undefined
     const progress=state.guildProgress??{rank:1,cleared:[]}
-    const hunterChoices=()=>{
-      const prankster=rankOneCompletion(progress)
-      const mimic=rankTwoKeyCompletion(progress)
-      return `<div class="hunter-choices" aria-label="出撃するキャラクター">
-        <button class="secondary" data-hunter="greatsword">大剣</button>
-        <button class="secondary" data-hunter="flare">フレア（魔法使い）</button>
-        <button class="secondary" data-hunter="reaper">死神</button>
-        <button class="secondary" data-hunter="prankster" ${prankster.complete?'':'disabled'}>スケベなガキ${prankster.complete?'':`<small>MR1 全クリア ${prankster.cleared}/${prankster.total}</small>`}</button>
-        <button class="secondary" data-hunter="mimic" ${mimic.complete?'':'disabled'}>ミミック${mimic.complete?'':`<small>MR2 キー ${mimic.cleared}/${mimic.total}</small>`}</button>
-      </div>`
+    if (screen==='hunters') {
+      const preview=state.previewHunter??hunter
+      const oldRoster=refreshingHunters?this.panel.querySelector('.hunter-roster'):null
+      const oldDetail=refreshingHunters?this.panel.querySelector('.hunter-detail'):null
+      const sameHunter=oldRoster?.querySelector('[aria-pressed="true"]')?.getAttribute('data-hunter')===preview
+      const rosterScroll=oldRoster?.scrollTop??0
+      const detailScroll=oldDetail?.scrollTop??0
+      const active=document.activeElement
+      const focus=refreshingHunters && active instanceof HTMLButtonElement && this.panel.contains(active)
+        ? ['data-hunter','data-skin','data-cmd'].flatMap(attr=>{
+          const value=active.getAttribute(attr)
+          return value?[`[${attr}="${value}"]`]:[]
+        })[0] : undefined
+      this.panel.innerHTML=hunterSelection({
+        hunter:preview,progress,questName:state.guildQuest?.title??selected.name,
+        equippedSkin:state.equippedSkin,changingSkin:state.changingSkin,skinMessage:state.skinMessage,
+      })
+      this.panel.querySelector('.hunter-roster')!.scrollTop=rosterScroll
+      if(sameHunter) this.panel.querySelector('.hunter-detail')!.scrollTop=detailScroll
+      if(focus) this.panel.querySelector<HTMLElement>(focus)?.focus({preventScroll:true})
+      if(!refreshingHunters) this.panel.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
     }
-    if (screen==='hunters') this.panel.innerHTML=`<h2>キャラクターを選ぶ</h2>
-      ${hunterChoices()}<div class="menu-actions">${button('quest','戻る')}</div>`
     if (screen==='guild' && state.guildStory) {
       const story=state.guildStory
       const rank=state.guildRank??progress.rank
@@ -274,14 +285,13 @@ export class Interface {
             </button>`).join('')}
           </div>
           <section class="guild-detail" aria-label="クエスト詳細">
-            ${quest?`${state.choosingGuildHunter?'':`<div class="guild-detail-tabs" role="group" aria-label="依頼詳細の表示">
+            ${quest?`<div class="guild-detail-tabs" role="group" aria-label="依頼詳細の表示">
                 <button class="secondary" data-guild-view="info" aria-controls="guild-info" aria-pressed="true">基本情報</button>
                 <button class="secondary" data-guild-view="brief" aria-controls="guild-brief" aria-pressed="false">依頼文</button>
-              </div>`}
+              </div>
               <div class="guild-detail-copy">
                 <h3>${quest.title}</h3>
-                ${state.choosingGuildHunter?`<p>キャラクターを選んで出撃</p>${hunterChoices()}`:`
-                  <dl id="guild-info" data-guild-content="info">
+                <dl id="guild-info" data-guild-content="info">
                     <div><dt>フィールド</dt><dd>${fieldFor(quest.hunt.monster.fieldId).name}</dd></div>
                     <div><dt>クリア条件</dt><dd>${targets(quest)}を討伐</dd></div>
                     <div><dt>おすすめ</dt><dd>${hunterLabels[quest.recommended]}</dd></div>
@@ -289,10 +299,9 @@ export class Interface {
                   </dl>
                   <div id="guild-brief" data-guild-content="brief" hidden>
                     ${quest.brief.map(paragraph=>`<p>${paragraph}</p>`).join('')}
-                  </div>`}
+                  </div>
               </div>
-              <div class="guild-actions">${state.choosingGuildHunter?button('guild-detail','依頼詳細へ'):
-                button('boss-rankings','世界ランキング')+button('start','出撃',true)}</div>`
+              <div class="guild-actions">${button('boss-rankings','世界ランキング')}${button('start','キャラ選択へ',true)}</div>`
               :'<div class="guild-detail-copy"><p>クエストを選ぶと依頼詳細を表示</p></div>'}
           </section>
         </div>`
@@ -348,7 +357,7 @@ export class Interface {
           ${selected.eventModifier?`<div><dt>個体強化</dt><dd>${selected.eventModifier}</dd></div>`:''}
         </dl>
         ${selected.briefing?`<p class="quest-briefing">${selected.briefing}</p>`:''}
-        <div class="menu-actions compact-actions">${button('start','出撃',true)}${button('quest-guide','攻略')}${button('event','戻る')}</div>`
+        <div class="menu-actions compact-actions">${button('start','キャラ選択へ',true)}${button('quest-guide','攻略')}${button('event','戻る')}</div>`
     }
     if (screen==='quest-guide') {
       this.panel.innerHTML=`
@@ -387,7 +396,7 @@ export class Interface {
       this.panel.innerHTML=`
         <div class="result-heading"><h2>${victory?'討伐成功':'討伐失敗'}</h2>
         <p class="result-target">${selected.name} · ${hunterLabels[hunter]}</p></div>
-        ${event?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">タイトルの「ハンタースキン」で装備できる。</p></div>`:''):
+        ${event?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">出撃前のキャラクター選択で装備できる。</p></div>`:''):
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}

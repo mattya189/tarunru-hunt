@@ -573,10 +573,10 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   margin:0; font-family:inherit; font-weight:700;
   font-size:clamp(20px,5.8dvh,30px); line-height:1.2; letter-spacing:0; text-shadow:none;
 }
-.guild-header button,.guild-actions button,.hunter-choices button {
+.guild-header button,.guild-actions button {
   min-height:38px; padding:5px 10px; letter-spacing:0; line-height:1.3;
 }
-.guild-tabs button:disabled,.hunter-choices button:disabled { opacity:.55; cursor:default; }
+.guild-tabs button:disabled { opacity:.55; cursor:default; }
 .guild-progress {
   margin:0; color:var(--gold); font-size:13px; line-height:1.5;
 }
@@ -625,7 +625,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .guild-detail #guild-brief p { margin-top:9px; }
 .guild-detail :is(h3,p,dl,dd) { margin:0; }
 .guild-detail h3 { color:#fff5df; font-size:clamp(16px,2.5cqw,21px); line-height:1.3; overflow-wrap:break-word; }
-.guild-detail :is(p,dl,.hunter-choices) { margin-top:6px; }
+.guild-detail :is(p,dl) { margin-top:6px; }
 .guild-detail :is(p,dt,dd) { font-size:14px; line-height:1.45; }
 .guild-detail p,.guild-detail dd { color:#eaf0e7; font-weight:400; }
 .guild-detail dl { max-width:none; }
@@ -637,9 +637,6 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .guild-detail dd { overflow-wrap:break-word; }
 .guild-actions { grid-row:3; padding:6px 8px; border-top:1px solid #4d6254; }
 .guild-actions button { flex:1; min-width:0; justify-content:center; font-size:13px; gap:5px; }
-.hunter-choices { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px; }
-.hunter-choices button { overflow-wrap:break-word; }
-.hunter-choices small { display:block; font-size:11px; margin-top:2px; }
 @media (max-height:320px) {
   .guild-actions button,.guild-header button { min-height:34px; }
   .guild-detail :is(p,dt,dd) { font-size:13px; }
@@ -657,4 +654,92 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   max-width:calc(var(--control-size,48px) - 8px);
   overflow-wrap:anywhere;
   line-height:1.1;
+}
+
+#menu[data-screen="hunters"] {
+  background:radial-gradient(ellipse at 16% 0,#303e2e,#161e19 62%,#111814);
+  -webkit-text-size-adjust:100%;
+  text-size-adjust:100%;
+}
+#menu[data-screen="hunters"] .menu-card {
+  width:min(1080px,100%); height:min(650px,100%); overflow:hidden;
+  grid-template-rows:auto minmax(0,1fr) auto;
+  gap:clamp(8px,2dvh,18px); padding:0 clamp(3px,1.2cqw,14px);
+  text-shadow:none;
+}
+.hunter-header {
+  display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap;
+  gap:3px 16px; padding:4px 0 8px; border-bottom:1px solid #656a4e;
+}
+.hunter-header h2 { margin:0; font-size:clamp(20px,5.5dvh,37px); letter-spacing:.025em; }
+.hunter-header p { margin:0; color:#dbbd89; font-size:clamp(11px,1.6cqw,14px); line-height:1.35; }
+.hunter-board {
+  min-height:0; display:grid; align-items:start;
+  grid-template-columns:minmax(0,2fr) minmax(215px,1fr);
+  gap:clamp(8px,1.6cqw,20px);
+}
+.hunter-roster {
+  --tile-height:clamp(72px,30dvh,168px);
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); grid-auto-rows:var(--tile-height);
+  gap:6px; max-height:min(100%,calc(2 * var(--tile-height) + 14px)); min-height:0;
+  overflow-y:auto; overscroll-behavior:contain; padding:4px;
+}
+.hunter-card {
+  position:relative; display:grid; grid-template-rows:minmax(0,1fr) auto;
+  gap:2px; min-width:0; min-height:44px; padding:3px 2px 5px;
+  background:radial-gradient(ellipse at 50% 37%,#485945,#222e26 76%);
+  border:1px solid #596b56; border-radius:6px; isolation:isolate;
+}
+.hunter-card:hover { border-color:#b6b68c; }
+.hunter-card[aria-pressed="true"] {
+  border-color:var(--gold); box-shadow:inset 0 0 0 1px var(--gold);
+  background:radial-gradient(ellipse at 50% 40%,#656344,#373d2c 82%);
+}
+.hunter-card:focus-visible { outline-offset:1px; }
+.hunter-card img { display:block; width:100%; height:100%; object-fit:contain; }
+.hunter-card[data-locked="true"] img { filter:saturate(.45) brightness(.76); }
+.hunter-card small {
+  position:absolute; top:4px; left:4px; padding:2px 3px; border-radius:2px;
+  background:#171b16e8; color:#f3ddbb; font-size:clamp(9px,1cqw,11px);
+}
+.hunter-card > span {
+  align-self:center; font-size:clamp(10px,1.4cqw,14px); font-weight:750;
+  line-height:1.25; overflow-wrap:anywhere;
+}
+.hunter-detail {
+  max-height:100%; min-height:0; overflow-y:auto; overscroll-behavior:contain;
+  padding:clamp(8px,2.1dvh,18px); border:1px solid #596550; border-radius:7px;
+  background:#1e2921; color:#efe8d7;
+}
+.hunter-detail :is(h3,h4,p) { margin:0; }
+.hunter-profile-heading { display:flex; justify-content:space-between; align-items:baseline; flex-wrap:wrap; gap:2px 8px; margin-bottom:5px; }
+.hunter-profile h3 { color:#fff4dc; font-size:clamp(17px,3.5dvh,25px); line-height:1.25; }
+.hunter-profile-heading span,.hunter-profile h4,.hunter-skins legend { color:#edc68c; font-size:clamp(11px,1.4cqw,14px); font-weight:750; }
+.hunter-profile h4 { margin-top:8px; }
+.hunter-detail p { color:#efe8d7; font-size:clamp(11px,1.55cqw,15px); line-height:1.45; }
+.hunter-detail .hunter-lock { margin-top:6px; color:#ffcf99; }
+.hunter-skins {
+  min-inline-size:0; margin:9px 0 0; padding:4px 0 0;
+  border:0; border-top:1px solid #57624e;
+}
+.hunter-skins legend { padding:0 6px 0 0; }
+.hunter-skin-options { display:flex; flex-wrap:wrap; gap:5px; }
+.hunter-skins .hunter-skin {
+  display:grid; align-content:center; justify-items:start; gap:2px;
+  padding:3px 8px; letter-spacing:0; min-height:38px;
+  font-size:clamp(11px,1.4cqw,14px); line-height:1.2; text-align:left;
+}
+.hunter-skin small { color:#ebd0a2; font-size:.85em; }
+.hunter-skin[aria-pressed="true"] { border-color:var(--gold); background:#3c4c34; }
+.hunter-skins .hunter-skin-status { margin-top:4px; }
+.hunter-footer {
+  display:flex; justify-content:space-between; align-items:center;
+  gap:10px; padding-top:6px; border-top:1px solid #656a4e;
+}
+.hunter-footer button { min-height:38px; }
+.hunter-footer .primary { gap:12px; min-width:0; }
+#menu[data-screen="hunters"] button[aria-disabled="true"] { opacity:.64; cursor:default; }
+@media (max-width:560px) {
+  .hunter-board { grid-template-columns:minmax(0,1fr) minmax(165px,44%); }
+  .hunter-roster { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
