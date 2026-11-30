@@ -1,3 +1,4 @@
+import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import { Battle, dodgeTiming, type BossState } from '../battle'
 import type { SoundCue } from '../battle-audio'
@@ -401,7 +402,11 @@ export class KouperBattle extends Battle {
           this.fx.sound(plan.id==='chain'?'paper-pop':cues[plan.id],zone.point,plan.id==='chain'?.78:1)
         }
       }
-      if(this.elapsed<=zone.until+.0001) this.hitZone(zone,attacks[plan.id].name)
+      if(this.elapsed<=zone.until+.0001) this.hitZone(zone,attacks[plan.id].name,undefined,{
+        name:attacks[plan.id].name,windup:plan.windup,shape:zone.end?
+          {kind:'line',range:flatDistance(zone.point,zone.end),halfWidth:zone.radius}:
+          {kind:'circle',radius:zone.radius,distance:flatDistance(plan.origin,zone.point)},
+      })
     }
     while(this.paperEvents<plan.papers.length && this.elapsed+1e-7>=plan.papers[this.paperEvents].placed) {
       this.place(plan.papers[this.paperEvents++])
@@ -584,11 +589,11 @@ export class KouperBattle extends Battle {
     for(const [strike,expiry] of this.spent) if(this.elapsed>expiry) this.spent.delete(strike)
   }
 
-  private hitZone(zone:Zone,label:string,multiplier=this.attackDamageMultiplier) {
+  private hitZone(zone:Zone,label:string,multiplier=this.attackDamageMultiplier,normalImpact?:NormalImpact) {
     if(this.outcome || this.spent.has(zone.strike) || !contains(zone,this.p.x,this.p.z)) return
     this.spent.set(zone.strike,this.elapsed+ultimate.finalAt)
     this.damagePlayer({damage:zone.damage*this.weapon.hp/100,knockdown:zone.knockdown??false},zone.point,
-      multiplier,1,undefined,label)
+      multiplier,1,undefined,label,normalImpact)
   }
 
   private refreshDebug() {

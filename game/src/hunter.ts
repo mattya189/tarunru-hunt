@@ -1,3 +1,4 @@
+import { MimicModel } from './mimic/model'
 import { PranksterModel } from './prankster/model'
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
 import { HunterCostume } from './hunter-costume'
@@ -36,6 +37,7 @@ export class HunterModel {
   private readonly costumes=new Map<string,HunterCostume>()
   private costume?:HunterCostume
   private reaper?:ReaperModel
+  private mimic?:MimicModel
   private pranksterModel?:PranksterModel
   private prankster=false
   private readonly pranksterHand=new Vector3()
@@ -163,10 +165,19 @@ export class HunterModel {
     for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !this.reaper && !active
   }
 
+  equipMimic(active:boolean) {
+    if(active && !this.mimic) {
+      this.mimic=new MimicModel()
+      this.root.add(this.mimic.root)
+    }
+    if(this.mimic) this.mimic.root.visible=active
+  }
+
   showSword(visible:boolean) { this.posture.visible=visible }
   hidePotion() { this.potion.visible=false }
 
   pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false) {
+    if(this.mimic?.root.visible) return this.mimic.pose(state,p,dt,moving)
     const lastStep=Math.floor((this.stride + Math.PI*.5) / Math.PI)
     this.stride += dt * (this.prankster?14.3:11.3)
     const run = state === 'run' ? moving : 0

@@ -1,4 +1,5 @@
 import { firecrackerDash, heavyPellet, PranksterCombat, pranksterWeapon } from './prankster/combat'
+import { biteShape, impactVolume, MimicCombat, mimicCharge, mimicColor, mimicFallbackCost, mimicSkill, mimicWeapon, type NormalImpact } from './mimic/combat'
 import { Vector3 } from 'three'
 import { advancingSlash, greatswordCharge, type Attack, type AttackId, type WeaponData, type WeaponStrike } from './config'
 import type { Arena } from './world'
@@ -91,6 +92,7 @@ export class Battle {
   private magic?: FlareCombat
   reaper?:ReaperCombat
   prankster?:PranksterCombat
+  mimic?:MimicCombat
   private perfectDodgeAwarded=false
   private skillReadyAt = 0
   private skillDirection = new Vector3()
@@ -114,10 +116,12 @@ export class Battle {
     return !this.outcome && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
   }
   get flare() { return this.flareModel ? this.magic : undefined }
-  get weapon() { return this.prankster ? pranksterWeapon : this.baseWeapon }
+  get weapon() { return this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
   private get activeSkill() { return this.flare ? emberHop : this.prankster ? firecrackerDash : advancingSlash }
 
-  selectHunter(model?:FlareModel,reaper?:ReaperModel,prankster=false) {
+  selectHunter(model?:FlareModel,reaper?:ReaperModel,prankster=false,mimic=false) {
+    this.mimic=mimic?new MimicCombat():undefined
+    this.hunter.equipMimic(mimic)
     this.prankster?.reset()
     this.prankster=prankster ? this.prankster ?? new PranksterCombat() : undefined
     this.hunter.equipPrankster(prankster)
@@ -131,7 +135,7 @@ export class Battle {
       this.magic ??= new FlareCombat()
       this.magic.attach(this.fx.root)
     }
-    this.hunter.showSword(!model)
+    this.hunter.showSword(!model && !mimic)
   }
 
   constructor(readonly monster: MonsterModel, readonly hunter: HunterModel, protected arena: Arena, protected fx: Effects, private readonly baseWeapon: WeaponData) {
@@ -160,6 +164,7 @@ export class Battle {
     this.magic?.reset(); this.flareModel?.reset()
     this.reaper?.reset()
     this.prankster?.reset()
+    this.mimic?.reset()
     this.perfectDodgeAwarded=false
     if(this.reaper) this.hunter.reaperBlood=false
     if(this.flareModel) this.flareModel.root.position.y=0
@@ -216,7 +221,8 @@ export class Battle {
       if(this.playerState==='skill') this.plantFirecracker(this.prankster)
       else this.firePellet(this.prankster)
       this.prankster.update(this.elapsed,this.reticleTargets)
-    } else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
+    } else if(this.mimic) this.strikeWithMimic(this.mimic)
+    else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
     else this.strikeMonster()
     if (this.lockedMonster && !this.reticleTargets.includes(this.lockedMonster)) {
       this.lockedMonster = this.defaultLockTarget()
@@ -302,7 +308,7 @@ export class Battle {
         const cast=this.flare?.cast
         return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay)-this.pt):0
       }
-      case 'skill': return Math.max(0,(this.flare?emberHop.duration:this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)-this.pt)
+      case 'skill': return Math.max(0,(this.mimic?.cast?.duration??(this.flare?emberHop.duration:this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter))-this.pt)
       case 'drink': return Math.max(0,healingPotion.duration-this.pt)
       case 'dodge': return Math.max(0,dodgeTiming.duration-this.pt)
       case 'hit': return Math.max(0,this.playerHitDuration-this.pt)
@@ -376,13 +382,14 @@ export class Battle {
       return
     }
     const requestedSkill=input.take('skill')
-    if(this.playerState==='skill' && this.pt+1e-9>=this.activeSkill.duration) {
+    const mimic=this.mimic
+    if(this.playerState==='skill' && this.pt+1e-9>=(mimic?.cast?.duration??this.activeSkill.duration)) {
       this.setPlayer('free')
     }
     const canDodge = this.playerState==='free' || this.playerState==='charge' ||
       (this.playerState==='swing' && this.pt > this.strike.windup+this.strike.active+(this.charged?0:.06)) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
-      (this.playerState==='skill' && !magic && this.pt+1e-9>=(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter))
+      (this.playerState==='skill' && !magic && this.pt+1e-9>=(mimic?.cast?.duration??(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
     if (canDodge && input.take('dodge') && this.useStamina(20)) {
       input.clearCombatBuffer()
       this.startDodge(dir,magnitude)
@@ -392,10 +399,21 @@ export class Battle {
     }
     if (this.playerState==='free') {
       this.guard=input.held('guard') && this.stamina >= 5
-      if (this.guard && !wasGuarding) this.fx.sound('guard-raise',this.p)
-      if (!this.guard && !reaper && requestedSkill && !this.skillCooldown && !this.prankster?.mark) {
+      if (this.guard && !wasGuarding) {
+        this.fx.sound('guard-raise',this.p)
+        mimic?.raiseGuard(this.elapsed)
+      }
+      if (!this.guard && !reaper && requestedSkill && !this.skillCooldown && !this.prankster?.mark &&
+        (!mimic || mimic.stored || this.useStamina(mimicFallbackCost))) {
         input.clearCombatBuffer()
-        this.beginSkill(dir,magnitude)
+        if(mimic) {
+          mimic.beginReturn()
+          this.skillBlocked=false
+          this.skillTargets.clear()
+          this.setPlayer('skill')
+          if(this.lock) this.playerYaw=angle
+          forward(this.playerYaw,this.skillDirection)
+        } else this.beginSkill(dir,magnitude)
       } else {
         if (magnitude>0 || this.lock) {
           const aim=this.lock ? angle : Math.atan2(dir.x,dir.z)
@@ -428,7 +446,12 @@ export class Battle {
         }
       }
     }
-    if (this.playerState==='skill') {
+    if(this.playerState==='skill' && mimic?.cast) {
+      const {windup,duration,lunges}=mimic.cast
+      if(lunges) this.moveSkill(dt,mimicSkill)
+      pose='swing'
+      phase=this.pt<windup?this.pt/windup:1+2*clamp((this.pt-windup)/(duration-windup),0,1)
+    } else if (this.playerState==='skill') {
       this.moveSkill(dt,this.activeSkill)
       if(!magic) {
         pose='swing'
@@ -439,7 +462,7 @@ export class Battle {
       }
     }
     if (this.playerState==='charge') {
-      const charge=this.prankster?heavyPellet:greatswordCharge
+      const charge=mimic?mimicCharge:this.prankster?heavyPellet:greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
       this.moveEntity(this.p,dir,dt*1.1*this.walkingScale,.44,this.m,this.bossGroundRadius)
@@ -536,6 +559,7 @@ export class Battle {
       return
     }
     if (this.hunter.pose(pose,phase,dt,this.combo,magnitude,this.dodgeBack,this.playerState==='skill')) this.fx.sound('footstep',this.p,.75+.25*magnitude)
+    if(mimic) return
     this.previousA.copy(this.bladeA); this.previousB.copy(this.bladeB)
     this.hunter.blade(this.bladeA,this.bladeB)
     if (!this.prankster && pose==='swing' && phase>.98 && phase<1.99) {
@@ -685,6 +709,42 @@ export class Battle {
     if(this.acceptBossDamage() && this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label,0xffaf58,label==='パチンコ' ? .7 : 1)>0) {
       onDamage(target,part.center)
     }
+  }
+
+  private strikeWithMimic(mimic:MimicCombat) {
+    if(this.outcome) return
+    const {cast,origin,end}=mimic
+    origin.copy(this.p).y+=.94
+    if(this.playerState==='skill' && cast && !mimic.spent && this.pt>=cast.windup) {
+      mimic.spent=true
+      const {shape,name,damage}=cast
+      const volume=impactVolume(shape,origin,this.playerYaw,end)
+      this.fx.sound(shape.kind==='line'?'magic-shot':'beast-swipe',origin)
+      if(shape.kind==='line') this.fx.pellet(origin,end,true,mimicColor,shape.halfWidth)
+      else if(shape.kind==='circle') {
+        end.y=this.arena.height(end.x,end.z)
+        this.fx.ring(end,.25,shape.radius,.4,mimicColor)
+        this.fx.burst(end,mimicColor,true,.75)
+      } else {
+        forward(this.playerYaw,end).multiplyScalar(shape.range*.55).add(origin)
+        this.fx.burst(end,mimicColor,damage>=80,.50)
+      }
+      // The circle hit test shares the visual's center, including its terrain height.
+      this.hitWithMimic(volume,damage,name,true)
+    } else if(this.playerState==='swing' && !this.struck &&
+      this.pt>=this.strike.windup && this.pt<=this.strike.windup+this.strike.active) {
+      const volume=impactVolume(biteShape,origin,this.playerYaw,end)
+      this.struck=this.hitWithMimic(volume,this.strike.damage*this.power,this.charged?'大噛みつき':'噛みつき',false)
+    }
+  }
+
+  private hitWithMimic(volume:HitVolume,damage:number,name:string,area:boolean) {
+    if(!area) this.skillTargets.clear()
+    if(this.strikeSecondary(damage,volume,area,this.skillTargets,name) && !area) return true
+    const best=this.usesPrimaryHurtbox?this.findStrike(this.monster,volume):undefined
+    if(!best) return false
+    if(this.acceptBossDamage()) this.applyMonsterHit(best,Math.round(damage*best.config.multiplier),name,mimicColor)
+    return true
   }
 
   private strikeWithAdvancingSlash() {
@@ -1088,7 +1148,12 @@ export class Battle {
         break
       }
     }
-    if (dangerous && !this.attackHit && this.damagePlayer(a,source)) this.attackHit=true
+    if (dangerous && !this.attackHit) {
+      const shape:NormalImpact['shape']=a.id==='rush'?{kind:'line',range:14*a.active,halfWidth:a.range}:
+        a.id==='swipe'?{kind:'arc',range:a.range,halfAngle:1.51}:{kind:'circle',radius:a.range}
+      const normalImpact=a.id==='special'?undefined:{name:a.label,windup:a.windup,shape}
+      if(this.damagePlayer(a,source,undefined,1,undefined,'',normalImpact)) this.attackHit=true
+    }
     if (t>=1 && !this.outcome) {
       const chain=this.rage && ++this.rageSequence%3===0 && a.id!=='special'
       this.recoveryDuration=chain ? this.monster.data.rage.chainDelay : a.recovery/tempo
@@ -1132,8 +1197,9 @@ export class Battle {
     multiplier = this.attackDamageMultiplier, damageScale = 1,
     guardEffect?: { push: number } | 'ignore-hit-immunity' | 'status-expiry',
     sourceLabel = '',
+    normalImpact?:NormalImpact,
   ):false | 'guarded' | 'hit' {
-    if(this.playerHost) return !this.playerHost.outcome && this.playerHost.resolvePlayerDamage(a,source,multiplier,damageScale,guardEffect,sourceLabel)
+    if(this.playerHost) return !this.playerHost.outcome && this.playerHost.resolvePlayerDamage(a,source,multiplier,damageScale,guardEffect,sourceLabel,normalImpact)
     const ignoreHitImmunity=guardEffect==='ignore-hit-immunity'
     const statusExpiry=guardEffect==='status-expiry'
     const guardResponse=typeof guardEffect==='object'?guardEffect:undefined
@@ -1168,6 +1234,10 @@ export class Battle {
     this.hitPoint.copy(this.p); this.hitPoint.y+=1.55
     this.fx.hit(this.hitPoint,damage,guarded?(sourceLabel?'防御 · '+sourceLabel:'防御'):sourceLabel,guarded?0xffdb9b:0xff7f69,a.knockdown&&!guarded,true,guarded?'guard-hit':'hit-player')
     if(this.hp<=0) { this.outcome='failure'; this.callout='力尽きた' }
+    else if(guarded && normalImpact && this.mimic?.capture(normalImpact,impactDamage,this.elapsed)) {
+      this.fx.ring(this.p,.25,1.65,.38,mimicColor)
+      this.fx.sound('magic-charge',this.p)
+    }
     return guarded?'guarded':'hit'
   }
 }

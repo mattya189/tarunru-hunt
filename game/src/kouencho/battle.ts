@@ -1,3 +1,4 @@
+import type { NormalImpact } from '../mimic/combat'
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import type { WeaponData } from '../config'
@@ -296,7 +297,7 @@ export class KouenchoBattle extends Battle {
       if(this.diveRange>0 && !this.contacted &&
         pointSegmentSquared(this.playerCenter,this.previous,this.ground)<=diveHalfWidth**2) {
         this.contacted=true
-        this.hurt(fireAttacks.dive.damage,this.previous)
+        this.hurt('dive',this.previous)
       }
       this.wingFire(14,.30,.25,1.55)
       if(distance>=this.diveRange && progress<1) this.recover()
@@ -305,7 +306,7 @@ export class KouenchoBattle extends Battle {
       this.wingFire(13,.26,.24,.62)
       if(!this.contacted && flatDistance(this.m,this.p)<=fireAttacks.spin.range) {
         this.contacted=true
-        this.hurt(fireAttacks.spin.damage,this.m)
+        this.hurt('spin',this.m)
       }
     } else if(id==='feathers') this.dropFeathers(progress)
     else if(id==='breath') {
@@ -315,7 +316,7 @@ export class KouenchoBattle extends Battle {
       const distance=flatDistance(this.aimOrigin,this.p)
       if(!this.contacted && distance<=move.range &&
         (distance<.18 || Math.abs(wrap(yawTo(this.aimOrigin,this.p)-this.heading))<=breathHalfAngle)) {
-        this.contacted=this.hurt(move.damage,this.aimOrigin)
+        this.contacted=this.hurt('breath',this.aimOrigin)
       }
     }
   }
@@ -356,7 +357,7 @@ export class KouenchoBattle extends Battle {
       this.playerCenter.copy(this.p).y+=.92
       if(shot.age*shotSpeed>range || Math.hypot(shot.position.x,shot.position.z)>this.arena.radius) shot.active=false
       else if(pointSegmentSquared(this.playerCenter,shot.from,shot.position)<=.58**2) {
-        this.hurt(fireAttacks.shot.damage,shot.from)
+        this.hurt('shot',shot.from)
         this.fx.burst(shot.position,0xffa035,false,.26)
         shot.active=false
       }
@@ -397,7 +398,7 @@ export class KouenchoBattle extends Battle {
         this.fx.ring(mark.center,.42,featherRadius,.33,0xffa434)
         this.fx.burst(mark.center,fireColor,true,.56)
         this.fx.sound('thorn-explode',mark.center,.83)
-        if(flatDistance(mark.center,this.p)<=featherRadius) this.hurt(fireAttacks.feathers.damage,mark.center)
+        if(flatDistance(mark.center,this.p)<=featherRadius) this.hurt('feathers',mark.center)
       }
     }
   }
@@ -452,7 +453,7 @@ export class KouenchoBattle extends Battle {
     const after=flatDistance(this.p,this.waveStart)-radius
     if(Math.min(before,after)>fireWave.halfWidth || Math.max(before,after)<-fireWave.halfWidth) return
     this.waveResolved=true
-    this.hurt(fireWave.damage,this.waveStart,true)
+    this.hurt('wave',this.waveStart)
   }
 
   private bodyFire(count: number,spread: number,size: number) {
@@ -470,10 +471,17 @@ export class KouenchoBattle extends Battle {
     }
   }
 
-  private hurt(damage: number,source: Vector3,ignoreHitImmunity=false) {
+  private hurt(id:FireAttack|'wave',source:Vector3) {
     if(this.outcome) return false
-    return this.damagePlayer({damage,knockdown:false},source,this.weapon.hp/100*(this.rage?ragePower:1),1,
-      ignoreHitImmunity?'ignore-hit-immunity':undefined)
+    const multiplier=this.weapon.hp/100*(this.rage?ragePower:1)
+    if(id==='wave') return this.damagePlayer({damage:fireWave.damage,knockdown:false},source,multiplier,1,'ignore-hit-immunity')
+    const move=fireAttacks[id]
+    const shape:NormalImpact['shape']=id==='breath'?{kind:'arc',range:move.range,halfAngle:breathHalfAngle}:
+      id==='spin'?{kind:'circle',radius:move.range}:
+      id==='feathers'?{kind:'circle',radius:featherRadius,distance:flatDistance(this.m,source)}:
+      {kind:'line',range:move.range,halfWidth:id==='dive'?diveHalfWidth:.55}
+    return this.damagePlayer({damage:move.damage,knockdown:false},source,multiplier,1,undefined,'',
+      {name:move.label,windup:move.windup,shape})
   }
 
   private recover() {

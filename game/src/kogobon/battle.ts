@@ -142,7 +142,11 @@ export class KogobonBattle extends Battle {
       : this.impactCenter
     this.damagePlayer(
       { damage: Math.round(this.weapon.hp * attack.damagePercent / 100), knockdown: false },
-      source, 1, 1, { push: attack.push },
+      source, 1, 1, { push: attack.push }, '', {
+        name:attack.label,windup:attack.windup,
+        shape:id==='scream'?{kind:'arc',range:attack.radius,halfAngle:attack.halfAngle}:
+          {kind:'circle',radius:attack.radius,distance:id==='jump'?jumpRange*.55:0},
+      },
     )
   }
 }

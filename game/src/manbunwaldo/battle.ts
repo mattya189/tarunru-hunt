@@ -1,3 +1,4 @@
+import type { NormalImpact } from '../mimic/combat'
 import { Triangle, Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, mix, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
@@ -655,8 +656,13 @@ export class ManbunwaldoBattle extends Battle {
     const damage = amount * this.weapon.hp / 100
     const isTurn = index === turnImpact
     const caption = name ?? (isTurn ? '尾の回り込み' : label(token.id, token.ice))
+    const shape:NormalImpact['shape']=token.id==='breath'?{kind:'arc',range:rangeBreath,halfAngle:breathAngle}:
+      token.id==='spin'?{kind:'circle',radius:rangeSpin}:
+      {kind:'line',range:6.55,halfWidth:.82}
+    const copyable=token.id==='breath' || token.id==='spin'&&!isTurn || token.id==='thrust'
     const result = this.resolvePlayerDamage({ damage, knockdown, lightReaction: token.id === 'double' && !isTurn ? tailTap : undefined },
-      source, token.ice ? 1.13 : 1, 1, undefined, caption)
+      source, token.ice ? 1.13 : 1, 1, undefined, caption,
+      copyable?{name:caption,windup:duration(token.id,'wind',token.ice),shape}:undefined)
     if (!result) return
     token.hits.add(index)
     token.damaged = true
