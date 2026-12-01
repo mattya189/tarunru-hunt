@@ -25,7 +25,7 @@ export const battleStep = 1/60
 export const dodgeTiming = { duration: .59, invincibleFrom: .016, invincibleFor: .275, slowdown: .66 }
 const staminaRecovery = { delay:.68, normalRate:24, guardRate:20, guardDuration:1.5 }
 const guardStaminaCost = .4
-const justGuard = { window:.22, staminaCost:.10, damageFactor:.5, color:0xa6efff }
+const justGuard = { window:.22, missCooldown:.25, staminaCost:.10, damageFactor:.5, color:0xa6efff }
 const guardBreakDuration = 1.1
 const rollTravelTime = Array.from({length:Math.ceil(dodgeTiming.duration/battleStep)+1},(_,tick)=>
   (1-dodgeTiming.slowdown*Math.min(1,tick*battleStep/dodgeTiming.duration))*battleStep
@@ -60,7 +60,8 @@ export class Battle {
   private staminaDelay = 0
   private guardRecoveryUntil = 0
   private guard = false
-  private guardPressedAt = -Infinity
+  private justGuardUntil = -Infinity
+  private justGuardReadyAt = 0
   private combo = 0
   private charged = false
   private power = 1
@@ -165,7 +166,8 @@ export class Battle {
     this.chargeValue=this.attackCount=this.rageSequence=this.waveTime=this.milestone=0
     this.lastAttack=undefined; this.attack=undefined
     this.charged=this.struck=this.attackLocked=this.attackHit=this.guard=false
-    this.guardPressedAt=-Infinity
+    this.justGuardUntil=-Infinity
+    this.justGuardReadyAt=0
     this.callout=''; this.reverseMovement=0; this.cooldowns={swipe:0,rush:1,spin:2,leap:3,special:6}
     this.skillReadyAt=0
     this.skillTargets.clear()
@@ -381,6 +383,11 @@ export class Battle {
       this.arena.resolve(pos,radius)
     }
   }
+  private missJustGuard(time=this.elapsed) {
+    if(this.justGuardUntil===-Infinity) return
+    this.justGuardReadyAt=time+justGuard.missCooldown
+    this.justGuardUntil=-Infinity
+  }
   private updatePlayer(dt: number,input: Controls,viewYaw: number) {
     input.movement(this.move)
     if(this.reverseMovement>0) { this.move.x*=-1; this.move.y*=-1 }
@@ -398,8 +405,11 @@ export class Battle {
     let pose: HunterPose='idle', phase=0
     const wasGuarding=this.guard
     const guardPressed=input.take('guard')
+    const guardHeld=input.held('guard')
     this.guard=false
-    if(!wasGuarding || !input.held('guard')) this.guardPressedAt=-Infinity
+    if(this.elapsed>this.justGuardUntil+1e-9) this.missJustGuard(this.justGuardUntil)
+    // A fresh press implies the old one was released, even between simulation steps.
+    else if(!wasGuarding || !guardHeld || guardPressed || this.playerState!=='free') this.missJustGuard()
     this.chargeValue=0
     if (this.drinking) {
       input.clearCombatBuffer()
@@ -435,8 +445,10 @@ export class Battle {
     }
     if (this.playerState==='free') {
       // Even a tap that starts and ends between simulation steps can guard that step.
-      this.guard=(input.held('guard') || guardPressed) && this.stamina>0
-      if (this.guard && guardPressed) this.guardPressedAt=this.elapsed
+      this.guard=(guardHeld || guardPressed) && this.stamina>0
+      if (this.guard && guardPressed && this.elapsed+1e-9>=this.justGuardReadyAt) {
+        this.justGuardUntil=this.elapsed+(mimic?mimicGuardWindow:justGuard.window)
+      }
       if (this.guard && !wasGuarding) {
         this.fx.sound('guard-raise',this.p)
       }
@@ -484,6 +496,7 @@ export class Battle {
         }
       }
     }
+    if(!this.guard) this.missJustGuard()
     if(this.playerState==='skill' && mimic) {
       pose='swing'
       phase=3*clamp(this.pt/mimicCastDuration,0,1)
@@ -1292,11 +1305,11 @@ export class Battle {
     if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
     const toward=yawTo(this.p,source)
     const guarded=!statusExpiry && !a.unblockable && this.guard && this.stamina>0 && Math.abs(wrap(toward-this.playerYaw))<=1.30
-    const precise=guarded && this.elapsed-this.guardPressedAt<=(this.mimic?mimicGuardWindow:justGuard.window)+1e-9
+    const precise=guarded && this.elapsed<=this.justGuardUntil+1e-9
     let guardBreak=false
     if (guarded) {
       // One precisely timed hit per press, even if some attacks ignore hit immunity.
-      this.guardPressedAt=-Infinity
+      if(precise) this.justGuardUntil=-Infinity
       this.stamina=Math.max(0,this.stamina-this.weapon.stamina*(precise?justGuard.staminaCost:guardStaminaCost))
       this.staminaDelay=staminaRecovery.delay
       this.guardRecoveryUntil=this.elapsed+this.staminaDelay+staminaRecovery.guardDuration

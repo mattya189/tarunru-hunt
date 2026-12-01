@@ -51,6 +51,51 @@ try {
     const followup = hit({}, 'ignore-hit-immunity')
     reset()
     key('keydown')
+    tick()
+    hit()
+    key('keyup')
+    key('keydown')
+    tick()
+    const rearmAfterSuccess = hit({}, 'ignore-hit-immunity')
+    const afterMiss = (wait, mimic = false) => {
+      reset(mimic)
+      touch('pointerdown')
+      tick()
+      touch('pointerup')
+      touch('pointerdown')
+      tick() // Release and re-press in a single frame must still count as a miss.
+      if (wait === 0) return hit()
+      for (let i = 1; i < wait; i++) {
+        touch('pointerup')
+        touch('pointerdown')
+        tick()
+      }
+      touch('pointerup')
+      touch('pointerdown')
+      tick()
+      return hit()
+    }
+    const spamFirst = afterMiss(0)
+    const spamDuringCooldown = afterMiss(14)
+    const spamAfterCooldown = afterMiss(15)
+    const mimicSpamDuringCooldown = afterMiss(14, true)
+    const mimicSpamAfterCooldown = afterMiss(15, true)
+    const afterTimeout = (wait, repress = true) => {
+      reset()
+      key('keydown')
+      tick(wait)
+      if (repress) {
+        key('keyup')
+        key('keydown')
+      }
+      tick()
+      return hit()
+    }
+    const timeoutLock = afterTimeout(28)
+    const timeoutRecovered = afterTimeout(29)
+    const timeoutStillHeld = afterTimeout(30, false)
+    reset()
+    key('keydown')
     tick(14)
     key('keydown', true)
     touch('pointerdown')
@@ -109,6 +154,8 @@ try {
     }
     return {
       just, followup, held, tapped, cancelled, behind, unblockable, status, minimum, broken, mimic, mimicExpired,
+      rearmAfterSuccess, spamFirst, spamDuringCooldown, spamAfterCooldown, mimicSpamDuringCooldown, mimicSpamAfterCooldown,
+      timeoutLock, timeoutRecovered, timeoutStillHeld,
       maxStamina: greatsword.stamina,
     }
   })
@@ -116,6 +163,13 @@ try {
   assert.deepEqual(just, { result: 'guarded', damage: 6, label: 'ジャストガード', sound: 'just-guard', cost: maxStamina * .1 })
   assert.deepEqual(held, { result: 'guarded', damage: 12, label: '防御', sound: 'guard-hit', cost: maxStamina * .4 })
   assert.deepEqual(followup, held)
+  assert.deepEqual(results.rearmAfterSuccess, just)
+  for (const name of ['spamFirst', 'spamDuringCooldown', 'mimicSpamDuringCooldown', 'timeoutLock', 'timeoutStillHeld']) {
+    assert.deepEqual(results[name], held, name)
+  }
+  for (const name of ['spamAfterCooldown', 'mimicSpamAfterCooldown', 'timeoutRecovered']) {
+    assert.deepEqual(results[name], just, name)
+  }
   assert.equal(tapped.sound, 'just-guard')
   assert.equal(tapped.damage, 2)
   for (const hit of [cancelled, behind, unblockable, status]) {
