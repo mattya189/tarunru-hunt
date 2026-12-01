@@ -12,15 +12,15 @@ import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
 import { mountControlsGuide } from './controls-guide'
-import { difficultyInfo, quests, questIcons, veteranQuest } from './quests'
+import { difficultyInfo, onslaughtQuests, quests, questIcons, veteranQuest } from './quests'
 import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'quest-menu' | 'stories' | 'events' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick'
-export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick'
+export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick'
+export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:boolean;extraWon?:boolean}
+type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:boolean;extraHunt?:boolean;extraWon?:boolean}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -73,7 +73,7 @@ export class Interface {
   private closeControlsGuide?:()=>void
   private cache = new Map<HTMLElement,string>()
 
-  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseEventQuest:(id:string)=>void) {
+  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseSpecialQuest:(id:string)=>void) {
     document.documentElement.classList.toggle('coarse',coarse)
     this.panel.addEventListener('input',event=>{
       const slider=event.target as HTMLInputElement
@@ -87,7 +87,8 @@ export class Interface {
       const button=(e.target as HTMLElement).closest<HTMLButtonElement>('button')
       if (!button || button.getAttribute('aria-disabled')==='true') return
       if (button.dataset.story) this.chooseGuildStory(button.dataset.story)
-      if (button.dataset.eventQuest) this.chooseEventQuest(button.dataset.eventQuest)
+      if (button.dataset.eventQuest) this.chooseSpecialQuest(button.dataset.eventQuest)
+      if (button.dataset.onslaughtQuest) this.chooseSpecialQuest(button.dataset.onslaughtQuest)
       if (button.dataset.guildView) {
         const detail=button.closest('.guild-detail')!
         for(const tab of detail.querySelectorAll<HTMLButtonElement>('[data-guild-view]')) {
@@ -185,6 +186,7 @@ export class Interface {
       <h2>クエスト</h2>
       <div class="difficulty-list quest-modes">
         <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>ストーリーを選ぶ</span></button>
+        <button class="secondary difficulty-button" data-cmd="onslaught"><strong>絶望襲来</strong><span>高難度討伐・タイムランキング</span></button>
         <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>特別な討伐依頼・クリア報酬</span></button>
       </div>
       <div class="menu-actions">${button('title','戻る')}</div>`
@@ -194,6 +196,15 @@ export class Interface {
         ${quests.filter(quest=>quest.event).map(quest=>`<button class="secondary difficulty-button" data-event-quest="${quest.monster.id}">
           <strong>${difficultyInfo[quest.difficulty].name} ${quest.name}</strong>
           <span>${(quest.targets??[quest.monster.name]).join('・')} · ${fieldFor(quest.monster.fieldId).name}</span>
+        </button>`).join('')}
+      </div>
+      <div class="menu-actions">${button('quest-menu','戻る')}</div>`
+    if (screen==='onslaughts') this.panel.innerHTML=`
+      <h2>絶望襲来</h2>
+      <div class="difficulty-list">
+        ${onslaughtQuests.map(quest=>`<button class="secondary difficulty-button" data-onslaught-quest="${quest.monster.id}" data-difficulty="${quest.difficulty}" ${state.extraWon?'':'disabled'}>
+          <strong>${difficultyInfo[quest.difficulty].name} ${quest.name}</strong>
+          <span>${state.extraWon?fieldFor(quest.monster.fieldId).name:'解放条件：エクストラクエストで歴戦のレボテンシを討伐'}</span>
         </button>`).join('')}
       </div>
       <div class="menu-actions">${button('quest-menu','戻る')}</div>`
@@ -223,8 +234,9 @@ export class Interface {
         ? `<span class="quest-icon duo-quest-icon" aria-hidden="true"><img src="${first}" alt=""><img src="${second}" alt=""></span>`
         : `<img class="quest-icon" src="${first}" alt="">`
     }
-    const extra=this.data.id===veteranQuest.monster.id
-    const selected=extra?veteranQuest:quests.find(quest=>quest.monster.id===this.data.id)!
+    const extra=state.extraHunt
+    const veteran=this.data.id===veteranQuest.monster.id
+    const selected=veteran?veteranQuest:quests.find(quest=>quest.monster.id===this.data.id)!
     const event=selected?.event
     const reward=event?skinReward(selected.monster.id):undefined
     const progress=state.guildProgress??{rank:1,cleared:[]}
@@ -319,7 +331,7 @@ export class Interface {
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
           ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
-            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${quests.filter(quest=>!quest.event).map(quest=>
+            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(quest=>!quest.event),...onslaughtQuests].map(quest=>
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
           <span class="player-count-note">${count(selected.monster.id)} · 自分を除く</span>
         </div>
@@ -352,7 +364,7 @@ export class Interface {
     }
     if (screen==='quest') {
       this.panel.innerHTML=`
-        <div class="quest-heading">${icon(selected)}<div><span class="quest-level">イベントクエスト · ${difficultyInfo[selected.difficulty].name}</span><h2>${selected.name}</h2></div></div>
+        <div class="quest-heading">${icon(selected)}<div><span class="quest-level">${veteran?'絶望襲来':'イベントクエスト'} · ${difficultyInfo[selected.difficulty].name}</span><h2>${selected.name}</h2></div></div>
         <dl class="quest-facts">
           <div><dt>狩場</dt><dd>${fieldFor(selected.monster.fieldId).name}</dd></div>
           ${selected.targets?`<div><dt>討伐対象</dt><dd>${selected.targets.join('・')}</dd></div>`: ''}
@@ -361,7 +373,7 @@ export class Interface {
           ${selected.eventModifier?`<div><dt>個体強化</dt><dd>${selected.eventModifier}</dd></div>`:''}
         </dl>
         ${selected.briefing?`<p class="quest-briefing">${selected.briefing}</p>`:''}
-        <div class="menu-actions compact-actions">${button('start','キャラ選択へ',true)}${button('quest-guide','攻略')}${button('event','戻る')}</div>`
+        <div class="menu-actions compact-actions">${button('start','キャラ選択へ',true)}${button('quest-guide','攻略')}${veteran?button('boss-rankings','ランキング'):''}${button(veteran?'onslaught':'event','戻る')}</div>`
     }
     if (screen==='quest-guide') {
       this.panel.innerHTML=`
@@ -411,7 +423,7 @@ export class Interface {
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}
         ${victory && !extra && state.guildQuest?.report?`<p class="result-record">${state.guildQuest.report}</p>`:''}
-        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):button('quest-menu','選択へ')}${victory&&!event&&!extra?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
+        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):veteran?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&!event&&!extra?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
         ${victory&&!event&&!extra?'<div id="ranking-result"></div>':''}`
     }
     if (screen==='victory' && !event && !extra) void this.showRankingResult(select('ranking-result'),run,result)

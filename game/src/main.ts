@@ -18,7 +18,7 @@ import { Effects } from './effects'
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { defaultFieldId, fieldFor, type FieldId } from './fields'
-import { quests } from './quests'
+import { onslaughtQuests, quests } from './quests'
 import { tarunruVariant } from './starfell/config'
 import { StarfellBattle } from './starfell/battle'
 import { EmperorBattle } from './emperor/battle'
@@ -88,7 +88,7 @@ let screen: Screen | null='loading'
 let helpFrom: Screen='title'
 let settingsFrom: 'title' | 'paused'='title'
 let wideTouch=false
-let rankingFrom: 'title' | 'guild' | 'victory'='title'
+let rankingFrom: 'title' | 'guild' | 'quest' | 'victory'='title'
 let selectedMonster=tidebeast
 let guildProgress=readGuildProgress()
 let guildRank=guildProgress.rank
@@ -96,7 +96,8 @@ let guildStory:GuildStory|undefined
 let guildQuest:GuildQuest|undefined
 let guildResult=''
 let extraOffered=false
-const extraActive=()=>selectedMonster.id===veteran.id
+let extraHunt=false
+const selectedOnslaught=()=>onslaughtQuests.some(quest=>quest.monster.id===selectedMonster.id)
 let handledEventVictory=false
 const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
 let equippedSkin=savedSkin()
@@ -133,7 +134,7 @@ let partnerShadows:ContactShadow[]
 let dirty=true, frameCount=0
 let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
-const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseEventQuest)
+const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseSpecialQuest)
 ui.show(screen,quality)
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
 const controlsLayout=new ControlLayout(() => switchTo('control-menu'),joystickPreferences,joystick)
@@ -167,9 +168,9 @@ function switchTo(next: Screen | null) {
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered,extraWon:extraQuestWon()})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered,extraHunt,extraWon:extraQuestWon()})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -329,9 +330,11 @@ function chooseHunter(value:string) {
   previewHunter=value
   switchTo('hunters')
 }
-function chooseEventQuest(id:string) {
-  if(screen!=='events' || !landscape.matches) return
-  const quest=quests.find(candidate=>candidate.event && candidate.monster.id===id)
+function chooseSpecialQuest(id:string) {
+  if(!landscape.matches) return
+  const available=screen==='onslaughts' && extraQuestWon()?onslaughtQuests:
+    screen==='events'?quests.filter(quest=>quest.event):[]
+  const quest=available.find(candidate=>candidate.monster.id===id)
   if(!quest) return
   selectedMonster=quest.monster
   ui.selectMonster(selectedMonster)
@@ -431,10 +434,11 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   if(!landscape.matches) return
   if(mode==='extra' ? screen!=='victory' || !extraOffered || !guildQuest :
     mode==='start' ? screen!=='hunters' || changingSkin :
-    extraActive() || screen!=='paused' && screen!=='victory' && screen!=='failure') return
+    extraHunt || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
   if(hunterUnlockHint(hunterId,guildProgress)) return
   const pendingExtra=mode==='extra'?guildQuest:undefined
+  if(!guildQuest && selectedOnslaught() && !extraQuestWon()) return
   if(pendingExtra) {
     selectedMonster=veteran
     ui.selectMonster(veteran)
@@ -459,7 +463,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
-    if(selectedMonster.id===revotenshi.id || extraActive()) voiceCues.push(...Object.values(revotenshiVoices))
+    if(selectedMonster.id===revotenshi.id || selectedMonster.id===veteran.id) voiceCues.push(...Object.values(revotenshiVoices))
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
@@ -482,6 +486,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       return
     }
     if(!isLoading()) return
+    extraHunt=!!pendingExtra
     if(battle!==next) {
       battle.reset()
       battle.selectHunter()
@@ -504,23 +509,24 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(shot) await playMonsterIntro(shot)
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=selectedEvent()||extraActive()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=selectedEvent()||extraHunt?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
-    huntStarted=selectedEvent()||extraActive()?undefined:performance.now()
+    huntStarted=selectedEvent()||extraHunt?undefined:performance.now()
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
   } catch(error) { fail(error) }
 }
 function leaveExtra() {
-  if(extraActive() && guildQuest) {
+  if(extraHunt && guildQuest) {
     battle.reset()
     selectedMonster=guildQuest.hunt.monster
     ui.selectMonster(selectedMonster)
   }
+  extraHunt=false
   extraOffered=false
 }
 
@@ -546,7 +552,8 @@ function command(action: Command) {
       switchTo('title')
       break
     case 'quest-menu':
-      if(!changingSkin && (screen==='title' || screen==='stories' || screen==='events' || screen==='quest' || screen==='victory' || screen==='failure')) {
+      if(!changingSkin && (screen==='title' || screen==='stories' || screen==='events' || screen==='onslaughts' || screen==='quest' || screen==='victory' || screen==='failure')) {
+        leaveExtra()
         guildQuest=undefined
         switchTo('quest-menu')
       }
@@ -557,6 +564,9 @@ function command(action: Command) {
         guildQuest=undefined
         switchTo('stories')
       }
+      break
+    case 'onslaught':
+      if(screen==='quest-menu' || screen==='quest' || (screen==='victory' || screen==='failure') && selectedOnslaught() && !extraHunt) switchTo('onslaughts')
       break
     case 'event':
       if(screen==='quest-menu' || screen==='quest') switchTo('events')
@@ -586,7 +596,8 @@ function command(action: Command) {
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
-      if(screen==='title' || screen==='guild' && guildQuest || screen==='victory' && !selectedEvent() && !extraActive()) {
+      if(screen==='title' || screen==='guild' && guildQuest || screen==='quest' && selectedOnslaught() ||
+        screen==='victory' && !selectedEvent() && !extraHunt) {
         rankingFrom=screen
         switchTo(action)
       }
@@ -594,7 +605,7 @@ function command(action: Command) {
     case 'ranking-back': switchTo(rankingFrom); break
     case 'start':
       if((screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress)) ||
-        (screen==='quest' && selectedEvent())) openHunterSelection()
+        (screen==='quest' && (selectedEvent() || selectedOnslaught() && extraQuestWon()))) openHunterSelection()
       break
     case 'deploy': void startHunt(); break
     case 'retry': void startHunt('retry'); break
@@ -716,10 +727,10 @@ function frame(now: number) {
       clearEvent(battle.questData.id)
       handledEventVictory=true
     }
-    if(battle.outcome==='victory' && extraActive() && !guildResult) {
-      guildResult=rewardExtraQuest()?'称号獲得 · 歴戦の翼を越えし者':'討伐完了 · 称号を保存できなかった'
+    if(battle.outcome==='victory' && extraHunt && !guildResult) {
+      guildResult=rewardExtraQuest()?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'討伐完了 · 称号を保存できなかった'
     }
-    if(battle.outcome==='victory' && guildQuest && !extraActive() && !guildResult) {
+    if(battle.outcome==='victory' && guildQuest && !extraHunt && !guildResult) {
       const rank=guildProgress.rank
       const alreadyUnlocked=rankOneCompletion(guildProgress).complete
       const mimicUnlocked=rankTwoKeyCompletion(guildProgress).complete

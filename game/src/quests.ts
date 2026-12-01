@@ -49,6 +49,8 @@ export const veteranQuest: HuntQuest = {
   advice:['先に持ち上げた翼を見て射線の横へ。二発目は逆の翼から来る。','翼を畳んだ後や着地で体勢を崩した時が反撃の好機。'],
 }
 
+export const onslaughtQuests: readonly HuntQuest[] = [veteranQuest]
+
 export const quests: readonly HuntQuest[] = [
   {
     monster: sabottenanbon, name: 'サボッテンアンボン（通常）', difficulty: 1, icon: 'sabottenanbon',
