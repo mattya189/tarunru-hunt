@@ -61,7 +61,7 @@ import type { MonsterIntro } from './monster-intro'
 import { RavenBattle } from './raven/battle'
 import { raven } from './raven/config'
 import { KouenchoBattle } from './kouencho/battle'
-import { kouencho } from './kouencho/config'
+import { kouencho, kouenchoVoices } from './kouencho/config'
 import { WandaBattle } from './wanda/battle'
 import { wanda } from './wanda/config'
 import { checkForAppUpdate } from './app-update'
@@ -112,7 +112,9 @@ let reaperModel:ReaperModel|undefined
 let huntStarted: number | undefined
 let clearResult: ClearResult | undefined
 let startCuePending=false
+let kouenchoOpeningPending=false
 const introLoaders = new Map([
+  [kouencho.id, async (): Promise<MonsterIntro> => new (await import('./kouencho/intro')).KouenchoIntro()],
   [kogobon.id, async (): Promise<MonsterIntro> => (await import('./kogobon/intro')).KogobonIntro.create()],
   [sabottenanbon.id, async (): Promise<MonsterIntro> => (await import('./sabottenanbon/intro')).SabottenanbonIntro.create()],
 ])
@@ -159,11 +161,12 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden) joystickE
 const atTitle=()=>screen==='title'
 const isLoading=()=>screen==='loading'
 
-function switchTo(next: Screen | null) {
+function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>[0]) {
   if(next===null && landscape.matches) audio.resume()
   else {
     audio.pauseMusic()
-    audio.stopEffects(next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined)
+    audio.stopEffects(keepCue, next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined,
+      next==='paused' || next==='settings' || next==='layout'?kouenchoVoices.intro:undefined)
   }
   screen=next
   input.clear(); input.reaperMode=!!battle?.reaper; input.enabled=next===null && landscape.matches
@@ -194,6 +197,10 @@ function playStartCue() {
   if (screen!==null || !landscape.matches || !startCuePending) return
   startCuePending=false
   audio.play('quest-start')
+  if(kouenchoOpeningPending) {
+    kouenchoOpeningPending=false
+    audio.play(kouenchoVoices.intro)
+  }
 }
 function arenaFor(id?:FieldId) {
   const config=fieldFor(id)
@@ -427,7 +434,7 @@ function playMonsterIntro(shot: MonsterIntro) {
       hunter.root.visible=true
       hunterShadow.mesh.visible=true
       battle.reset(); camera.reset(battle)
-      switchTo('loading')
+      switchTo('loading',shot.openingVoiceStarted?kouenchoVoices.intro:undefined)
       resolve()
     }}
     resize()
@@ -471,6 +478,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id || selectedMonster.id===veteran.id) voiceCues.push(...Object.values(revotenshiVoices))
+    if(selectedMonster.id===kouencho.id) voiceCues.push(...Object.values(kouenchoVoices))
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
@@ -522,6 +530,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     clearResult=undefined
     handledEventVictory=false
     huntStarted=selectedEvent()||extraHunt?undefined:performance.now()
+    kouenchoOpeningPending=selectedMonster.id===kouencho.id && !shot?.openingVoiceStarted
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
@@ -642,7 +651,7 @@ function updateViewport() {
     input.enabled=!blocked && screen===null
     accumulator=0
     latest=performance.now()
-    if(blocked) { audio.pauseMusic(); audio.stopEffects() }
+    if(blocked) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
     else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
   }
   const next=input.coarse && landscape.matches
@@ -767,7 +776,8 @@ function frame(now: number) {
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
     if(battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
-      && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)) {
+      && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)
+      && !audio.isPlaying(kouenchoVoices.intro) && !audio.isPlaying(kouenchoVoices.defeat)) {
       switchTo(battle.outcome)
     }
   } else if(screen==='skins') {
@@ -838,7 +848,7 @@ async function init() {
     applyQuality(quality)
     document.addEventListener('visibilitychange',()=>{
       if(activeIntro) latest=performance.now()
-      if(document.hidden) { audio.pauseMusic(); audio.stopEffects() }
+      if(document.hidden) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
       else {
         if(screen===null && landscape.matches && !battle.outcome) audio.resume()
         void checkForAppUpdate(atTitle)

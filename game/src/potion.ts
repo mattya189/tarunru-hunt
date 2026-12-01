@@ -7,11 +7,11 @@ export function potionSip(time:number) {
   return smooth(time/healingPotion.raiseTime)*smooth((healingPotion.duration-time)/(healingPotion.duration-healingPotion.lowerTime))
 }
 
-export function createPotionBottle() {
+export function createPotionBottle(color=0x2cc991) {
   const bottle=new Group()
   bottle.name='HealingPotion'
   bottle.visible=false
-  const glass=new MeshStandardMaterial({color:0x2cc991,roughness:.27,emissive:0x0e5036,emissiveIntensity:.4})
+  const glass=new MeshStandardMaterial({color,roughness:.27,emissive:0x0e5036,emissiveIntensity:.4})
   const rim=new MeshStandardMaterial({color:0xe7c175,metalness:.42,roughness:.33})
   const body=new Mesh(new CylinderGeometry(.065,.082,.15,10),glass)
   const shoulder=new Mesh(new CylinderGeometry(.036,.065,.046,10),glass)

@@ -9,7 +9,7 @@ import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
 import {
   breathHalfAngle, diveHalfWidth, featherRadius, fireAttacks, fireColor, fireWave,
-  normalAttacks, ragePower, weights, type FireAttack,
+  kouenchoVoices, normalAttacks, ragePower, weights, type FireAttack,
 } from './config'
 import { KouenchoVisuals, progressOf } from './visuals'
 
@@ -89,6 +89,7 @@ export class KouenchoBattle extends Battle {
       this.current=undefined
       this.monster.setEmberGlow(0)
       if(this.outcome==='victory') {
+        this.fx.sound(kouenchoVoices.defeat,this.m)
         this.deathLift=this.lift
         this.fx.burst(this.monster.emitter('Body',this.muzzle),fireColor,true,.65)
       }
@@ -185,6 +186,7 @@ export class KouenchoBattle extends Battle {
 
   private start(id: FireAttack | 'ultimate') {
     this.current=id
+    if(id!=='feathers') this.fx.sound(kouenchoVoices[id],this.m)
     this.heading=yawTo(this.m,this.p)
     this.bossYaw=this.heading
     this.monster.root.rotation.y=this.heading
@@ -480,6 +482,7 @@ export class KouenchoBattle extends Battle {
     this.visuals.hideAttack()
     this.monster.setEmberGlow(this.rage?.42:0)
     this.setBoss('recovery')
+    if(this.current==='ultimate' && !this.outcome) this.fx.sound(kouenchoVoices.recovery,this.m)
     if(!this.outcome) this.callout=this.current==='ultimate'?'疲労 · 大きな隙':'攻撃後の隙'
   }
 

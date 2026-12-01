@@ -17,7 +17,7 @@ export class HunterModel {
   private head = new Group()
   private scarf = new Group()
   private weapon = new Group()
-  private potion = createPotionBottle()
+  private readonly potion: ReturnType<typeof createPotionBottle>
   private potionHand = new Vector3()
   private potionMouth = new Vector3(0,.82,.19)
   private grip = new Object3D()
@@ -47,7 +47,8 @@ export class HunterModel {
     thighs:this.thighs,shins:this.shins,shoulders:[] as Group[],arms:[] as Group[],
   }
 
-  constructor() {
+  constructor(traveler = false) {
+    this.potion=createPotionBottle(traveler?0x7dc8eb:undefined)
     const iron = new MeshStandardMaterial({ color: '#85948a', roughness: .42, metalness: .27 })
     const edge = new MeshStandardMaterial({ color: '#dbd8be', roughness: .33, metalness: .55 })
     const cloth = new MeshStandardMaterial({ color: '#294342', roughness: .94 })
@@ -133,6 +134,7 @@ export class HunterModel {
     })
     this.costumeRig.shoulders.push(...this.shoulders.map(segment=>segment.group))
     this.costumeRig.arms.push(...this.arms.map(segment=>segment.group))
+    this.weapon.visible=!traveler
   }
 
   async equipSkin(skin?:HunterSkin) {
@@ -174,6 +176,12 @@ export class HunterModel {
   }
 
   showSword(visible:boolean) { this.posture.visible=visible }
+  poseTraveler(dt: number, sip: number, lookUp: number, flee: number) {
+    this.pose(flee>0?'run':sip>0?'drink':'idle',sip,dt,0,flee)
+    this.head.rotation.x-=lookUp*.88
+    this.torso.rotation.x-=lookUp*.17
+  }
+
   hidePotion() { this.potion.visible=false }
 
   pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false) {

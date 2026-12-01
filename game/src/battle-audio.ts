@@ -19,6 +19,9 @@ const cues = {
   'revotenshi-voice-tornado': .87, 'revotenshi-voice-spin': .87, 'revotenshi-voice-beam': .88,
   'revotenshi-voice-barrier': .90, 'revotenshi-voice-clone': .82, 'revotenshi-voice-barrier-break': .90,
   'revotenshi-voice-intro': .90, 'revotenshi-voice-defeat': .90,
+  'kouencho-voice-breath': .86, 'kouencho-voice-dive': .86, 'kouencho-voice-spin': .86,
+  'kouencho-voice-shot': .86, 'kouencho-voice-ultimate': .90, 'kouencho-voice-recovery': .86,
+  'kouencho-voice-intro': .90, 'kouencho-voice-defeat': .90,
   'kogobon-voice-1': .80, 'kogobon-voice-2': .82, 'kogobon-voice-3': .86,
   'sabottenanbon-voice-1': .76, 'sabottenanbon-voice-2': .78, 'sabottenanbon-voice-3': .84,
   'sabottenanbon-voice-4': .78, 'sabottenanbon-voice-5': .83, 'sabottenanbon-voice-6': .75,
@@ -46,8 +49,10 @@ const recordedVoiceGroup = (cue:SoundCue) => {
   if(cue.startsWith('tarunru-voice-')) return 'tarunru'
   if(cue.startsWith('kouper-voice-')) return 'kouper'
   if(cue.startsWith('revotenshi-voice-')) return 'revotenshi'
+  if(cue.startsWith('kouencho-voice-')) return 'kouencho'
 }
 const playsInFull = (cue:SoundCue) => cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
+  || cue==='kouencho-voice-intro' || cue==='kouencho-voice-defeat'
 const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
@@ -197,8 +202,8 @@ export class BattleAudio {
       // A slow or offline connection should never hold the quest on the loading screen.
       await Promise.race([Promise.all([this.preparing,...voices]), new Promise<void>(resolve => { timer = window.setTimeout(resolve, 950) })])
     } finally { window.clearTimeout(timer) }
-    // These recordings play once per hunt. Wait for their bounded downloads before starting.
-    await Promise.all(voices.filter((_, index) => playsInFull(voiceCues[index])))
+    // Wait for the bounded downloads of intro and defeat recordings (including the cutscene fireball).
+    await Promise.all(voices.filter((_, index) => playsInFull(voiceCues[index]) || voiceCues[index]==='kouencho-voice-shot'))
   }
 
   setListener(point: Point, yaw: number) {
@@ -272,9 +277,9 @@ export class BattleAudio {
     return false
   }
 
-  stopEffects(keep?:SoundCue) {
+  stopEffects(...keep:(SoundCue|undefined)[]) {
     if (this.context) for (const voice of this.voices) {
-      if(voice.cue!==keep) this.fade(voice, this.context.currentTime)
+      if(!keep.includes(voice.cue)) this.fade(voice, this.context.currentTime)
     }
     this.recent.clear()
   }

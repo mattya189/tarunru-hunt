@@ -1,4 +1,16 @@
+import type { SoundCue } from '../battle-audio'
 import type { MonsterData, Motion } from '../config'
+
+export const kouenchoVoices = {
+  breath: 'kouencho-voice-breath',
+  dive: 'kouencho-voice-dive',
+  spin: 'kouencho-voice-spin',
+  shot: 'kouencho-voice-shot',
+  ultimate: 'kouencho-voice-ultimate',
+  recovery: 'kouencho-voice-recovery',
+  intro: 'kouencho-voice-intro',
+  defeat: 'kouencho-voice-defeat',
+} as const satisfies Record<string,SoundCue>
 
 export const fireColor = 0xff541c
 export const normalAttacks = ['shot', 'dive', 'spin', 'feathers', 'breath'] as const

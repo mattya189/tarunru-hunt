@@ -6,6 +6,7 @@ import type { Arena } from './world'
 export interface MonsterIntro {
   readonly camera: PerspectiveCamera
   readonly root: Object3D
+  readonly openingVoiceStarted?: boolean
   reset(): void
   advance(dt: number, arena: Arena, monster: MonsterModel, audio: BattleAudio, overlay: HTMLElement): boolean
 }

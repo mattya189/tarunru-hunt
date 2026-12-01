@@ -744,3 +744,11 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   .hunter-board { grid-template-columns:minmax(0,1fr) minmax(165px,44%); }
   .hunter-roster { grid-template-columns:repeat(4,minmax(0,1fr)); }
 }
+
+#monster-intro[data-monster="kouencho"] #monster-intro-name {
+  left: max(21%, calc(var(--left) + 10px));
+  color: #ffe2a2;
+  font-size: clamp(26px, 11.8dvh, 83px);
+  -webkit-text-stroke: .021em #59210f;
+  text-shadow: 0 0 .18em #bd561f, .02em .07em .14em #2a160e;
+}
