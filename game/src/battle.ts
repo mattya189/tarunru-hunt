@@ -242,7 +242,7 @@ export class Battle {
     else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
     else this.strikeMonster()
     if (this.lockedMonster && !this.reticleTargets.includes(this.lockedMonster)) {
-      this.lockedMonster = this.defaultLockTarget()
+      this.lockedMonster = this.closestLockTarget()
     }
   }
 
@@ -315,6 +315,17 @@ export class Battle {
   get lockTarget() { return this.aimedMonster.root.position }
   get reticleTargets(): readonly MonsterModel[] { return [this.monster] }
   get targetControlModels(): readonly MonsterModel[] { return this.reticleTargets }
+  isTargetSlotVisible(_monster:MonsterModel) { return true }
+
+  private closestLockTarget() {
+    let nearest:MonsterModel|undefined
+    let distance=Infinity
+    for(const model of this.reticleTargets) {
+      const d=flatDistance(this.p,model.root.position)
+      if(d<distance) { nearest=model; distance=d }
+    }
+    return nearest
+  }
 
   selectLockTarget(monster: MonsterModel, toggle = false) {
     if (this.outcome || this.drinking || !this.reticleTargets.includes(monster)) return

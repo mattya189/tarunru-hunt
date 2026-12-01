@@ -42,7 +42,7 @@ import { Controls } from './input'
 import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
-import { TargetControls } from './target-controls'
+import { maxTargetSlots, TargetControls } from './target-controls'
 import { clearGuildQuest, guildQuestAvailable, guildStories, rankOneCompletion, rankTwoKeyCompletion, readGuildProgress, type GuildQuest, type GuildStory } from './guild'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
@@ -199,7 +199,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   joystickEditor.close()
   ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered:!!extraOffer,extraHunt,extraWon:extraQuestWon()})
   if (next==='layout') {
-    targeting.render(battle)
+    targeting.renderPreview()
     controlsLayout.open()
     showBattlePreview()
   } else {
@@ -207,7 +207,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
     controlsLayout.refresh()
   }
   if (next==='joystick') {
-    joystickEditor.open(document.querySelector('#panel')!,2)
+    joystickEditor.open(document.querySelector('#panel')!,maxTargetSlots)
   }
   if(next===null) targeting.render(battle)
   playStartCue()
@@ -745,7 +745,7 @@ function resize() {
 function showBattlePreview() {
   camera.reset(battle)
   ui.status(battle,battle.lock)
-  targeting.render(battle)
+  targeting.renderPreview()
 }
 function applyQuality(next: Quality) {
   quality=next

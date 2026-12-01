@@ -31,6 +31,8 @@ export class RevotenshiBattle extends Battle {
   private scene!:Scene
   private effects!:ReturnType<typeof createEffects>
   private clones:Clone[]=[]
+  private lockSlots:readonly MonsterModel[]=[]
+  private clonesAppeared=false
   private readyAt:Record<Attack,number>={beam:0,spin:0,tornado:3}
   private activeAttack?:Attack
   private landed=false
@@ -80,6 +82,7 @@ export class RevotenshiBattle extends Battle {
       ...combat,height:this.isVeteran?2.8:2.18,spinRadius:this.isVeteran?3.4:combat.spinRadius,
       barrierRadius:this.isVeteran?3.4:combat.barrierRadius,
     })
+    this.lockSlots=[this.monster,...models]
     this.clones=models.map(model=>({
       model, effects:createEffects(scene,model.root,{...combat,height:.91,spinRadius:1.46}),
       hp:0, readyAt:0, age:0, state:'chase', hit:false,
@@ -90,6 +93,9 @@ export class RevotenshiBattle extends Battle {
   override get reticleTargets() {
     return [this.monster, ...this.clones.filter(clone => clone.hp > 0).map(clone => clone.model)]
   }
+  override get targetControlModels() { return this.lockSlots }
+  override isTargetSlotVisible(monster:MonsterModel) { return monster===this.monster || this.clonesAppeared }
+
   protected override defaultLockTarget() {
     let nearest = this.monster
     let distance = Infinity
@@ -104,6 +110,7 @@ export class RevotenshiBattle extends Battle {
   override reset() {
     this.stopVeteranAttack()
     super.reset()
+    this.clonesAppeared=false
     // The Battle constructor invokes reset before the encounter is attached.
     if(!this.effects) return
     this.clearEncounter()
@@ -789,6 +796,7 @@ export class RevotenshiBattle extends Battle {
   }
 
   private spawnClones() {
+    this.clonesAppeared=true
     const angle=yawTo(this.m,this.p)
     const positions=this.clones.map((clone,i)=>{
       const model=clone.model

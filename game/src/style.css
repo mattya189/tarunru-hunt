@@ -243,12 +243,15 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   font-size:clamp(9px,calc(var(--control-size,58px) * .22),20px); white-space:nowrap;
 }
 #touch #target-controls {
-  display:grid; width:var(--control-size,48px); height:var(--control-size,48px); gap:6px;
+  display:flex; justify-content:flex-end; width:max-content; height:var(--control-size,48px); gap:6px;
+  transform:translate(calc(-100% + var(--control-size,48px) / 2),-50%);
   z-index:2; pointer-events:none;
 }
 #touch #target-controls button {
+  flex:0 0 var(--control-size,48px); height:100%;
   border-radius:23%; pointer-events:auto; touch-action:none; position:relative;
 }
+#target-controls button[data-unrevealed] { visibility:hidden; }
 #target-controls img {
   display:block; object-fit:contain; width:calc(var(--control-size,48px) * .68);
   height:calc(var(--control-size,48px) * .68); pointer-events:none;
@@ -770,9 +773,3 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .trio-quest-icon img { width:61%; height:61%; }
 .trio-quest-icon img:nth-child(2) { left:0; bottom:0; }
 .trio-quest-icon img:last-child { right:0; bottom:13%; }
-#touch #target-controls[data-target-count="3"] {
-  display:flex; justify-content:flex-end;
-}
-#touch #target-controls[data-target-count="3"] button {
-  flex:0 0 var(--control-size,48px); height:100%;
-}

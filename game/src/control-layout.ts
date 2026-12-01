@@ -1,6 +1,7 @@
 import { bindEditorButton } from './input'
 import type { Box, Joystick } from './joystick'
 import { clamp } from './math'
+import { maxTargetSlots } from './target-controls'
 import type { JoystickPreferences } from './joystick-settings'
 
 const labels = {
@@ -171,15 +172,16 @@ export class ControlLayout {
   private buttonPlacements(screen: Dimensions, targetCount: number): ButtonPlacement[] {
     return controls.map(id => {
       const choice = this.placement(id, screen)
-      const size = Math.min(screen.width, screen.height, this.baseSize(id, screen.gameWidth) * choice.scale)
+      const count = id === 'lock' ? clamp(targetCount,1,maxTargetSlots) : 1
+      const gap = 6
+      const size = Math.min((screen.width-gap*(count-1))/count, screen.height, this.baseSize(id, screen.gameWidth) * choice.scale)
       const radius = size / 2
-      const count = id === 'lock' ? targetCount : 1
-      const extraHeight = (count - 1) * (size + 6)
-      const x = clamp(choice.x * screen.width, radius, screen.width - radius)
-      const y = clamp(choice.y * screen.height, radius, Math.max(radius, screen.height - radius - extraHeight))
+      const extraWidth = (count-1)*(size+gap)
+      const x = clamp(choice.x * screen.width, radius+extraWidth, screen.width-radius)
+      const y = clamp(choice.y * screen.height, radius, screen.height-radius)
       const boxes = Array.from({ length: count }, (_, index) => {
-        const top = y - radius + index * (size + 6)
-        return { left: x - radius, top, right: x + radius, bottom: top + size }
+        const left = x - radius - extraWidth + index*(size+gap), top = y-radius
+        return { left, top, right:left+size, bottom:top+size }
       })
       return { id, x, y, size, boxes }
     })
