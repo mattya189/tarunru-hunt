@@ -1,3 +1,4 @@
+import { wraith, moves as wraithMoves } from './wraith/config'
 import { galdhand, moves as galdhandMoves } from './galdhand/config'
 import { manbunwaldo, moves } from './manbunwaldo/config'
 import { kabamagia } from './kabamagia/config'
@@ -199,6 +200,19 @@ export const quests: readonly HuntQuest[] = [
     advice:[
       '3体が同時に出現する。移動は約2.6倍、攻撃は1.45倍速。直撃すると満タンからでも瀕死になる。',
       '照準は番号付きで個別に切り替えられる。3体を視界に入れながら、1体ずつ倒して数を減らそう。',
+    ],
+  },
+  {
+    monster:wraith, name:'閉園後の三つの影', difficulty:2, event:true, icon:'wraith',
+    targets:[wraith.name], species:'幽霊種 · 毒霧', englishName:'Wraith',
+    clearCondition:'1体討伐（ランキングなし）',
+    briefing:'毒霧を見た係員が客を避難させ、シネマワールドは昼のうちに臨時閉園した。見回りが残したのは「三つ目の影が戻ったら、白い切れ目を探せ」という無線だけだ。毒霧が園外へ流れ出す前に、幽霧鬼を討伐してくれ。',
+    attacks:Object.values(wraithMoves).map(move=>move.label).join('、'),
+    advice:[
+      '紫の霧は歩いて離れよう。幽霧鬼が霧を引き寄せたら、予告線を横切らず側面から近づこう。',
+      '赤い円の「影落とし」だけはガード不可。影の外へ走れば着地後に反撃できる。',
+      '三界封霧は横薙ぎ、分身を交えた三方向の直線、霧爆発の順。白い切れ目へ抜けたら2.4秒の反撃チャンス。',
+      'HPが40％以下になると怒り、三界封霧の間隔が短くなる。技の順番と予告時間は変わらない。',
     ],
   },
   {

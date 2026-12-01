@@ -1319,7 +1319,8 @@ export class Battle {
     const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
     const damage=statusExpiry?a.damage:precise?Math.max(1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     this.hp=Math.max(0,this.hp-damage)
-    this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
+    if(!statusExpiry || a.lightReaction?.immunity!==0)
+      this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
     if(guardBreak || !guarded && a.lightReaction?.stun!==0) {
       this.controls?.clearCombatBuffer()
       this.windPushDistance=0

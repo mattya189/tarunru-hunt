@@ -73,6 +73,7 @@ export class MonsterModel {
   private accentGlow = -1
   private flightOffset = 0
   private rigidIdle = 0
+  private wraithArms?: readonly [Object3D|undefined,Object3D|undefined]
   groundHeight?: (x:number,z:number)=>number
   private readonly wyvern?: ReturnType<typeof prepareWyvern>
   private readonly hand?: ReturnType<typeof prepareGaldhand>
@@ -179,6 +180,16 @@ export class MonsterModel {
   setFlightOffset(lift: number) {
     this.flightOffset=lift
     this.visual.position.y=this.data.footOffset*this.data.scale+lift
+  }
+
+  poseWraith(dt:number, pitch:number, bank:number, lift:number, claw=0) {
+    this.visual.rotation.set(pitch,this.data.yawOffset,bank,'YXZ')
+    this.setFlightOffset(lift)
+    this.animate('idle',dt)
+    if(claw) {
+      this.wraithArms??=[this.asset.getObjectByName('UpperArm.L'),this.asset.getObjectByName('UpperArm.R')]
+      this.wraithArms[claw<0?0:1]?.rotateZ(claw)
+    }
   }
 
   setAccentGlow(strength:number) {
