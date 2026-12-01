@@ -1,5 +1,6 @@
 import { Group, PerspectiveCamera, PointLight, Vector3 } from 'three'
-import type { BattleAudio, SoundCue } from '../battle-audio'
+import type { SoundCue } from '../battle-audio'
+import type { IntroCues } from '../monster-intro'
 import { ContactShadow } from '../contact'
 import { HunterModel } from '../hunter'
 import { clamp, mix, smooth, yawTo } from '../math'
@@ -61,7 +62,7 @@ export class KouenchoIntro implements MonsterIntro {
     this.fireLight.intensity=0
   }
 
-  advance(dt: number, arena: Arena, monster: MonsterModel, audio: BattleAudio, overlay: HTMLElement) {
+  advance(dt: number, arena: Arena, monster: MonsterModel, audio: IntroCues, overlay: HTMLElement) {
     if(!this.flame) {
       this.flame=new KouenchoVisuals(arena.height,arena.radius)
       this.root.add(this.flame.root)

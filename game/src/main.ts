@@ -57,7 +57,8 @@ import { KogobonBattle } from './kogobon/battle'
 import { kogobon } from './kogobon/config'
 import { KogobonEmperorBattle } from './kogobon/emperor-battle'
 import { kogobonEmperor, kogobonVoices } from './kogobon/emperor-config'
-import type { MonsterIntro } from './monster-intro'
+import { noIntroCues, type MonsterIntro } from './monster-intro'
+import { IntroSoundtrack } from './intro-soundtrack'
 import { RavenBattle } from './raven/battle'
 import { raven } from './raven/config'
 import { KouenchoBattle } from './kouencho/battle'
@@ -74,6 +75,8 @@ const canvas=document.querySelector<HTMLCanvasElement>('#view')!
 const introOverlay=document.querySelector<HTMLElement>('#monster-intro')!
 const introName=document.querySelector<HTMLElement>('#monster-intro-name')!
 const introSkip=document.querySelector<HTMLButtonElement>('#monster-intro-skip')!
+const introPlaySound=document.querySelector<HTMLButtonElement>('#monster-intro-play-sound')!
+const introTracks: Readonly<Record<string,string>> = {kouencho:'kouencho.mp3',kogobon:'kogobon.mp3'}
 const joystickPreferences=new JoystickPreferences()
 const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,
   document.querySelector('#stick')!,()=>input.enabled)
@@ -119,7 +122,7 @@ const introLoaders = new Map([
   [sabottenanbon.id, async (): Promise<MonsterIntro> => (await import('./sabottenanbon/intro')).SabottenanbonIntro.create()],
 ])
 const introCache = new Map<string,MonsterIntro>()
-let activeIntro: { shot: MonsterIntro; finish: () => void } | undefined
+let activeIntro: { shot: MonsterIntro; finish: () => void; soundtrack?: IntroSoundtrack; time: number } | undefined
 let renderer: WebGLRenderer
 let scene: Scene
 let arena: Arena
@@ -413,8 +416,8 @@ async function loadMonsterIntro(id: string) {
     return undefined
   }
 }
-function playMonsterIntro(shot: MonsterIntro) {
-  return new Promise<void>(resolve => {
+function playMonsterIntro(shot: MonsterIntro, soundtrack?: IntroSoundtrack) {
+  return new Promise<boolean>(resolve => {
     switchTo('intro')
     shot.reset()
     hunter.root.visible=false
@@ -426,8 +429,12 @@ function playMonsterIntro(shot: MonsterIntro) {
     introOverlay.hidden=false
     introOverlay.style.setProperty('--intro-title','0')
     introOverlay.style.setProperty('--intro-dark','1')
+    introPlaySound.hidden=true
     introSkip.focus({preventScroll:true})
-    activeIntro={shot,finish:()=>{
+    activeIntro={shot,soundtrack,time:0,finish:()=>{
+      // The native mix includes the complete Kouencho roar at 5.02–9.4 s.
+      const playedOpening=shot.openingVoiceStarted || (battle.monster.data.id===kouencho.id && (soundtrack?.time??0)>=9.42)
+      soundtrack?.stop()
       activeIntro=undefined
       introOverlay.hidden=true
       scene.remove(shot.root)
@@ -435,13 +442,15 @@ function playMonsterIntro(shot: MonsterIntro) {
       hunterShadow.mesh.visible=true
       battle.reset(); camera.reset(battle)
       switchTo('loading',shot.openingVoiceStarted?kouenchoVoices.intro:undefined)
-      resolve()
+      resolve(playedOpening)
     }}
+    if(landscape.matches && !document.hidden) soundtrack?.play()
     resize()
     latest=performance.now()
   })
 }
 introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.finish() })
+introPlaySound.addEventListener('click', () => activeIntro?.soundtrack?.play())
 
 async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   if(!landscape.matches) return
@@ -469,6 +478,9 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   audio.start(battleTrack(selectedMonster))
   const intro = mode!=='retry' && introLoaders.has(selectedMonster.id)
   if (intro) audio.pauseMusic()
+  const trackFile=intro?introTracks[selectedMonster.id]:undefined
+  const sfxVolume=audio.volume('sfx')
+  const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
   try {
     const field=arenaFor(selectedMonster.fieldId)
     const fieldReady=field.prepare()
@@ -521,7 +533,9 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }
-    if(shot) await playMonsterIntro(shot)
+    let playedOpening=false
+    if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
+    else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
     rankingRun=selectedEvent()||extraHunt?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
@@ -530,11 +544,11 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     clearResult=undefined
     handledEventVictory=false
     huntStarted=selectedEvent()||extraHunt?undefined:performance.now()
-    kouenchoOpeningPending=selectedMonster.id===kouencho.id && !shot?.openingVoiceStarted
+    kouenchoOpeningPending=selectedMonster.id===kouencho.id && !playedOpening
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
-  } catch(error) { fail(error) }
+  } catch(error) { soundtrack?.stop(); fail(error) }
 }
 function leaveExtra() {
   if(extraHunt && guildQuest) {
@@ -651,7 +665,8 @@ function updateViewport() {
     input.enabled=!blocked && screen===null
     accumulator=0
     latest=performance.now()
-    if(blocked) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
+    if(blocked) { activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
+    else if(activeIntro && !document.hidden) activeIntro.soundtrack?.play()
     else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
   }
   const next=input.coarse && landscape.matches
@@ -714,8 +729,14 @@ function frame(now: number) {
   if(!landscape.matches) return
   if (activeIntro) {
     if(document.hidden) return
-    const {shot,finish}=activeIntro
-    if(shot.advance(Math.min(.25,elapsed),arena,battle.monster,audio,introOverlay)) {
+    const {shot,finish,soundtrack}=activeIntro
+    const native=!!soundtrack && soundtrack.playback!=='fallback'
+    introPlaySound.hidden=!soundtrack?.needsGesture
+    const amount=native && !soundtrack.ended
+      ? Math.max(0,Math.min(.25,soundtrack.time-activeIntro.time))
+      : Math.min(.25,elapsed)
+    activeIntro.time+=amount
+    if(shot.advance(amount,arena,battle.monster,native?noIntroCues:audio,introOverlay)) {
       finish()
       return
     }
@@ -847,7 +868,11 @@ async function init() {
     camera.reset(battle)
     applyQuality(quality)
     document.addEventListener('visibilitychange',()=>{
-      if(activeIntro) latest=performance.now()
+      if(activeIntro) {
+        latest=performance.now()
+        if(document.hidden) activeIntro.soundtrack?.pause()
+        else if(landscape.matches) activeIntro.soundtrack?.play()
+      }
       if(document.hidden) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
       else {
         if(screen===null && landscape.matches && !battle.outcome) audio.resume()

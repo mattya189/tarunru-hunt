@@ -3,7 +3,8 @@ import {
   PerspectiveCamera, Shape, ShapeGeometry, Sprite, SpriteMaterial, Vector3,
 } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import type { BattleAudio, SoundCue } from '../battle-audio'
+import type { SoundCue } from '../battle-audio'
+import type { IntroCues } from '../monster-intro'
 import { ContactShadow } from '../contact'
 import { clamp, mix, smooth } from '../math'
 import type { MonsterModel } from '../monster-model'
@@ -116,7 +117,7 @@ export class KogobonIntro {
     this.nextCue = 0
   }
 
-  advance(dt: number, arena: Arena, monster: MonsterModel, audio: BattleAudio, overlay: HTMLElement) {
+  advance(dt: number, arena: Arena, monster: MonsterModel, audio: IntroCues, overlay: HTMLElement) {
     const t = this.time = Math.min(duration, this.time + dt)
     this.poseBird(t, arena)
     this.poseMonster(t, dt, arena, monster)
