@@ -9,7 +9,7 @@ export function createEffects(scene: Scene, actor: Object3D, config: {
   charge():void
   beam():void
   spin():void
-  tornado(position:Vector3):Group
+  tornado(position:Vector3,tag?:string):Group
   barrier():void
   summon(positions:Vector3[]):void
   rage():void

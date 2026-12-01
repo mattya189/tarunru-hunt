@@ -5,7 +5,7 @@ import { tidebeast, type MonsterData } from './config'
 import { emperor } from './emperor/config'
 import { kogobon } from './kogobon/config'
 import { kogobonEmperor } from './kogobon/emperor-config'
-import { variant, revotenshi } from './revotenshi/config'
+import { variant, revotenshi, veteran } from './revotenshi/config'
 import { sabottenanbon, sabottenanbonOvergrowth } from './sabottenanbon/config'
 import { shikouki } from './shikouki/config'
 import { raven } from './raven/config'
@@ -41,6 +41,12 @@ interface HuntQuest {
   englishName?: string
   attacks: string
   advice: readonly string[]
+}
+
+export const veteranQuest: HuntQuest = {
+  monster:veteran, name:veteran.name, difficulty:4, icon:'revotenshi',
+  attacks:'高速翼竜巻、天裂光線、踏み込みスピン、裂翼返し、光線置き、風杭落とし、分身召喚、断空光陣',
+  advice:['先に持ち上げた翼を見て射線の横へ。二発目は逆の翼から来る。','翼を畳んだ後や着地で体勢を崩した時が反撃の好機。'],
 }
 
 export const quests: readonly HuntQuest[] = [
@@ -234,5 +240,6 @@ export function questIcons(quest:HuntQuest) {
 }
 
 export function monsterIcon(monster: MonsterData) {
+  if (monster.id === veteran.id) return iconUrl(veteranQuest.icon)
   return iconUrl(quests.find(quest => quest.monster.id === monster.id)?.icon ?? monster.id)
 }

@@ -67,3 +67,17 @@ export const variant: MonsterData = {
   ],
   motions: {...revotenshi.motions, windPrep: {clip: 'windPrep'}, windHit: {clip: 'windHit'}, leapPrep: {clip: 'leapPrep'}, sweepLeft: {clip: 'sweepLeft'}, sweepRight: {clip: 'sweepRight'}, tailPrep: {clip: 'tailPrep'}, clawPrep: {clip: 'clawPrep'}, fissurePrep: {clip: 'fissurePrep'}, sweepLeftHit: {clip: 'sweepLeftHit'}, sweepRightHit: {clip: 'sweepRightHit'}, leapHit: {clip: 'leapHit'}, tailHit: {clip: 'tailHit'}, clawHit: {clip: 'clawHit'}, fissureHit: {clip: 'fissureHit'}},
 }
+
+export const veteran:MonsterData = {
+  ...revotenshi, id:'revotenshi-veteran', name:'歴戦のレボテンシ',
+  hp:2400, scale:revotenshi.scale*1.3, speed:3.4, radius:1.2,
+  ai:{...revotenshi.ai,stagger:260,topple:430},
+  rage:{...revotenshi.rage,speed:1.16},
+  motions:{
+    ...revotenshi.motions,
+    sweepLeft:{clip:'VeteranWingLeft'}, sweepRight:{clip:'VeteranWingRight'},
+    sweepLeftHit:{clip:'VeteranSlashLeft'}, sweepRightHit:{clip:'VeteranSlashRight'},
+    windPrep:{clip:'VeteranBeamSweep'}, leapPrep:{clip:'VeteranCrouch'},
+    leapHit:{clip:'VeteranDive'}, fissurePrep:{clip:'VeteranJudgment'},
+  },
+}

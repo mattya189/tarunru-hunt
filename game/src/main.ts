@@ -45,7 +45,8 @@ import { cactusRevenge, revengeCactus, revengeCombat } from './sabottenanbon/rev
 import { BreathBloom } from './sabottenanbon/bloom'
 import { RevotenshiBattle } from './revotenshi/battle'
 import { VariantBattle } from './revotenshi/variant-battle'
-import { minion, revotenshi, revotenshiVoices, variant } from './revotenshi/config'
+import { acceptExtraQuest, extraQuestWon, rewardExtraQuest, rollExtraQuest } from './revotenshi/extra-quest'
+import { minion, revotenshi, revotenshiVoices, variant, veteran } from './revotenshi/config'
 import { ShikoukiBattle } from './shikouki/battle'
 import { shikouki } from './shikouki/config'
 import { KouperBattle } from './kouper/battle'
@@ -94,6 +95,8 @@ let guildRank=guildProgress.rank
 let guildStory:GuildStory|undefined
 let guildQuest:GuildQuest|undefined
 let guildResult=''
+let extraOffered=false
+const extraActive=()=>selectedMonster.id===veteran.id
 let handledEventVictory=false
 const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
 let equippedSkin=savedSkin()
@@ -166,7 +169,7 @@ function switchTo(next: Screen | null) {
   targeting.clear()
   if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered,extraWon:extraQuestWon()})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -251,7 +254,7 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new VariantBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.warning)
     next=encounter
-  } else if(data.id===revotenshi.id) {
+  } else if(data.id===revotenshi.id || data.id===veteran.id) {
     const clones=await Promise.all([MonsterModel.load(minion),MonsterModel.load(minion)])
     const encounter=new RevotenshiBattle(monster,hunter,field,fx,greatsword)
     encounter.attach(scene,clones)
@@ -424,17 +427,24 @@ function playMonsterIntro(shot: MonsterIntro) {
 }
 introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.finish() })
 
-async function startHunt(mode: 'start' | 'retry' = 'start') {
+async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   if(!landscape.matches) return
-  if(mode==='start' ? screen!=='hunters' || changingSkin :
-    screen!=='paused' && screen!=='victory' && screen!=='failure') return
+  if(mode==='extra' ? screen!=='victory' || !extraOffered || !guildQuest :
+    mode==='start' ? screen!=='hunters' || changingSkin :
+    extraActive() || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
   if(hunterUnlockHint(hunterId,guildProgress)) return
-  if(guildQuest) {
+  const pendingExtra=mode==='extra'?guildQuest:undefined
+  if(pendingExtra) {
+    selectedMonster=veteran
+    ui.selectMonster(veteran)
+    guildResult=''
+  } else if(guildQuest) {
     if(!guildQuestAvailable(guildQuest,guildProgress)) return
     selectedMonster=guildQuest.hunt.monster
     guildResult=''
   }
+  extraOffered=false
   selectedHunter=hunterId
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
@@ -449,7 +459,7 @@ async function startHunt(mode: 'start' | 'retry' = 'start') {
     if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
-    if(selectedMonster.id===revotenshi.id) voiceCues.push(...Object.values(revotenshiVoices))
+    if(selectedMonster.id===revotenshi.id || extraActive()) voiceCues.push(...Object.values(revotenshiVoices))
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
@@ -464,6 +474,14 @@ async function startHunt(mode: 'start' | 'retry' = 'start') {
     if(!isLoading()) return
     if(model) flareModel=model
     if(reaper) reaperModel=reaper
+    if(pendingExtra && !await acceptExtraQuest()) {
+      selectedMonster=pendingExtra.hunt.monster
+      ui.selectMonster(selectedMonster)
+      guildResult='挑戦権を確認できなかった'
+      switchTo('victory')
+      return
+    }
+    if(!isLoading()) return
     if(battle!==next) {
       battle.reset()
       battle.selectHunter()
@@ -486,29 +504,39 @@ async function startHunt(mode: 'start' | 'retry' = 'start') {
     if(shot) await playMonsterIntro(shot)
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=selectedEvent()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=selectedEvent()||extraActive()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
-    huntStarted=selectedEvent()?undefined:performance.now()
+    huntStarted=selectedEvent()||extraActive()?undefined:performance.now()
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
   } catch(error) { fail(error) }
 }
+function leaveExtra() {
+  if(extraActive() && guildQuest) {
+    battle.reset()
+    selectedMonster=guildQuest.hunt.monster
+    ui.selectMonster(selectedMonster)
+  }
+  extraOffered=false
+}
+
 function command(action: Command) {
   if(!landscape.matches) return
   if(action==='refresh') { location.reload(); return }
   if(!battle) return
   switch(action) {
     case 'title':
+      leaveExtra()
       guildStory=undefined
       guildQuest=undefined
       huntStarted=undefined; startCuePending=false
       void audio.prepareAmbiance()
       battle.selectHunter(); battle.reset()
-      if(battle instanceof CactusRevengeBattle || battle.field.data.id!==defaultFieldId) {
+      if(battle instanceof CactusRevengeBattle || battle.monster.data.id===veteran.id || battle.field.data.id!==defaultFieldId) {
         scene.remove(...battle.sceneModels.map(model=>model.root))
         battle=titleBattle
         battle.reset()
@@ -533,7 +561,12 @@ function command(action: Command) {
     case 'event':
       if(screen==='quest-menu' || screen==='quest') switchTo('events')
       break
+    case 'extra-accept': void startHunt('extra'); break
+    case 'extra-decline':
+      if(screen==='victory' && extraOffered) { extraOffered=false; switchTo('victory') }
+      break
     case 'guild':
+      leaveExtra()
       if(guildQuest) {
         if(guildQuest.rank!==guildRank) guildQuest=undefined
         switchTo('guild')
@@ -553,7 +586,7 @@ function command(action: Command) {
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
-      if(screen==='title' || screen==='guild' && guildQuest || screen==='victory' && !selectedEvent()) {
+      if(screen==='title' || screen==='guild' && guildQuest || screen==='victory' && !selectedEvent() && !extraActive()) {
         rankingFrom=screen
         switchTo(action)
       }
@@ -683,11 +716,15 @@ function frame(now: number) {
       clearEvent(battle.questData.id)
       handledEventVictory=true
     }
-    if(battle.outcome==='victory' && guildQuest && !guildResult) {
+    if(battle.outcome==='victory' && extraActive() && !guildResult) {
+      guildResult=rewardExtraQuest()?'称号獲得 · 歴戦の翼を越えし者':'討伐完了 · 称号を保存できなかった'
+    }
+    if(battle.outcome==='victory' && guildQuest && !extraActive() && !guildResult) {
       const rank=guildProgress.rank
       const alreadyUnlocked=rankOneCompletion(guildProgress).complete
       const mimicUnlocked=rankTwoKeyCompletion(guildProgress).complete
       guildProgress=clearGuildQuest(guildQuest,guildProgress)
+      if(guildQuest.rank===1 && guildQuest.emergency) extraOffered=rollExtraQuest()
       guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
       guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
       if(!alreadyUnlocked && rankOneCompletion(guildProgress).complete) guildResult+=' · スケベなガキ解放'

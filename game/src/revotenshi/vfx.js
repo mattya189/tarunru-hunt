@@ -140,7 +140,7 @@ export function createEffects(scene, actor, config) {
       'spin',
     )
   }
-  function tornado(position) {
+  function tornado(position, tag = 'tornado') {
     let g = group()
     g.position.copy(position)
     let bands = []
@@ -165,7 +165,7 @@ export function createEffects(scene, actor, config) {
         })
         p(t)
       },
-      'tornado',
+      tag,
     )
   }
   function barrier() {

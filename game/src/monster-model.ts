@@ -12,6 +12,8 @@ import { ganmel, pivotHeight } from './ganmel/config'
 import { prepareGanmel } from './ganmel/model'
 import { kabamagia } from './kabamagia/config'
 import { prepareKabamagia, type HippoPose } from './kabamagia/model'
+import { prepareVeteranModel } from './revotenshi/veteran-model'
+import { veteran } from './revotenshi/config'
 import { prepareVariant } from './revotenshi/variant-model'
 import { kogobonEmperor } from './kogobon/emperor-config'
 import { kogobonEmperorClips } from './kogobon/emperor-animation'
@@ -83,10 +85,11 @@ export class MonsterModel {
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined
-    return new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo)
+    const veteranScars=data.id===veteran.id?prepareVeteranModel(asset.scene,asset.animations):undefined
+    return new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo, veteranScars)
   }
 
-  private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>) {
+  private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>, readonly veteranScars?: (on:boolean)=>void) {
     this.asset=asset
     if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)

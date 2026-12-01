@@ -1261,7 +1261,7 @@ export class Battle {
   }
 
   protected resolvePlayerDamage(
-    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number } }, source: Vector3,
+    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number }, source: Vector3,
     multiplier = this.attackDamageMultiplier, damageScale = 1,
     guardEffect?: { push: number } | 'ignore-hit-immunity' | 'status-expiry',
     sourceLabel = '',
@@ -1293,7 +1293,7 @@ export class Battle {
       guardBreak=this.stamina===0
     }
     const impactDamage=Math.max(1,Math.round(a.damage*multiplier*(this.prankster && !guarded ? 1.15 : 1)))*damageScale
-    const damage=statusExpiry?a.damage:guarded?Math.max(1,Math.round(impactDamage*.24)):impactDamage
+    const damage=statusExpiry?a.damage:guarded?Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24))):impactDamage
     this.hp=Math.max(0,this.hp-damage)
     this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
     if(guardBreak || !guarded) {
