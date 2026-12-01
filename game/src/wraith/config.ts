@@ -16,12 +16,14 @@ export const wraith: MonsterData = {
 
 export const moves = {
   trail:{label:'霧引き', windup:.72, recovery:.84},
-  ambush:{label:'裏渡り', windup:.77, recovery:.88, damage:16},
-  pull:{label:'霧抜き', windup:.76, recovery:1.04, damage:18},
-  drop:{label:'影落とし', windup:1.02, recovery:1.33, damage:23},
-  claws:{label:'双爪返し', windup:.58, second:.64, recovery:.91, damage:12, followup:17},
-  ultimate:{label:'三界封霧', seed:.80, sweep:.76, lanes:.60, burst:.92, recovery:2.4, first:12, interval:18, rageInterval:14},
+  ambush:{label:'裏渡り', windup:.77, recovery:.88, damage:36},
+  pull:{label:'霧抜き', windup:.76, recovery:1.04, damage:38},
+  drop:{label:'影落とし', windup:1.02, recovery:1.33, damage:44},
+  claws:{label:'双爪返し', windup:.58, second:.64, recovery:.91, damage:33, followup:36},
+  ultimate:{label:'三界封霧', seed:.80, sweep:.76, lanes:.60, burst:.92, recovery:2.4, first:12, interval:18, rageInterval:14, sweepDamage:34, laneDamage:39, burstDamage:45},
 } as const
+
+export const hover = { lift:.24, bob:.045, frequency:3.6 } as const
 
 export const mist = { radius:1.12, duration:4, exposure:.8, damage:2, ticks:3, tickInterval:.8 } as const
 export type WraithMove = keyof typeof moves

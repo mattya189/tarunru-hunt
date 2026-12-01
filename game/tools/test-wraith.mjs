@@ -10,7 +10,7 @@ try {
   await page.route('**/wraith-qa',route=>route.fulfill({contentType:'text/html',body:'<main id="numbers"></main>'}))
   await page.goto(origin+'/wraith-qa')
   const result=await page.evaluate(async (icon)=>{
-    const [{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword},{WraithBattle},{wraith},{quests},G,T]=await Promise.all([
+    const [{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword},{WraithBattle},{wraith,moves},{quests},G,T]=await Promise.all([
       import('/src/monster-model.ts'),import('/src/hunter.ts'),import('/src/world.ts'),import('/src/fields.ts'),
       import('/src/effects.ts'),import('/src/config.ts'),import('/src/wraith/battle.ts'),import('/src/wraith/config.ts'),
       import('/src/quests.ts'),import('/src/wraith/geometry.ts'),import('/node_modules/.vite/deps/three.js'),
@@ -35,20 +35,26 @@ try {
     check(!arena.blocksGround(0,0,1),'cinema field opens')
     const arm=model.root.getObjectByName('UpperArmL')
     check(arm,'skinned shoulder binding')
+    const health=greatsword.hp
+    const hits=[moves.ambush.damage,moves.pull.damage,moves.drop.damage,moves.claws.damage,moves.claws.followup,
+      moves.ultimate.sweepDamage,moves.ultimate.laneDamage,moves.ultimate.burstDamage]
+    check(hits.every(d=>[3,4].includes(Math.ceil(health/d))),'every direct hit requires three or four hits at base HP')
+    check(model.root.children[0].position.y>=.4,'standing hover offset')
+    check(new T.Box3().setFromObject(model.root,true).min.y-model.root.position.y>.10,'visible floor clearance at idle')
     const resting=arm.quaternion.clone()
     b.start('drop')
     heldGuard=true; press.add('guard')
     step(38)
     check(model.root.children[0].position.y>3.8 && arm.quaternion.angleTo(resting)>.3,'drop lifts and spreads the rig before impact')
     step(27)
-    check(b.hp===107 && b.stamina===100,'red drop bypasses guard')
+    check(b.hp===health-moves.drop.damage && b.stamina===100,'red drop bypasses guard')
     b.reset(); heldGuard=false
     b.start('claws')
     b.p.set(0,.0,-2.5); b.m.set(0,0,-6)
     step(1)
     heldGuard=true; b.playerYaw=Math.PI; press.add('guard')
     step(37)
-    check(b.hp>118 && b.stamina<100,'regular attack can be guarded')
+    check(b.hp>health-moves.claws.damage && b.stamina<100,'regular attack can be guarded')
     b.reset(); heldGuard=false
     b.p.set(0,0,0)
     b.addMist(b.p.clone(),undefined,2.65,6)
@@ -114,8 +120,8 @@ try {
     let resolved=0
     const hit=b.resolvePlayerDamage.bind(b)
     b.resolvePlayerDamage=(...args)=>{resolved++;return hit(...args)}
-    b.fire(identical,16,'三界封霧',0xb46cff)
-    check(b.hp===114 && resolved===1,'overlapping lanes resolve only one hit')
+    b.fire(identical,moves.ultimate.laneDamage,'三界封霧',0xb46cff)
+    check(b.hp===health-moves.ultimate.laneDamage && resolved===1,'overlapping lanes resolve only one hit')
     if(icon) {
       const {Scene,PerspectiveCamera,WebGLRenderer,AmbientLight,DirectionalLight,Color,Box3,Vector3}=T
       const scene=new Scene()

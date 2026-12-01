@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { smooth } from '../math'
-import { mist, moves, wraith, type WraithMove } from './config'
+import { hover, mist, moves, wraith, type WraithMove } from './config'
 import { distance, facing, insideBurst, insideLane, insideSector, turn } from './geometry'
 import { wraithBeat, wraithPose, type WraithPose } from './motion'
 import { mistColor, red, safeColor, threat, violet, WraithVisuals } from './visuals'
@@ -90,8 +90,14 @@ export class WraithBattle extends Battle {
     else this.choose(dt)
   }
 
-  private pose(dt:number,pose:WraithPose) {
-    this.monster.poseWraith(dt,pose)
+  private pose(dt:number,pose:WraithPose):WraithPose {
+    // All live poses (including the slam and the finisher end pose) retain clearance.
+    const lifted:WraithPose=this.bossState==='defeat'?pose:[
+      pose[0],pose[1],pose[2]+hover.lift+hover.bob*Math.sin(this.elapsed*hover.frequency),
+      pose[3],pose[4],pose[5],pose[6],pose[7],pose[8],pose[9],
+    ]
+    this.monster.poseWraith(dt,lifted)
+    return lifted
   }
 
   private face(d:Vector3) {
@@ -221,8 +227,8 @@ export class WraithBattle extends Battle {
     }
     const progress=Math.min(1,t/run.impact)
     const pose=wraithPose(wraithBeat(run.id,run.phase),progress)
-    this.pose(dt,pose)
-    if(run.id==='ultimate' && run.phase===2) this.visuals.poseClones(pose)
+    const lifted=this.pose(dt,pose)
+    if(run.id==='ultimate' && run.phase===2) this.visuals.poseClones(lifted)
     if(t+1e-6<run.impact) return
 
     if(run.id==='ultimate') { this.ultimateStep(run); return }
@@ -297,7 +303,7 @@ export class WraithBattle extends Battle {
       this.visuals.sweep(run.goal!,run.dir,sweepReach)
       this.callout='三界封霧 1/3 · 横薙ぎ'
     } else if(run.phase===1) {
-      this.sweep(run.goal!,run.dir,12,ult.label+'・横薙ぎ')
+      this.sweep(run.goal!,run.dir,ult.sweepDamage,ult.label+'・横薙ぎ')
       if(this.outcome) return
       this.visuals.hideSweep()
       run.phase=2; run.at=this.elapsed; run.impact=ult.lanes+.11; run.teleportAt=0
@@ -322,7 +328,7 @@ export class WraithBattle extends Battle {
       this.fx.sound('beam-charge',run.goal,.86)
       this.callout='三界封霧 2/3 · 三方向の射線'
     } else if(run.phase===2) {
-      this.fire(run.lanes,16,ult.label+'・分身直線',violet)
+      this.fire(run.lanes,ult.laneDamage,ult.label+'・分身直線',violet)
       if(this.outcome) return
       this.visuals.clearLanes()
       run.phase=3; run.at=this.elapsed; run.impact=ult.burst; run.teleportAt=.15
@@ -335,7 +341,7 @@ export class WraithBattle extends Battle {
       this.fx.sound('shockwave',run.anchor,.98)
       this.visuals.erupt(run.anchor,run.escape,this.elapsed)
       this.impactShake(run.anchor,.38,23)
-      if(insideBurst(this.p,run.anchor,run.escape)) this.hit(24,run.anchor,ult.label+'・霧爆発')
+      if(insideBurst(this.p,run.anchor,run.escape)) this.hit(ult.burstDamage,run.anchor,ult.label+'・霧爆発')
       this.recover(run,ult.recovery)
       if(!this.outcome) this.callout='三界封霧 · 反撃の好機'
     }
