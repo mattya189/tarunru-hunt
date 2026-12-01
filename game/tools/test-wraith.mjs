@@ -33,9 +33,14 @@ try {
     check(fight.event && fight.difficulty===2 && arena.data.name==='シネマワールド','quest configuration')
     check(model.details.clips.includes('Idle_Float') && model.parts.length===2,'model binding')
     check(!arena.blocksGround(0,0,1),'cinema field opens')
+    const arm=model.root.getObjectByName('UpperArmL')
+    check(arm,'skinned shoulder binding')
+    const resting=arm.quaternion.clone()
     b.start('drop')
     heldGuard=true; press.add('guard')
-    step(65)
+    step(38)
+    check(model.root.children[0].position.y>3.8 && arm.quaternion.angleTo(resting)>.3,'drop lifts and spreads the rig before impact')
+    step(27)
     check(b.hp===107 && b.stamina===100,'red drop bypasses guard')
     b.reset(); heldGuard=false
     b.start('claws')
@@ -69,6 +74,8 @@ try {
     check(!b.m.equals(bossBefore),'first teleport moves the boss')
     check(b.active.lanes.length===3 && b.visuals.clones.every(o=>o.visible),'three attacks from three bodies')
     check(b.reticleTargets.length===1,'only the real boss can be targeted')
+    step(20)
+    check(b.visuals.clones.every(o=>o.children[0].position.y>.5 && o.children[0].rotation.x<-.1),'clones share the physical windup')
     const current=b.active
     const directions=current.lanes.map(l=>l.direction)
     check(directions[0].distanceTo(directions[1])>.05 && directions[0].distanceTo(directions[2])>.05,'different lane directions')
@@ -83,6 +90,7 @@ try {
     }
     phase(3)
     check(!b.visuals.clones.some(o=>o.visible),'clones disappear before final attack')
+    check(b.visuals.beamBodies.every(o=>o.visible),'three raised beams fire together')
     const gap=current.anchor.clone().addScaledVector(current.escape,3.4)
     const danger=current.anchor.clone().addScaledVector(current.escape,-3.4)
     check(!arena.blocksGround(gap.x,gap.z,.44),'white escape lane has floor')
@@ -90,6 +98,8 @@ try {
     b.p.copy(gap); b.poisonTicks=b.exposure=0; const hp=b.hp
     phase(99)
     check(b.hp===hp && b.active.after===2.4,'gap avoids finisher and grants recovery')
+    step(8)
+    check(b.visuals.shock.visible && b.visuals.pillars.some(o=>o.visible),'eruption leaves a brief directional shockwave and columns')
     b.reset(); b.nextAt=12
     step(730)
     check(b.active?.id==='ultimate' && !b.rage,'first ultimate scheduled near 12 seconds')
@@ -117,7 +127,7 @@ try {
       rim.position.set(-3,2,-4); scene.add(rim)
       model.root.position.set(0,0,0)
       model.root.rotation.set(0,-.26,0)
-      model.poseWraith(0,0,0,.12)
+      model.poseWraith(0,[0,0,.12,0,0,0,0,0,0,0])
       const center=new Box3().setFromObject(model.root).getCenter(new Vector3())
       const camera=new PerspectiveCamera(31,1,.1,40)
       camera.position.set(.28,center.y+.16,10)
