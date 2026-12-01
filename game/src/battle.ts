@@ -297,6 +297,7 @@ export class Battle {
   get selectedLockTarget() { return this.lockedMonster }
   get lockTarget() { return this.aimedMonster.root.position }
   get reticleTargets(): readonly MonsterModel[] { return [this.monster] }
+  get targetControlModels(): readonly MonsterModel[] { return this.reticleTargets }
 
   selectLockTarget(monster: MonsterModel, toggle = false) {
     if (this.outcome || this.drinking || !this.reticleTargets.includes(monster)) return

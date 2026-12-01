@@ -22,8 +22,7 @@ export class TargetControls {
       return
     }
     const living=battle.reticleTargets
-    // Keep both slots in authored duo quests so the surviving icon does not jump after a kill.
-    const targets=battle.sceneModels.length>1 ? battle.sceneModels : living
+    const targets=battle.targetControlModels
     if(targets.length!==this.models.length || targets.some((model,index)=>model!==this.models[index])) {
       this.models=[...targets]
       this.buttons=targets.map(model=>{

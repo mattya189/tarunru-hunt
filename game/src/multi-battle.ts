@@ -33,6 +33,8 @@ export class MultiBattle extends Battle {
   override get cameraMonster() { return this.defaultLockTarget() }
   override get sceneModels() { return this.models }
   override get reticleTargets() { return this.living }
+  // Keep the surviving boss in its original button slot after a kill.
+  override get targetControlModels() { return this.models }
   override get defeatDuration() { return this.lastDefeated?.defeatDuration??2.5 }
   protected override get usesPrimaryHurtbox() { return false }
   protected override animateBossDefeat() { /* Both opponents advance their own defeat animations. */ }

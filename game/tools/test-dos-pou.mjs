@@ -27,6 +27,12 @@ try {
   await page.locator('[data-cmd=deploy]').click()
   await page.locator('#hud').waitFor({state:'visible',timeout:30000})
   assert.match(await page.locator('#boss-name').innerText(),/ドスπ・na・ポウ/)
+  const controls=page.locator('#target-controls button')
+  assert.deepEqual(await controls.evaluateAll(buttons=>buttons.map(b=>b.getAttribute('aria-label'))),['ドスπ・na・ポウの照準'])
+  await controls.tap()
+  await controls.and(page.locator('[aria-pressed=true]')).waitFor({timeout:8000})
+  await controls.tap()
+  await controls.and(page.locator('[aria-pressed=false]')).waitFor({timeout:8000})
   for(const file of ['fields/cinema-world.glb','models/dos-pou/model.glb','icons/dos-pou.webp']) {
     assert.ok(assets.some(x=>x.endsWith('/'+file)),file+' loaded')
   }
