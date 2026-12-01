@@ -360,7 +360,7 @@ export class StarfellBattle extends Battle {
     if(age<dt) {
       this.fx.sound('shockwave',this.center)
       this.fx.ring(this.center,.3,shockwave.range,duration,pale,.95)
-      this.callout='星牢落とし · 着弾点を向いてガード'
+      this.callout='星牢落とし · 着地衝撃波に備えてガード'
     }
     const distance=flatDistance(this.p,this.center)
     const wave=.3+(shockwave.range-.3)*clamp(age/duration,0,1)

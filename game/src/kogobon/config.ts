@@ -17,7 +17,7 @@ interface Attack {
 
 export const attacks = {
   scream: {
-    label: '咆哮', hint: '正面をガード、または横へ',
+    label: '咆哮', hint: 'ガードするか、扇形の横へ',
     charge: 'kogobonScreamCharge', action: 'kogobonScream',
     windup: 2.5, duration: 1, impact: .25, recovery: 1.8, damagePercent: 8,
     radius: 6, halfAngle: Math.PI / 3, push: 0,

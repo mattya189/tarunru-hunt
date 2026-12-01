@@ -38,9 +38,9 @@ try {
     const tick = (count = 1) => {
       for (let i = 0; i < count; i++) { battle.update(battleStep, input, 0); input.endFrame() }
     }
-    const hit = (data = {}, effect, back = false) => {
+    const hit = (data = {}, effect, [x, z] = [0, -5]) => {
       const before = battle.stamina
-      const result = battle.resolvePlayerDamage({ damage: 50, knockdown: false, ...data }, new Vector3(0, 0, back ? 5 : -5), 1, 1, effect)
+      const result = battle.resolvePlayerDamage({ damage: 50, knockdown: false, ...data }, new Vector3(x, 0, z), 1, 1, effect)
       return { result, ...hitLog.at(-1), cost: before - battle.stamina }
     }
 
@@ -111,10 +111,17 @@ try {
     touch('pointercancel')
     tick()
     const cancelled = hit()
-    reset()
-    key('keydown')
-    tick()
-    const behind = hit({}, undefined, true)
+    const otherDirections = Object.fromEntries(Object.entries({ behind: [0, 5], left: [-5, 0], right: [5, 0] }).map(([name, source]) => {
+      reset()
+      key('keydown')
+      tick()
+      const precise = hit({}, undefined, source)
+      reset()
+      key('keydown')
+      tick(15) // Beyond the just-guard window; held guard should still work.
+      const normal = hit({}, undefined, source)
+      return [name, { precise, normal }]
+    }))
     reset()
     key('keydown')
     tick()
@@ -153,13 +160,13 @@ try {
       })()
     }
     return {
-      just, followup, held, tapped, cancelled, behind, unblockable, status, minimum, broken, mimic, mimicExpired,
+      just, followup, held, tapped, cancelled, otherDirections, unblockable, status, minimum, broken, mimic, mimicExpired,
       rearmAfterSuccess, spamFirst, spamDuringCooldown, spamAfterCooldown, mimicSpamDuringCooldown, mimicSpamAfterCooldown,
       timeoutLock, timeoutRecovered, timeoutStillHeld,
       maxStamina: greatsword.stamina,
     }
   })
-  const { maxStamina, just, followup, held, tapped, cancelled, behind, unblockable, status, minimum, broken, mimic, mimicExpired } = results
+  const { maxStamina, just, followup, held, tapped, cancelled, otherDirections, unblockable, status, minimum, broken, mimic, mimicExpired } = results
   assert.deepEqual(just, { result: 'guarded', damage: 6, label: 'ジャストガード', sound: 'just-guard', cost: maxStamina * .1 })
   assert.deepEqual(held, { result: 'guarded', damage: 12, label: '防御', sound: 'guard-hit', cost: maxStamina * .4 })
   assert.deepEqual(followup, held)
@@ -172,7 +179,11 @@ try {
   }
   assert.equal(tapped.sound, 'just-guard')
   assert.equal(tapped.damage, 2)
-  for (const hit of [cancelled, behind, unblockable, status]) {
+  for (const [direction, { precise, normal }] of Object.entries(otherDirections)) {
+    assert.deepEqual(precise, just, direction)
+    assert.deepEqual(normal, held, direction)
+  }
+  for (const hit of [cancelled, unblockable, status]) {
     assert.equal(hit.sound, 'hit-player')
     assert.equal(hit.cost, 0)
     assert.equal(hit.damage, 50)

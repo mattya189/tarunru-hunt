@@ -178,7 +178,7 @@ export class GaldhandBattle extends Battle {
       this.secondLane.hide()
     }
     this.warning.styleLane(color,.42)
-    this.callout = [moves[id].label,'purple' in hit ? '正面ガード' : 'unblockable' in hit ? '横へ回避' : outer ? '中央の切れ目へ' : ''].filter(Boolean).join(' · ')
+    this.callout = [moves[id].label,'purple' in hit ? 'ガードで反撃のチャンス' : 'unblockable' in hit ? '横へ回避' : outer ? '中央の切れ目へ' : ''].filter(Boolean).join(' · ')
     this.fx.sound('air-pressure',this.m,.84)
   }
 

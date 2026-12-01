@@ -136,7 +136,7 @@ export class KogobonBattle extends Battle {
     if (id !== 'scream') this.fx.ring(this.impactCenter, .45, attack.radius, .36, 0xffa263)
     if (distance > attack.radius || distance > .01 && angle > attack.halfAngle) return
 
-    // Direct landings still give guard a meaningful facing direction.
+    // Direct landings still push the player away from the boss.
     const source = distance < .01
       ? this.ground.copy(this.impactCenter).add(forward(this.bossYaw + Math.PI, this.heading))
       : this.impactCenter

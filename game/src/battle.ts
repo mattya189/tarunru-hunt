@@ -1334,8 +1334,9 @@ export class Battle {
       return false
     }
     if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
+    // Guarding is omnidirectional; the source direction still controls knockback.
     const toward=yawTo(this.p,source)
-    const guarded=!statusExpiry && !a.unblockable && this.guard && this.stamina>0 && Math.abs(wrap(toward-this.playerYaw))<=1.30
+    const guarded=!statusExpiry && !a.unblockable && this.guard && this.stamina>0
     const precise=guarded && this.elapsed<=this.justGuardUntil+1e-9
     let guardBreak=false
     if (guarded) {
