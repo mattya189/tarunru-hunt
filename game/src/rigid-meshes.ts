@@ -1,14 +1,15 @@
 import { AnimationClip, Group, Matrix4, Mesh, Object3D, PropertyBinding, type BufferGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 
-export function batchRigidMeshes(asset:Group, clips:AnimationClip[]) {
+export function batchRigidMeshes(asset:Group, clips:AnimationClip[], rigidPivots: readonly Object3D[] = []) {
+  const pivots = new Set(rigidPivots)
   const driven=new Set(clips.flatMap(clip=>clip.tracks.map(track=>PropertyBinding.parseTrackName(track.name).nodeName)))
   const groups=new Map<string,{pivot:Object3D; meshes:Mesh[]}>()
   asset.updateMatrixWorld(true)
   asset.traverse(object=>{
     if(!(object instanceof Mesh) || Array.isArray(object.material) || object.morphTargetInfluences || driven.has(object.name)) return
     let pivot=object.parent!
-    while(pivot!==asset && !driven.has(pivot.name)) pivot=pivot.parent!
+    while(pivot!==asset && !pivots.has(pivot) && !driven.has(pivot.name)) pivot=pivot.parent!
     const attributes=Object.keys(object.geometry.attributes).sort().join(',')
     const key=pivot.uuid+':'+object.material.uuid+':'+attributes
     const group=groups.get(key)??{pivot,meshes:[]}

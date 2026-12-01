@@ -310,6 +310,7 @@ export class Battle {
   protected get movementPenalty() { return 1 }
   protected get extraAttackTarget(): Vector3 | undefined { return undefined }
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
+  protected get playerRolling(): boolean { return (this.playerHost ?? this).playerState==='dodge' }
   protected get dodgeDirection() { return this.roll }
   protected get playerCollisionImmune() { return this.playerHost?.dodgeInvulnerable??this.dodgeInvulnerable }
   get guardBroken() { return this.playerState==='guardBreak' }
@@ -1261,7 +1262,7 @@ export class Battle {
   }
 
   protected resolvePlayerDamage(
-    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number }, source: Vector3,
+    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number; guardDamage?: number; unblockable?: boolean }, source: Vector3,
     multiplier = this.attackDamageMultiplier, damageScale = 1,
     guardEffect?: { push: number } | 'ignore-hit-immunity' | 'status-expiry',
     sourceLabel = '',
@@ -1284,7 +1285,7 @@ export class Battle {
     }
     if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
     const toward=yawTo(this.p,source)
-    const guarded=!statusExpiry && this.guard && this.stamina>0 && Math.abs(wrap(toward-this.playerYaw))<=1.30
+    const guarded=!statusExpiry && !a.unblockable && this.guard && this.stamina>0 && Math.abs(wrap(toward-this.playerYaw))<=1.30
     let guardBreak=false
     if (guarded) {
       this.stamina=Math.max(0,this.stamina-this.weapon.stamina*guardStaminaCost)
@@ -1293,10 +1294,10 @@ export class Battle {
       guardBreak=this.stamina===0
     }
     const impactDamage=Math.max(1,Math.round(a.damage*multiplier*(this.prankster && !guarded ? 1.15 : 1)))*damageScale
-    const damage=statusExpiry?a.damage:guarded?Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24))):impactDamage
+    const damage=statusExpiry?a.damage:guarded?(a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))):impactDamage
     this.hp=Math.max(0,this.hp-damage)
     this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
-    if(guardBreak || !guarded) {
+    if(guardBreak || !guarded && a.lightReaction?.stun!==0) {
       this.controls?.clearCombatBuffer()
       this.windPushDistance=0
       if(guardBreak) {

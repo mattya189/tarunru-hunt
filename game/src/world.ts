@@ -96,7 +96,8 @@ export class Arena {
         this.scenery.add(scene)
         if (landscape.kind) {
           // These fields have a clear combat area surrounded by large scenery batches.
-          const ground = landscape.kind === 'cinema' ? /^(Paving)$/ : /^(Road surface|Road markings|Road fixtures)$/
+          const ground = landscape.kind === 'cinema' ? /^Paving$/ : landscape.kind === 'canal'
+            ? /^(戎橋|橋詰|商店街の路面)/ : /^(Road surface|Road markings|Road fixtures)$/
           scene.traverse(object => {
             if (object instanceof Mesh) {
               object.receiveShadow = ground.test(object.parent?.name ?? '') || ground.test(object.name)
@@ -104,7 +105,9 @@ export class Arena {
           })
           if (landscape.kind === 'cinema') this.buildCinemaSky()
           const mixer = new AnimationMixer(scene)
-          for (const clip of animations) mixer.clipAction(clip).play()
+          // The all-effects canal clip includes the same tracks as its component clips.
+          const clips = landscape.kind === 'canal' ? animations.filter(clip => clip.name === '浪速道頓堀・全演出') : animations
+          for (const clip of clips) mixer.clipAction(clip).play()
           mixer.update(0)
           this.animateScenery = dt => mixer.update(dt)
         } else this.prepareArchitecture(scene, landscape.floor)

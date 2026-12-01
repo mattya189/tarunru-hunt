@@ -1,3 +1,4 @@
+import { galdhand, moves as galdhandMoves } from './galdhand/config'
 import { manbunwaldo, moves } from './manbunwaldo/config'
 import { kabamagia } from './kabamagia/config'
 import { ganmel } from './ganmel/config'
@@ -198,6 +199,17 @@ export const quests: readonly HuntQuest[] = [
     advice:[
       '3体が同時に出現する。移動は約2.6倍、攻撃は1.45倍速。直撃すると満タンからでも瀕死になる。',
       '照準は番号付きで個別に切り替えられる。3体を視界に入れながら、1体ずつ倒して数を減らそう。',
+    ],
+  },
+  {
+    monster:galdhand, name:'道頓堀の黒爪', difficulty:2, event:true, icon:'galdhand',
+    targets:[galdhand.name], species:'巨掌獣', englishName:'Galdhand', clearCondition:'1体討伐（ランキングなし）',
+    briefing:'浪速道頓堀の戎橋で、川面から浮かび上がった巨掌が通行を塞いでいる。黒爪は速く、転がって避けた足元に紫の呪印が残る。掌が紫に光ったら構えろ。衝撃を返せば、手首の紫晶が割れるはずだ。',
+    attacks:Object.values(galdhandMoves).map(move=>move.label).join('、'),
+    advice:[
+      '紫の攻撃を正面ガードすると手首にひびが入る。2回でダウンするので、光る紫晶に反撃しよう。',
+      '紫の攻撃を回避でかわすと、着地地点に呪印が出る。円から歩いて離れよう。回避を2回重ねると、次は時間差の二連突き。紫をガードすれば爪の光を1つ消せる。',
+      '赤い握り潰しは横へ。巨掌封震は中央の切れ目へ入り、最後の紫の一撃だけを正面で受けよう。',
     ],
   },
   {

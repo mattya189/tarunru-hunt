@@ -29,7 +29,7 @@ interface FieldData {
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
   landscape: 'shore' | 'summit' | 'deepwood' | {
-    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema' | 'city'
+    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema' | 'city' | 'canal'
   }
 }
 
@@ -129,6 +129,22 @@ const fields = {
       sun: { color: 0xffecd6, intensity: 2.45, position: [-30, 44, 28] },
     },
     landscape: { kind: 'city', path: 'fields/tokyo-scramble.glb', scale: 1, floor: 0 },
+  },
+  FIELD_008: {
+    // The bridge deck and its approaches give a continuous level floor inside this square.
+    name: '浪速道頓堀', radius: 21.8, boundary: 'square', playerSpawn: [0, 7.5], monsterSpawn: [0, -3],
+    background: '#abd5f2', fog: { color: '#b8d8ed', density: .005 },
+    lighting: {
+      sky: 0xe4f4ff, ground: 0x90908c, fill: 1.72,
+      sun: { color: 0xffebd6, intensity: 2.45, position: [-27, 43, 22] },
+    },
+    landscape: { kind: 'canal', path: 'fields/naniwa-dotonbori.glb', scale: 1, floor: 0 },
+    camera: {
+      pitch: .40,
+      distance: { portrait: 12, landscape: 10.6, victory: 9.5 },
+      focusHeight: { portrait: 2.4, landscape: 2.25, victory: 2 },
+      targetTracking: { fraction: .16, distance: 2 },
+    },
   },
 } as const satisfies Record<string, FieldData>
 

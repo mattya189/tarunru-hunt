@@ -16,6 +16,8 @@ import { prepareVeteranModel } from './revotenshi/veteran-model'
 import { veteran } from './revotenshi/config'
 import { prepareVariant } from './revotenshi/variant-model'
 import { kogobonEmperor } from './kogobon/emperor-config'
+import { galdhand } from './galdhand/config'
+import { prepareGaldhand, type HandPose } from './galdhand/model'
 import { kogobonEmperorClips } from './kogobon/emperor-animation'
 
 type Parts = { config: MonsterData['parts'][number]; bone: Object3D; local: Vector3; center: Vector3 }
@@ -73,6 +75,7 @@ export class MonsterModel {
   private rigidIdle = 0
   groundHeight?: (x:number,z:number)=>number
   private readonly wyvern?: ReturnType<typeof prepareWyvern>
+  private readonly hand?: ReturnType<typeof prepareGaldhand>
   private support: { mesh: Mesh; indices: number[] }[] = []
   private contact = new Vector3()
 
@@ -91,18 +94,19 @@ export class MonsterModel {
 
   private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>, readonly veteranScars?: (on:boolean)=>void) {
     this.asset=asset
+    if (data.id === galdhand.id) this.hand = prepareGaldhand(asset)
     if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)
     this.visual.add(asset)
     this.visual.scale.setScalar(data.scale)
     this.visual.position.y=data.footOffset*data.scale
     this.visual.rotation.y = data.yawOffset
-    if(data.rigidMeshes && !data.meshopt) batchRigidMeshes(asset,clips)
+    if(data.rigidMeshes && !data.meshopt) batchRigidMeshes(asset,clips,this.hand?.pivots)
     const bones: string[] = []
     asset.traverse(object => {
       if (object instanceof Mesh) {
         if(!this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
-        object.castShadow = !data.rigidMeshes
+        object.castShadow = !data.rigidMeshes || !!this.hand
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
           if (material instanceof MeshStandardMaterial && !this.materials.has(material)) {
@@ -285,6 +289,13 @@ export class MonsterModel {
     }
   }
 
+  poseGaldhand(pose: HandPose) {
+    this.hand?.pose(pose)
+    this.updateContact(pose.lift ?? 0)
+  }
+
+  glowGaldhand(signal: number, charge: number, cracks: number) { this.hand?.glow(signal,charge,cracks) }
+
   poseKabamagia(pose: HippoPose) {
     this.hippo?.pose(pose)
     this.updateContact(0)
@@ -305,6 +316,10 @@ export class MonsterModel {
   }
 
   animate(motion: Motion, dt: number, progress?: number) {
+    if (this.hand) {
+      this.poseGaldhand({ lift: .36 })
+      return
+    }
     if (this.wyvern) {
       this.rigidIdle = dt === 0 ? 0 : this.rigidIdle + dt
       this.poseWyvern({ time: this.rigidIdle })

@@ -1,3 +1,5 @@
+import { GaldhandBattle } from './galdhand/battle'
+import { galdhand } from './galdhand/config'
 import { GanmelBattle } from './ganmel/battle'
 import { ManbunwaldoBattle } from './manbunwaldo/battle'
 import { manbunwaldo } from './manbunwaldo/config'
@@ -267,6 +269,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
   } else if(data.id===manbunwaldo.id) {
     const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
+    next=encounter
+  } else if(data.id===galdhand.id) {
+    const encounter=new GaldhandBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.effects)
     next=encounter
   } else if(data.id===kabamagia.id) {
     const encounter=new KabamagiaBattle(monster,hunter,field,fx,greatsword)
