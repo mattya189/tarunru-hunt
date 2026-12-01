@@ -1,3 +1,4 @@
+import { dosPou, pouMoves } from './dos-pou/config'
 import { wraith, moves as wraithMoves } from './wraith/config'
 import { galdhand, moves as galdhandMoves } from './galdhand/config'
 import { manbunwaldo, moves } from './manbunwaldo/config'
@@ -200,6 +201,18 @@ export const quests: readonly HuntQuest[] = [
     advice:[
       '3体が同時に出現する。移動は約2.6倍、攻撃は1.45倍速。直撃すると満タンからでも瀕死になる。',
       '照準は番号付きで個別に切り替えられる。3体を視界に入れながら、1体ずつ倒して数を減らそう。',
+    ],
+  },
+  {
+    monster:dosPou, name:'暴走！シネマワールドの四輪隊', difficulty:1, event:true, icon:'dos-pou',
+    targets:[dosPou.name,'π・na・ポウ ×4（討伐対象外）'], species:'車輪獣 · 放電',
+    clearCondition:'ドスπ・na・ポウ１体討伐（ランキングなし）',
+    briefing:'シネマワールドの広場を、大きな車輪獣と４体の手下が占拠した。手下は転んでもすぐ起き上がる。電気玉が回りだしたら、次の受け手を止めるか、地面の予告円が出た瞬間に輪の外へ抜けてくれ。',
+    attacks:Object.values(pouMoves).map(move=>move.label).join('、'),
+    advice:[
+      '照準はドス本体のみ。手下は攻撃に巻き込むと転び、約２秒で起き上がる。',
+      '十字車輪は斜めに抜ける。盾役を１体転ばせるとドスが体勢を崩す。',
+      '顔が赤くなると８秒間だけ移動が速くなる。攻撃の予告時間は変わらない。',
     ],
   },
   {

@@ -1,3 +1,5 @@
+import { DosPouBattle } from './dos-pou/battle'
+import { dosPou } from './dos-pou/config'
 import { WraithBattle } from './wraith/battle'
 import { wraith } from './wraith/config'
 import { GaldhandBattle } from './galdhand/battle'
@@ -259,6 +261,13 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new DuoBattle(paperBoss,ravenBoss,hunter,field,fx,greatsword)
     encounter.setQuality(quality)
     encounter.attach(scene)
+    battles.set(key,encounter)
+    return encounter
+  }
+  if(data.id===dosPou.id) {
+    const [pack]=await Promise.all([MonsterModel.loadPouPack(),fieldReady])
+    const encounter=new DosPouBattle(pack.boss,hunter,field,fx,greatsword,pack.escorts)
+    scene.add(encounter.effects)
     battles.set(key,encounter)
     return encounter
   }
@@ -839,7 +848,7 @@ function frame(now: number) {
     for(const [index,shadow] of partnerShadows.entries()) {
       const partner=battle.sceneModels[index+1]
       shadow.mesh.visible=!!partner && partner.root.visible
-      if(partner) shadow.follow(partner.root.position,.72)
+      if(partner) shadow.follow(partner.root.position,battle instanceof DosPouBattle ? .49 : .72)
     }
     bossShadow.mesh.visible=battle.monster.root.visible
     bossShadow.follow(battle.m,battle instanceof ShikoukiBattle ? 1.18 : battle.bossState==='attack' && battle.callout==='跳躍プレス'?.46:.72)
@@ -883,7 +892,7 @@ async function init() {
     hunter=new HunterModel()
     battle=titleBattle=await loadBattle(tidebeast,arena)
     hunterShadow=new ContactShadow(.92,.64); bossShadow=new ContactShadow(1.95,.72)
-    partnerShadows=Array.from({length:2},()=>new ContactShadow(1.95,.72))
+    partnerShadows=Array.from({length:4},(_,i)=>new ContactShadow(i<2?1.95:1.18,.72))
     for(const shadow of partnerShadows) shadow.mesh.visible=false
     scene.add(hunter.root,battle.monster.root,hunterShadow.mesh,bossShadow.mesh,...partnerShadows.map(shadow=>shadow.mesh))
     camera.reset(battle)

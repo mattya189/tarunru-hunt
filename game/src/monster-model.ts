@@ -1,3 +1,5 @@
+import { dosPou, pou } from './dos-pou/config'
+import { PouRig, type PouBeat } from './dos-pou/rig'
 import { WraithRig, type WraithPose } from './wraith/motion'
 import { AnimationAction, AnimationClip, AnimationMixer, Color, Euler, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Object3D, Quaternion, QuaternionKeyframeTrack, Texture, Vector3, VectorKeyframeTrack, type SkinnedMesh } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -75,6 +77,7 @@ export class MonsterModel {
   private flightOffset = 0
   private rigidIdle = 0
   private wraithRig?: WraithRig
+  private readonly pouRig?:PouRig
   groundHeight?: (x:number,z:number)=>number
   private readonly wyvern?: ReturnType<typeof prepareWyvern>
   private readonly hand?: ReturnType<typeof prepareGaldhand>
@@ -94,8 +97,18 @@ export class MonsterModel {
     return new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo, veteranScars)
   }
 
+  static async loadPouPack() {
+    const asset=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+dosPou.model)
+    const boss=new MonsterModel(dosPou,asset.scene.clone(),[])
+    // Share the escorts’ geometry and textures. Only the parent can tint its face.
+    const escorts=[new MonsterModel(pou,asset.scene,[])]
+    for(let i=1;i<4;i++) escorts.push(new MonsterModel(pou,asset.scene.clone(),[]))
+    return {boss,escorts}
+  }
+
   private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>, readonly veteranScars?: (on:boolean)=>void) {
     this.asset=asset
+    if(data.id===dosPou.id || data.id===pou.id) this.pouRig=new PouRig(asset,data.id===dosPou.id)
     if (data.id === galdhand.id) this.hand = prepareGaldhand(asset)
     if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)
@@ -104,11 +117,15 @@ export class MonsterModel {
     this.visual.position.y=data.footOffset*data.scale
     this.visual.rotation.y = data.yawOffset
     if(data.rigidMeshes && !data.meshopt) batchRigidMeshes(asset,clips,this.hand?.pivots)
+    if(this.pouRig && data.id===pou.id && !asset.userData.pouBatched) {
+      batchRigidMeshes(asset,[],this.pouRig.pivots)
+      asset.userData.pouBatched=true
+    }
     const bones: string[] = []
     asset.traverse(object => {
       if (object instanceof Mesh) {
         if(!this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
-        object.castShadow = !data.rigidMeshes || !!this.hand
+        object.castShadow = data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
           if (material instanceof MeshStandardMaterial && !this.materials.has(material)) {
@@ -181,6 +198,11 @@ export class MonsterModel {
   setFlightOffset(lift: number) {
     this.flightOffset=lift
     this.visual.position.y=this.data.footOffset*this.data.scale+lift
+  }
+
+  posePou(beat:PouBeat,phase:number,dt:number,time:number,travel:number,steer:number,hot=false) {
+    this.pouRig?.pose(beat,phase,dt,time,travel,this.data.scale,steer,hot)
+    this.updateContact(0)
   }
 
   poseWraith(dt:number, pose:WraithPose) {
@@ -328,6 +350,7 @@ export class MonsterModel {
   }
 
   animate(motion: Motion, dt: number, progress?: number) {
+    if(this.pouRig) { this.posePou('idle',0,dt,0,0,0); return }
     if (this.hand) {
       this.poseGaldhand({ lift: .36 })
       return
