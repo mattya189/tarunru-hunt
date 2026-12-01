@@ -1,3 +1,4 @@
+import { summitTrio } from './summit-trio/config'
 import { dosPou, pouMoves } from './dos-pou/config'
 import { wraith, moves as wraithMoves } from './wraith/config'
 import { galdhand, moves as galdhandMoves } from './galdhand/config'
@@ -39,6 +40,7 @@ interface HuntQuest {
   briefing?: string
   icon: string
   companionIcon?:string
+  thirdIcon?:string
   targets?:readonly string[]
   species?: string
   englishName?: string
@@ -52,7 +54,19 @@ export const veteranQuest: HuntQuest = {
   advice:['先に持ち上げた翼を見て射線の横へ。二発目は逆の翼から来る。','翼を畳んだ後や着地で体勢を崩した時が反撃の好機。'],
 }
 
-export const onslaughtQuests: readonly HuntQuest[] = [veteranQuest]
+export const summitTrioQuest:HuntQuest={
+  monster:summitTrio, name:summitTrio.name, difficulty:4, icon:'wanda-butterfly-king',
+  companionIcon:'shikouki', thirdIcon:'kabamagia',
+  targets:[wanda.name,shikouki.name,kabamagia.name], clearCondition:'3体すべての討伐',
+  briefing:'神の山頂にワンダ、紫煌機、カバマジアが同時に出現。目標は約3分。',
+  attacks:'ワンダの重力攻撃と必殺技、紫煌機の追尾照準・結晶攻撃、カバマジアの先読み突進・泥攻撃',
+  advice:[
+    'ワンダの大技と直後の隙に集中しよう。地面の光輪にも攻撃が届く。',
+    '紫煌機は発射直前まで射線を修正する。線が止まってから横へ。紫煌天獄は使わない。',
+    '走る先に泥弾が落ちる。泥を避け、泥力を溜め始めたらカバマジアへの攻撃で削ろう。',
+  ],
+}
+export const onslaughtQuests: readonly HuntQuest[] = [veteranQuest,summitTrioQuest]
 
 export const quests: readonly HuntQuest[] = [
   {
@@ -277,7 +291,7 @@ function iconUrl(icon: string) {
 }
 
 export function questIcons(quest:HuntQuest) {
-  return quest.companionIcon ? [iconUrl(quest.icon),iconUrl(quest.companionIcon)] : [iconUrl(quest.icon)]
+  return [quest.icon,quest.companionIcon,quest.thirdIcon].flatMap(icon=>icon?[iconUrl(icon)]:[])
 }
 
 export function monsterIcon(monster: MonsterData) {

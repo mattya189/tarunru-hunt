@@ -24,6 +24,8 @@ export class KabamagiaBattle extends Battle {
   private readonly previousPlayer = new Vector3()
   private readonly velocity = new Vector3()
   private readonly point = new Vector3()
+  private readonly predicted = new Vector3()
+  private readonly mudPoint = new Vector3()
   private readonly mouth = new Vector3()
   private readonly targets = [new Vector3(), new Vector3(), new Vector3()]
   private readonly history: MudAttack[] = []
@@ -61,13 +63,15 @@ export class KabamagiaBattle extends Battle {
     if (this.meter >= 80 && before < 80) this.fx.sound('mud-warning', this.m, .84)
   }
 
-  constructor(...args: ConstructorParameters<typeof Battle>) {
-    super(...args)
+  constructor(monster:Battle['monster'],hunter:Battle['hunter'],arena:Battle['field'],
+    fx:ConstructorParameters<typeof Battle>[3],weapon:ConstructorParameters<typeof Battle>[4],private readonly tactical=false) {
+    super(monster,hunter,arena,fx,weapon)
     this.visuals.root.add(this.mud.mesh)
     this.monster.groundHeight = this.arena.height
     this.reset()
   }
 
+  get reservesAttackWindow() { return !this.outcome && this.visuals.shots.some(shot=>shot.active) }
   override get bossResource() { return this.meter }
   override get mudSeconds() { return Math.max(0, this.muddyUntil - this.elapsed) }
   override get rageLabel() { return '怒り · 泥の吸収強化' }
@@ -93,6 +97,10 @@ export class KabamagiaBattle extends Battle {
 
   override update(...args: Parameters<Battle['update']>) {
     super.update(...args)
+    this.afterOpponentStep()
+  }
+
+  protected override afterOpponentStep() {
     if (this.outcome && !this.cleared) {
       this.cleared = true
       this.clearHazards()
@@ -142,7 +150,7 @@ export class KabamagiaBattle extends Battle {
     switch (this.phase) {
       case 'intro': this.intro(); break
       case 'ready': this.decide(dt); break
-      case 'windup': this.windup(this.attackType!); break
+      case 'windup': this.windup(dt,this.attackType!); break
       case 'active': this.active(dt, this.attackType!); break
       case 'recovery': this.recover(this.attackType!); break
       case 'rage': this.enrage(); break
@@ -192,13 +200,13 @@ export class KabamagiaBattle extends Battle {
   }
 
   private decide(dt: number) {
-    if (!this.rage && this.bossHp <= this.monster.data.hp * rage.hp) {
+    if (this.mayStartAttack && !this.rage && this.bossHp <= this.monster.data.hp * rage.hp) {
       this.rage = true
       this.state('rage', 'rage', '怒り · 泥の吸収が加速')
       this.fx.sound('mud-roar', this.m, 1.08)
       return
     }
-    if (this.queued && this.elapsed >= this.nextSpecial) {
+    if (this.mayStartAttack && this.queued && this.elapsed >= this.nextSpecial) {
       this.beginSpecial()
       return
     }
@@ -208,7 +216,8 @@ export class KabamagiaBattle extends Battle {
     const distance = flatDistance(this.m, this.p)
     this.flankTime = distance < 4.5 && front > .78 && front < 1.98
       ? this.flankTime + dt : Math.max(0, this.flankTime - dt * 2.8)
-    if (this.elapsed >= this.nextAction && this.elapsed >= this.reactionUntil) {
+    const edge = this.arena.edgeDistance(this.m.x, this.m.z)
+    if (this.mayStartAttack && this.elapsed >= this.nextAction && this.elapsed >= this.reactionUntil) {
       this.nextAction = this.elapsed + .13
       const direction = forward(yaw, this.heading)
       const side = forward(this.bossYaw + Math.sign(angle || 1) * Math.PI / 2, this.side)
@@ -216,18 +225,22 @@ export class KabamagiaBattle extends Battle {
         distance, angle: front, flankTime: this.flankTime, retreat: clamp(this.velocity.dot(direction), -6, 6),
         mud: this.mud.count, meter: this.meter, chargeSpace: front < .75 && distance > 4 ? this.clearPath(direction, 12) : 0,
         rollSpace: front > .75 && distance < 4.5 ? this.clearPath(side, 4) : 0,
+        tactics:this.tactical?{
+          lateral:this.velocity.dot(side), committed:this.guarding||this.playerState==='charge'||this.playerState==='drink',
+          edge:this.arena.edgeDistance(this.p.x,this.p.z),
+        }:undefined,
       }, this.history, id => this.elapsed >= this.cooldownsAt[id])
       if (next) { this.begin(next, yaw, angle); return }
     }
 
-    const edge = this.arena.edgeDistance(this.m.x, this.m.z)
     const holdFlank = this.flankTime > 0 && this.elapsed >= this.cooldownsAt.roll && edge > 4
     const turning = holdFlank ? .40 : this.monster.data.ai.turnSpeed
     this.bossYaw += clamp(angle, -turning * dt, turning * dt)
     const moving = (distance > 3.65 && front < 1.05 && !holdFlank || edge < 3.6) && this.elapsed >= this.reactionUntil
     let moved = false
     if (moving) {
-      const stepYaw = edge < 3.6 ? Math.atan2(-this.m.x, -this.m.z) : this.bossYaw
+      const stepYaw = edge < 3.6 ? Math.atan2(-this.m.x, -this.m.z) : this.bossYaw +
+        (this.tactical && !this.mayStartAttack && distance<8 ? .82 : 0)
       const step = this.monster.data.speed * (this.rage ? rage.movement : 1) * dt
       moved = this.tryStep(forward(stepYaw, this.heading), step) ||
         this.tryStep(forward(stepYaw + .78, this.heading), step) ||
@@ -285,9 +298,16 @@ export class KabamagiaBattle extends Battle {
       this.point.copy(this.m).addScaledVector(this.heading, id === 'press' ? pressReach : biteReach)
       this.visuals.circle(0, this.point.x, this.heightAt(this.point.x, this.point.z), this.point.z, id === 'press' ? pressRadius : biteRadius)
     } else if (id === 'spit') {
-      const distance = clamp(flatDistance(this.m,this.p) + .30, 6.3, 16)
+      this.predicted.copy(this.p)
+      if(this.tactical) {
+        this.predicted.x+=clamp(this.velocity.x*.55,-3.2,3.2)
+        this.predicted.z+=clamp(this.velocity.z*.55,-3.2,3.2)
+        this.arena.resolve(this.predicted,1.3)
+      }
+      const distance = clamp(flatDistance(this.m,this.predicted) + .30, 6.3, 16)
+      const heading=yawTo(this.m,this.predicted)
       this.targets.forEach((target, i) => {
-        const angle = this.bossYaw + (i-1) * .51
+        const angle = heading + (i-1) * (this.tactical?.37:.51)
         target.set(this.m.x + Math.sin(angle)*distance, 0, this.m.z + Math.cos(angle)*distance)
         this.arena.resolve(target, 1.25)
         this.visuals.circle(i, target.x, target.y, target.z, 1.18)
@@ -295,8 +315,18 @@ export class KabamagiaBattle extends Battle {
     } else this.scatter(false)
   }
 
-  private windup(id: MudAttack) {
+  private windup(dt:number,id: MudAttack) {
     const duration = attacks[id].windup / (this.rage ? rage.tempo : 1)
+    if(this.tactical && id==='charge' && duration-this.bt>.28) {
+      this.predicted.copy(this.p)
+      this.predicted.x+=clamp(this.velocity.x*.22,-1.7,1.7)
+      this.predicted.z+=clamp(this.velocity.z*.22,-1.7,1.7)
+      const turn=wrap(yawTo(this.m,this.predicted)-this.bossYaw)
+      this.bossYaw+=clamp(turn,-dt*4.4,dt*4.4)
+      forward(this.bossYaw,this.heading)
+      forward(this.bossYaw+this.rollSign*Math.PI/2,this.side)
+      this.lockAttack(id)
+    }
     const t = smooth(this.bt / duration)
     switch (id) {
       case 'charge': this.pose({ pitch: .19*t, crouch: -.15*t, head: .20*t, paw: -.13*t }); break
@@ -407,6 +437,12 @@ export class KabamagiaBattle extends Battle {
   }
 
   private mudAt(x: number, z: number, radius: number) {
+    if(this.tactical) {
+      this.mudPoint.set(x,0,z)
+      this.arena.resolve(this.mudPoint,radius+.14)
+      this.mud.spawn(this.mudPoint.x,this.mudPoint.z,radius)
+      return
+    }
     const edge = this.arena.radius - radius - .14
     this.mud.spawn(clamp(x, -edge, edge), clamp(z, -edge, edge), radius)
   }
@@ -421,7 +457,11 @@ export class KabamagiaBattle extends Battle {
       const z = clamp(this.m.z + Math.cos(angle)*distance, -range, range)
       const radius = .86 + i % 3 * .11
       if (spawn) this.mudAt(x,z,radius)
-      else this.visuals.circle(i,x,this.heightAt(x,z),z,radius)
+      else if(this.tactical) {
+        this.mudPoint.set(x,0,z)
+        this.arena.resolve(this.mudPoint,radius+.14)
+        this.visuals.circle(i,this.mudPoint.x,this.mudPoint.y,this.mudPoint.z,radius)
+      } else this.visuals.circle(i,x,this.heightAt(x,z),z,radius)
     }
   }
 

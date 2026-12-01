@@ -174,7 +174,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .gauge.stamina { height:7px; }
 .gauge.stamina i { background:linear-gradient(90deg,#d3a14d,#ffe17c); }
 .boss-status { display:flex; min-width:0; width:min(100%,245px); align-items:center; gap:7px; margin-top:2px; }
-#boss-name, #second-boss-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:62%; color:#fff1dc; font-size:.625rem; font-weight:700; line-height:1.2; text-shadow:0 1px 2px #162019,0 0 4px #162019; }
+#boss-name, #second-boss-name, #third-boss-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:62%; color:#fff1dc; font-size:.625rem; font-weight:700; line-height:1.2; text-shadow:0 1px 2px #162019,0 0 4px #162019; }
 .gauge.boss-health { flex:1; height:5px; }
 .gauge.boss-health i { background:linear-gradient(90deg,#b96b56,#ee9b77); }
 .battle-alerts { position:absolute; top:calc(var(--top) + 49px); left:50%; transform:translateX(-50%); width:min(390px,calc(100cqw - 2 * max(var(--left),var(--right)) - 108px)); display:flex; justify-content:center; align-items:center; flex-wrap:wrap; gap:4px 8px; text-align:center; }
@@ -763,4 +763,16 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   color: #fff1d2;
   -webkit-text-stroke: .024em #422537;
   text-shadow: 0 0 .16em #c584d9, .03em .08em .15em #221425;
+}
+
+#third-boss-hp i { background:linear-gradient(90deg,#ac775b,#eac582); }
+.trio-hud .battle-alerts { top:calc(var(--top) + 86px); }
+.trio-quest-icon img { width:61%; height:61%; }
+.trio-quest-icon img:nth-child(2) { left:0; bottom:0; }
+.trio-quest-icon img:last-child { right:0; bottom:13%; }
+#touch #target-controls[data-target-count="3"] {
+  display:flex; justify-content:flex-end;
+}
+#touch #target-controls[data-target-count="3"] button {
+  flex:0 0 var(--control-size,48px); height:100%;
 }

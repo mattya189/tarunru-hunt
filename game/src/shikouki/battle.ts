@@ -17,7 +17,7 @@ export class ShikoukiBattle extends Battle {
   visuals!:ShikoukiVisuals
   private readonly crystalHitPoint=new Vector3()
 
-  constructor(monster:MonsterModel, hunter:HunterModel, arena:Arena, fx:Effects, weapon:WeaponData) {
+  constructor(monster:MonsterModel, hunter:HunterModel, arena:Arena, fx:Effects, weapon:WeaponData, private readonly tactical=false) {
     super(monster,hunter,arena,fx,weapon)
     this.visuals=new ShikoukiVisuals()
     this.reset()
@@ -31,15 +31,23 @@ export class ShikoukiBattle extends Battle {
       damage:(damage,source,knockdown,scale)=>!this.outcome && this.damagePlayer({damage,knockdown},source,this.monster.data.power,scale),
       ring:(p,size,color)=>this.fx.ring(p,.4,size,.52,color),
       sound:(cue,p,level)=>this.fx.sound(cue,p,level),
-    })
+    }, {maxHp:this.monster.data.hp,tactical:this.tactical,ultimate:!this.tactical})
     this.visuals?.clear()
   }
 
   override get rageLabel() { return phases[this.attacks.phase].name }
+  get reservesAttackWindow() {
+    return !this.outcome && (this.attacks.hazards.some(h=>h.damage>0) ||
+      this.attacks.shots.some(shot=>shot.end-this.attacks.time>3.6))
+  }
   override get defeatDuration() { return 3 }
 
   override update(dt:number,input:Controls,viewYaw:number) {
     super.update(dt,input,viewYaw)
+    this.afterOpponentStep()
+  }
+
+  protected override afterOpponentStep() {
     if(this.outcome) this.attacks.clear()
     this.visuals.update(this.attacks)
   }
@@ -51,6 +59,12 @@ export class ShikoukiBattle extends Battle {
 
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,context?:SecondaryStrike) {
     if(context?.target) return 0
+    return this.strikeCrystals(damage,volume,area,hitTargets,point=>this.strikeDistanceSquared(point),
+      this.acceptBossDamage() && !!this.findStrike(this.monster,volume))
+  }
+
+  strikeCrystals(damage:number,volume:HitVolume|undefined,area:boolean,hitTargets:Set<object>|undefined,
+    distanceSquared:(point:Vector3)=>number,bodyHit=false) {
     let hit:Crystal|undefined
     let nearest=1
     let dealt=0
@@ -58,7 +72,7 @@ export class ShikoukiBattle extends Battle {
       if(hitTargets?.has(c)) continue
       if(!volume && flatDistance(c.center,this.p)>4.5) continue
       this.crystalHitPoint.copy(c.center).y+=.88
-      const distance=volume?volume(this.crystalHitPoint,.76):this.strikeDistanceSquared(this.crystalHitPoint)/.76**2
+      const distance=volume?volume(this.crystalHitPoint,.76):distanceSquared(this.crystalHitPoint)/.76**2
       if(distance>nearest) continue
       if(area) {
         hitTargets?.add(c)
@@ -66,7 +80,7 @@ export class ShikoukiBattle extends Battle {
       }
       else { nearest=distance; hit=c }
     }
-    if(!hit || this.acceptBossDamage() && this.findStrike(this.monster,volume)) return dealt
+    if(!hit || bodyHit) return dealt
     return this.strikeCrystal(hit,damage)
   }
 
@@ -85,7 +99,7 @@ export class ShikoukiBattle extends Battle {
     // The ultimate's down state is driven by its own attack timeline.
     const knockedDown=this.bossState==='fall' && a.motion!=='fall'
     const stopped=(interruption || knockedDown) && this.bt<(knockedDown?2.5:this.bossState==='stagger'?.85:.40)
-    a.update(dt,this.p,this.bossHp,stopped)
+    a.update(dt,this.p,this.bossHp,stopped,this.mayStartAttack,this.guarding||this.playerState==='charge'||this.playerState==='drink')
     if(this.outcome) return
     if(stopped) {
       if(knockedDown) this.monster.animate('fall',dt,clamp(this.bt/1.5,0,1))

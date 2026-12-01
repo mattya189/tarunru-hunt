@@ -12,6 +12,7 @@ export class TargetControls {
   clear() {
     this.root.hidden=true
     this.root.replaceChildren()
+    delete this.root.dataset.targetCount
     this.models=[]
     this.buttons=[]
   }
@@ -25,6 +26,7 @@ export class TargetControls {
     const targets=battle.targetControlModels
     if(targets.length!==this.models.length || targets.some((model,index)=>model!==this.models[index])) {
       this.models=[...targets]
+      this.root.dataset.targetCount=String(targets.length)
       this.buttons=targets.map(model=>{
         const button=document.createElement('button')
         button.type='button'

@@ -100,6 +100,15 @@ export class MultiBattle extends Battle {
     return this.opponents.find(boss=>boss.monster===target)?.acceptsFirecracker(target) ?? false
   }
 
+  protected override targetingPointFor(model:MonsterModel) {
+    return this.opponents.find(boss=>boss.monster===model)?.targetingPoint??super.targetingPointFor(model)
+  }
+
+  protected override findStrike(model:MonsterModel,volume?:HitVolume) {
+    const boss=this.opponents.find(boss=>boss.monster===model)
+    return boss?.targetableOpponent?boss.opponentHurtbox(volume,p=>this.strikeDistanceSquared(p)):undefined
+  }
+
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,spell?:string,context?:SecondaryStrike) {
     const advancingSlash=hitTargets!==undefined
     let total=0
@@ -116,8 +125,7 @@ export class MultiBattle extends Battle {
         total+=dealt
         continue
       }
-      const radius=part.config.radius*model.data.scale+.18
-      const score=volume?.(part.center,radius)??this.strikeDistanceSquared(part.center)/(radius*radius)
+      const score=boss.opponentContact(part,volume,p=>this.strikeDistanceSquared(p))
       if(!nearest || score<nearest.score) nearest={boss,part,score}
     }
     if(nearest) return this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell)
@@ -130,7 +138,10 @@ export class MultiBattle extends Battle {
       return
     }
     super.moveEntity(pos,motion,speed,radius,target,0)
-    for(const model of this.living) super.moveEntity(pos,this.zero,0,radius,model.root.position,model.data.radius)
+    for(const opponent of this.opponents) {
+      const obstacle=opponent.opponentGroundRadius
+      if(!opponent.outcome && obstacle>0) super.moveEntity(pos,this.zero,0,radius,opponent.m,obstacle)
+    }
   }
 
   private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string) {

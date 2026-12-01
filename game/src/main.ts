@@ -22,6 +22,8 @@ import { JoystickEditor } from './joystick-editor'
 import { JoystickPreferences } from './joystick-settings'
 import { greatsword, tidebeast, type MonsterData } from './config'
 import { Effects } from './effects'
+import { SummitTrioBattle } from './summit-trio/battle'
+import { summitKabamagia, summitShikouki, summitTrio, summitWanda } from './summit-trio/config'
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { defaultFieldId, fieldFor, type FieldId } from './fields'
@@ -259,6 +261,20 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const paperBoss=new KouperBattle(paperModel,hunter,field,fx,greatsword)
     const ravenBoss=new RavenBattle(ravenModel,hunter,field,fx,greatsword)
     const encounter=new DuoBattle(paperBoss,ravenBoss,hunter,field,fx,greatsword)
+    encounter.setQuality(quality)
+    encounter.attach(scene)
+    battles.set(key,encounter)
+    return encounter
+  }
+  if(data.id===summitTrio.id) {
+    const [monarch,machine,hippo]=await Promise.all([
+      MonsterModel.load(summitWanda),MonsterModel.load(summitShikouki),MonsterModel.load(summitKabamagia),fieldReady,
+    ])
+    const encounter=new SummitTrioBattle(
+      new WandaBattle(monarch,hunter,field,fx,greatsword,true),
+      new ShikoukiBattle(machine,hunter,field,fx,greatsword,true),
+      new KabamagiaBattle(hippo,hunter,field,fx,greatsword,true),
+      hunter,field,fx,greatsword)
     encounter.setQuality(quality)
     encounter.attach(scene)
     battles.set(key,encounter)
@@ -746,7 +762,7 @@ function applyQuality(next: Quality) {
     if(encounter instanceof ManbunwaldoBattle) encounter.monster.setWyvernShadow(quality!=='low')
     if(encounter instanceof SabotBattle) encounter.attacksRuntime.setQuality(quality)
     if(encounter instanceof WandaBattle || encounter instanceof KouperBattle) encounter.visuals.quality=quality
-    if(encounter instanceof DuoBattle || encounter instanceof CactusRevengeBattle) encounter.setQuality(quality)
+    if(encounter instanceof DuoBattle || encounter instanceof SummitTrioBattle || encounter instanceof CactusRevengeBattle) encounter.setQuality(quality)
   }
   resize()
 }

@@ -59,6 +59,8 @@ export class WandaBattle extends Battle {
   private readonly cooldown=new Map<NormalAttack,number>()
   private readonly previousPlayer=new Vector3()
   private readonly velocity=new Vector3()
+  private readonly dodgeTendency=new Vector3()
+  private dodgeAt=-Infinity
   private readonly aim=new Vector3()
   private readonly flightDirection=new Vector3()
   private readonly projection=new Vector3()
@@ -89,14 +91,28 @@ export class WandaBattle extends Battle {
   private ultimates=0
   private safeReady=false
   private landed=false
+  private finished=false
   private comboHit=false
   private strafeSide=1
   private visualClock=0
 
-  constructor(monster:MonsterModel,hunter:HunterModel,arena:Arena,fx:Effects,weapon:WeaponData) {
+  constructor(monster:MonsterModel,hunter:HunterModel,arena:Arena,fx:Effects,weapon:WeaponData,private readonly tactical=false) {
     super(monster,hunter,arena,fx,weapon)
     this.visuals=new WandaVisuals(arena.radius)
     this.reset()
+  }
+
+  get reservesAttackWindow() {
+    if(this.outcome) return false
+    return this.current==='collapse' || this.current==='judgment' ||
+      this.hazards.some(h=>h.damage>0 && h.kind!=='tornado' && h.end>=this.elapsed)
+  }
+
+  protected override onDodge(direction:Vector3) {
+    if(!this.tactical) return
+    if(this.elapsed-this.dodgeAt>4) this.dodgeTendency.set(0,0,0)
+    this.dodgeTendency.multiplyScalar(.66).addScaledVector(direction,.34)
+    this.dodgeAt=this.elapsed
   }
 
   override get defeatDuration() { return 2.65 }
@@ -112,10 +128,12 @@ export class WandaBattle extends Battle {
     this.beamHitAt=this.scorchHitAt=this.visualClock=0
     this.nextFlap=.62
     this.lift=this.restLift=this.deathLift=altitude
-    this.safeReady=this.landed=false
+    this.safeReady=this.landed=this.finished=false
     this.strafeSide=1
     this.previousPlayer.copy(this.p)
     this.velocity.set(0,0,0)
+    this.dodgeTendency.set(0,0,0)
+    this.dodgeAt=-Infinity
     this.cooldown.clear()
     this.wipe()
     this.setBoss('recovery')
@@ -123,29 +141,31 @@ export class WandaBattle extends Battle {
   }
 
   override update(dt:number,input:Controls,viewYaw:number) {
-    const preceding=this.outcome
-    if(preceding==='victory') {
-      const time=this.outcomeTime+dt
-      this.lift=mix(this.deathLift,2.1,fraction(time,1.75)**1.6)
-      this.monster.setFlightOffset(this.lift)
-    }
     super.update(dt,input,viewYaw)
-    if(this.outcome && !preceding) {
-      this.current=undefined
-      this.deathLift=this.lift
-      this.wipe()
-      this.monster.setAccentGlow(0)
-    }
-    if(this.outcome==='victory') {
-      this.visuals.clear()
-      if(this.outcomeTime>=1.75) {
-        if(!this.landed) { this.landed=true; this.fx.sound('wanda-death',this.m) }
-        const phase=fraction(this.outcomeTime-1.75,.85)
-        this.visuals.burst(this.m.x,.1,this.m.z,4.5,phase)
-        this.visuals.area(this.m.x,this.m.z,Math.max(.1,4.5*phase),.28*(1-phase),violet,3.5*phase)
-      } else this.visuals.burst(this.m.x,this.lift,this.m.z,2.6,fraction(this.outcomeTime,1.75))
-      this.visuals.flush()
-    }
+    this.afterOpponentStep()
+  }
+
+  protected override afterOpponentStep() {
+    if(!this.outcome || this.finished) return
+    this.finished=true
+    this.current=undefined
+    this.deathLift=this.lift
+    this.wipe()
+    this.monster.setAccentGlow(0)
+  }
+
+  protected override animateBossDefeat(dt:number) {
+    this.lift=mix(this.deathLift,2.1,fraction(this.outcomeTime,1.75)**1.6)
+    this.monster.setFlightOffset(this.lift)
+    super.animateBossDefeat(dt)
+    this.visuals.clear()
+    if(this.outcomeTime>=1.75) {
+      if(!this.landed) { this.landed=true; this.fx.sound('wanda-death',this.m) }
+      const phase=fraction(this.outcomeTime-1.75,.85)
+      this.visuals.burst(this.m.x,.1,this.m.z,4.5,phase)
+      this.visuals.area(this.m.x,this.m.z,Math.max(.1,4.5*phase),.28*(1-phase),violet,3.5*phase)
+    } else this.visuals.burst(this.m.x,this.lift,this.m.z,2.6,fraction(this.outcomeTime,1.75))
+    this.visuals.flush()
   }
 
   protected override get bossGroundRadius() { return this.lift<4 ? this.monster.data.radius : 0 }
@@ -164,13 +184,18 @@ export class WandaBattle extends Battle {
   }
 
   private groundTarget() { return this.projection.copy(this.m).setY(projectionHeight) }
+  override get targetingPoint() { return this.groundTarget() }
   protected override magicLockPoint() { return this.groundTarget() }
   protected override magicBossDamage(damage:number) { return Math.round(damage*flareDamageScale) }
-  protected override findStrike(monster:MonsterModel,volume?:HitVolume) {
+  override opponentContact(_part:MonsterModel['parts'][number],volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
+    const point=this.groundTarget()
+    return volume?.(point,projectionRadius)??distanceSquared(point)/projectionRadius**2
+  }
+  protected override findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=(p:Vector3)=>this.strikeDistanceSquared(p)) {
     const p=this.groundTarget()
     if(volume) return volume(p,projectionRadius)<=1?monster.parts[0]:undefined
     if(flatDistance(this.p,p)>4.8) return
-    return this.strikeDistanceSquared(p)<=projectionRadius**2 ? monster.parts[0] : undefined
+    return distanceSquared(p)<=projectionRadius**2 ? monster.parts[0] : undefined
   }
 
   private wipe() {
@@ -236,20 +261,20 @@ export class WandaBattle extends Battle {
   }
 
   private hover(dt:number) {
-    if(this.ultimates===0 && this.bossHp<=this.monster.data.hp*.60) { this.start('collapse'); return }
-    if(!this.rage && this.bossHp<=this.monster.data.hp*this.monster.data.rage.hpRatio) {
+    if(this.mayStartAttack && this.ultimates===0 && this.bossHp<=this.monster.data.hp*.60) { this.start('collapse'); return }
+    if(this.mayStartAttack && !this.rage && this.bossHp<=this.monster.data.hp*this.monster.data.rage.hpRatio) {
       this.rage=true
       this.setBoss('rage')
       this.callout='怒り · 重力が歪む'
       this.fx.sound('wanda-rage',this.m)
       return
     }
-    if(this.ultimates===1 && this.bossHp<=this.monster.data.hp*.20) { this.start('judgment'); return }
+    if(this.mayStartAttack && this.ultimates===1 && this.bossHp<=this.monster.data.hp*.20) { this.start('judgment'); return }
     const d=length(this.p,this.m)
     const turn=wrap(yawTo(this.m,this.p)-this.bossYaw)
     this.bossYaw+=clamp(turn,-4.4*dt,4.4*dt)
     this.monster.root.rotation.y=this.bossYaw
-    if(Math.abs(turn)<1 && !this.hazards.some(h=>h.kind==='wave' && h.end>=this.elapsed)) {
+    if(this.mayStartAttack && Math.abs(turn)<1 && !this.hazards.some(h=>h.kind==='wave' && h.end>=this.elapsed)) {
       const id=this.choose(d)
       if(id) { this.start(id); return }
     }
@@ -281,6 +306,32 @@ export class WandaBattle extends Battle {
     const ready=(id:NormalAttack)=>id!==this.last && id!==this.lastButOne && (this.cooldown.get(id)??0)<=this.elapsed &&
       (id!=='tornado'||storms===0) && (id!=='dive'||distance>=3.4) && (id!=='pull'||distance<9.5) &&
       (id!=='cross'||distance<15) && (id!=='beam'||storms===0)
+    if(this.tactical) {
+      const radial=forward(yawTo(this.m,this.p),this.flightDirection)
+      const retreat=this.velocity.dot(radial)
+      const flank=Math.abs(this.velocity.dot(forward(yawTo(this.m,this.p)+Math.PI/2,this.sample)))
+      const edge=this.arena.edgeDistance(this.p.x,this.p.z)
+      const committed=this.playerState==='charge' || this.playerState==='drink' || this.stamina<this.weapon.stamina*.22
+      const habitual=this.elapsed-this.dodgeAt<4 && this.dodgeTendency.lengthSq()>.26
+      const scores:Record<NormalAttack,number>={
+        wind:14+Math.max(0,retreat)*1.4+(distance>10?8:0),
+        cross:distance<6?32+flank*2:17+flank*1.7,
+        bomb:21+flank*2+(edge<4?9:0)+(committed?7:0),
+        pull:distance<5?23+(this.guarding?16:0)+(habitual?5:0):12,
+        wave:16+(this.guarding?3:0)+(habitual?9:0),
+        beam:20+flank*1.8+(edge<5?10:0)+(committed?12:0),
+        dive:distance>6?24+Math.max(0,retreat)+(committed?17:0):12,
+        tornado:19+(edge<6?7:0)+(retreat>2?5:0),
+      }
+      let best:NormalAttack|undefined
+      let high=-Infinity
+      for(const id of normal) {
+        if(!ready(id)) continue
+        const score=scores[id]+(this.last && combinations[this.last]?.includes(id)?6:0)+Math.random()*4
+        if(score>high) { best=id; high=score }
+      }
+      return best
+    }
     if(this.last && this.bossHp<=this.monster.data.hp*.60 && Math.random()<(this.rage?.73:.42)) {
       const combo=combinations[this.last]?.filter(ready)
       if(combo?.length) return combo[Math.floor(Math.random()*combo.length)]
@@ -342,10 +393,14 @@ export class WandaBattle extends Battle {
     const clip=this.monster.duration(move.motion)
     if(this.bossState==='windup') {
       const f=fraction(this.bt,windup)
-      if(f<(id==='cross'?.29:.43) && id!=='pull' && id!=='wave') {
-        this.aim.copy(this.p).addScaledVector(this.velocity,id==='cross'?.14:0)
+      const leadWindow=this.tactical ? windup-this.bt>.29 : f<(id==='cross'?.29:.43)
+      if(leadWindow && id!=='pull' && id!=='wave') {
+        this.aim.copy(this.p).addScaledVector(this.velocity,this.tactical?(id==='dive'?.30:.24):id==='cross'?.14:0)
+        if(this.tactical && this.elapsed-this.dodgeAt<4 && this.dodgeTendency.lengthSq()>.26)
+          this.aim.addScaledVector(this.dodgeTendency,1.15)
         this.arena.resolve(this.aim,.45)
-        this.angle=yawTo(this.origin,this.aim)
+        const desired=yawTo(this.origin,this.aim)
+        this.angle=this.tactical?this.angle+clamp(wrap(desired-this.angle),-dt*5.4,dt*5.4):desired
         this.bossYaw=this.angle
         this.monster.root.rotation.y=this.angle
         if(id==='dive') this.diveLine()
@@ -507,7 +562,7 @@ export class WandaBattle extends Battle {
       const led=i<targets
       const a=i*2.39996+heading
       const r=led ? (i===0?0:1.1+Math.sqrt(i)*1.44) : Math.sqrt(Math.random())*(this.arena.radius-1)
-      const predict=led?Math.min(.54,.08+(i%5)*.1):0
+      const predict=led?(this.tactical && !wholeArena?.35+(i%5)*.13:Math.min(.54,.08+(i%5)*.1)):0
       this.sample.set((led?this.p.x:0)+this.velocity.x*predict+Math.sin(a)*r,0,
         (led?this.p.z:0)+this.velocity.z*predict+Math.cos(a)*r)
       this.arena.resolve(this.sample,.46)

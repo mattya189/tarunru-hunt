@@ -155,6 +155,8 @@ export class Battle {
     this.reset()
   }
   reset() {
+    this.playerHost=undefined
+    this.mayStartAttack=true
     this.p.set(this.arena.data.playerSpawn[0],0,this.arena.data.playerSpawn[1]); this.arena.resolve(this.p,.44)
     this.m.set(this.arena.data.monsterSpawn[0],0,this.arena.data.monsterSpawn[1]); this.arena.resolve(this.m,this.monster.data.radius)
     this.hp=this.weapon.hp; this.stamina=this.weapon.stamina; this.bossHp=this.monster.data.hp
@@ -291,6 +293,21 @@ export class Battle {
   get sceneModels():readonly MonsterModel[] { return [this.monster] }
   get primaryBossHealth() { return {name:this.monster.data.name,hp:this.bossHp,max:this.monster.data.hp} }
   get secondaryBossHealth(): {name:string; hp:number; max:number} | undefined { return undefined }
+  get tertiaryBossHealth(): Battle['secondaryBossHealth'] { return undefined }
+  get targetingPoint() { return this.monster.parts[0]?.center??this.m }
+  get opponentGroundRadius() { return this.bossGroundRadius }
+  get targetableOpponent() { return this.acceptBossDamage() }
+
+  opponentContact(part:MonsterModel['parts'][number],volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
+    const radius=part.config.radius*this.monster.data.scale+.18
+    return volume?.(part.center,radius)??distanceSquared(part.center)/(radius*radius)
+  }
+
+  // Mounted opponents can contribute their own hurtboxes while using the
+  // host's blade/shot geometry.
+  opponentHurtbox(volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
+    return this.findStrike(this.monster,volume,distanceSquared)
+  }
   protected get usesPrimaryHurtbox() { return true }
 
   get lock() { return this.lockedMonster !== undefined }
@@ -714,7 +731,7 @@ export class Battle {
     const direction=forward(this.playerYaw,prankster.shotDirection)
     const aimed=this.aimedMonster
     const extraTarget=this.extraAttackTarget
-    const aim=extraTarget ?? (this.lock || Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56 ? aimed.parts[0]?.center : undefined)
+    const aim=extraTarget ?? (this.lock || Math.abs(wrap(yawTo(start,aimed.root.position)-this.playerYaw))<.56 ? this.targetingPointFor(aimed) : undefined)
     if(aim && (extraTarget || this.lock)) direction.subVectors(aim,start)
     else if(aim) direction.y=clamp((aim.y-start.y)/Math.max(1,flatDistance(start,aim)),-.45,.75)
     direction.normalize()
@@ -781,7 +798,7 @@ export class Battle {
         continue
       }
       // Wanda exposes its ground projection as its combat hitbox.
-      const aim=shot.target===this.aimedMonster?this.magicLockPoint():shot.target.parts[0]?.center??shot.target.root.position
+      const aim=shot.target===this.aimedMonster?this.magicLockPoint():this.targetingPointFor(shot.target)
       shot.previous.copy(position)
       const speed=7+15*Math.min(1,shot.age/.35)
       const offset=this.hitPoint.subVectors(aim,position)
@@ -861,10 +878,12 @@ export class Battle {
     if(best && accepted) this.applyMonsterHit(best,Math.round(damage*best.config.multiplier),'踏み込み斬り')
   }
 
+  protected targetingPointFor(monster:MonsterModel) { return monster.parts[0]?.center??monster.root.position }
+
   protected magicLockPoint() {
     if(this.extraAttackTarget) return this.magicAim.copy(this.extraAttackTarget)
     const monster=this.aimedMonster
-    return this.magicAim.copy(monster.parts[0]?.center ?? monster.root.position)
+    return this.magicAim.copy(this.targetingPointFor(monster))
   }
 
   protected magicPartBonus(_part: MonsterModel['parts'][number]) { return 1 }
@@ -1052,14 +1071,14 @@ export class Battle {
   protected strikeSecondary(_damage:number,_volume?:HitVolume,_area=false,_hitTargets?: Set<object>,_spell?:string,_context?:SecondaryStrike) { return 0 }
   protected acceptBossDamage() { return true }
 
-  protected findStrike(monster:MonsterModel,volume?:HitVolume) {
+  protected findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=(p:Vector3)=>this.strikeDistanceSquared(p)) {
     if(!volume && flatDistance(this.p,monster.root.position)>5) return
     let best: MonsterModel['parts'][number] | undefined
     let bestScore=Infinity
     for(const part of monster.parts) {
       const center=part.center
       const radius=part.config.radius*monster.data.scale+.18
-      const contact=volume?volume(center,radius):this.strikeDistanceSquared(center)/(radius*radius)
+      const contact=volume?volume(center,radius):distanceSquared(center)/(radius*radius)
       const score=contact - (volume?0:(part.config.multiplier-1)*.32)
       if (contact <= 1 && score < bestScore) { best=part; bestScore=score }
     }
