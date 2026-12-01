@@ -75,6 +75,29 @@ try {
     check(machine.attacks.phase===2 && !machine.attacks.ultimateUsed,'modified HP thresholds or disabled ultimate')
     check(monarch.ultimates===2,'Wanda preserved both ultimates')
 
+    // Cross slash leaves no active hazards, so both support slots must wait
+    // even when Wanda's enraged recovery ends after only 0.4 s.
+    for(const [slot,support] of [[1,machine],[3,hippo]]) {
+      b.reset()
+      b.p.set(0,0,11)
+      b.cursor=slot
+      monarch.rage=true
+      monarch.start('cross')
+      for(let frame=0;frame<240 && monarch.bossState!=='recovery';frame++) tick()
+      check(monarch.bossState==='recovery','enraged cross did not reach recovery')
+      const finishedAt=b.elapsed
+      let resumedAt=Infinity
+      for(let frame=0;frame<60;frame++) {
+        tick()
+        if(b.elapsed-finishedAt<.5-1e-8) {
+          check(!b.allowAttack(machine) && !b.allowAttack(hippo),'support cut into the first 0.5 seconds')
+        }
+        if(b.allowAttack(support)) { resumedAt=b.elapsed; break }
+      }
+      check(resumedAt>=finishedAt+.5-1e-8 && resumedAt<=finishedAt+.5+dt+1e-8,
+        'support must resume on the first eligible tick')
+    }
+
     // Check the beam's unambiguous final dodge window without rendering or hitstop.
     b.reset()
     const a=machine.attacks

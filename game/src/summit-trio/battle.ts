@@ -13,12 +13,14 @@ import type { WandaBattle } from '../wanda/battle'
 import type { Arena } from '../world'
 import { summitTrio } from './config'
 
+const supportDelay=.5
 const active=(b:Battle)=>!b.outcome && (b.bossState==='windup'||b.bossState==='attack'||b.bossState==='rage')
 
 export class SummitTrioBattle extends MultiBattle {
   private slot?:Battle
   private cursor=0
   private idleTime=0
+  private supportUnlockAt=0
 
   constructor(private readonly monarch:WandaBattle,private readonly machine:ShikoukiBattle,
     private readonly hippo:KabamagiaBattle,hunter:HunterModel,arena:Arena,fx:Effects,weapon:WeaponData) {
@@ -28,7 +30,7 @@ export class SummitTrioBattle extends MultiBattle {
   override reset() {
     super.reset()
     this.slot=undefined
-    this.cursor=this.idleTime=0
+    this.cursor=this.idleTime=this.supportUnlockAt=0
   }
 
   attach(scene:Scene) { scene.add(this.monarch.visuals.root,this.machine.visuals.root,this.hippo.visuals.root) }
@@ -55,6 +57,7 @@ export class SummitTrioBattle extends MultiBattle {
   protected override updateBoss(dt:number) {
     // Wanda gets two turns for every one from each companion. Never let a
     // new windup crowd its ultimates or the punish windows after them.
+    const wandaWasAttacking=this.monarch.bossState==='attack'
     const blocker=this.opponents.some(active) || this.monarch.reservesAttackWindow ||
       this.machine.reservesAttackWindow || this.hippo.reservesAttackWindow
     const order=[this.monarch,this.machine,this.monarch,this.hippo]
@@ -62,12 +65,17 @@ export class SummitTrioBattle extends MultiBattle {
     if(!blocker) {
       for(let i=0;i<order.length;i++) {
         const candidate=order[this.cursor]
-        if(!candidate.outcome) { this.slot=candidate; break }
+        if(!candidate.outcome) {
+          if(candidate===this.monarch || this.elapsed>=this.supportUnlockAt) this.slot=candidate
+          break
+        }
         this.cursor=(this.cursor+1)%order.length
       }
-      this.idleTime+=dt
+      if(this.slot) this.idleTime+=dt
     }
     super.updateBoss(dt)
+    // In rage, Wanda's ordinary recovery can end before the support delay.
+    if(wandaWasAttacking && this.monarch.bossState==='recovery') this.supportUnlockAt=this.elapsed+supportDelay
     if(this.slot && (active(this.slot) || this.idleTime>=1.18)) {
       this.cursor=(this.cursor+1)%order.length
       this.idleTime=0
