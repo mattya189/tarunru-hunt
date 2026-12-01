@@ -11,7 +11,7 @@ import type { MonsterIntro } from '../monster-intro'
 import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
 
-const duration = 13
+const duration = 13.68
 const notice = 3.75
 const reveal = 4.35
 const windup = 5.48
@@ -161,7 +161,7 @@ export class SabottenanbonIntro implements MonsterIntro {
     this.frameCamera(t)
     arena.updateCameraVisibility(dt,this.camera.position,this.aim)
     overlay.style.setProperty('--intro-title',String(smooth((t-(roar+.51))/.32)))
-    overlay.style.setProperty('--intro-dark',String(Math.max(1-smooth(t/.48),smooth((t-12.56)/.44))))
+    overlay.style.setProperty('--intro-dark',String(Math.max(1-smooth(t/.48),smooth((t-(duration-.44))/.44))))
     while (this.nextCue<cues.length && cues[this.nextCue][0]<=t) {
       const [,cue,gain] = cues[this.nextCue++]
       audio.play(cue,undefined,gain)

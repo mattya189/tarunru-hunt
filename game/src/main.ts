@@ -76,7 +76,11 @@ const introOverlay=document.querySelector<HTMLElement>('#monster-intro')!
 const introName=document.querySelector<HTMLElement>('#monster-intro-name')!
 const introSkip=document.querySelector<HTMLButtonElement>('#monster-intro-skip')!
 const introPlaySound=document.querySelector<HTMLButtonElement>('#monster-intro-play-sound')!
-const introTracks: Readonly<Record<string,string>> = {kouencho:'kouencho.mp3',kogobon:'kogobon.mp3'}
+const introTracks: Readonly<Record<string,string>> = {
+  [kouencho.id]:'kouencho.mp3',
+  [kogobon.id]:'kogobon.mp3',
+  [sabottenanbon.id]:'sabottenanbon.mp3',
+}
 const joystickPreferences=new JoystickPreferences()
 const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,
   document.querySelector('#stick')!,()=>input.enabled)

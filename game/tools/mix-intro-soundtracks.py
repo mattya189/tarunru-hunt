@@ -1,6 +1,7 @@
 from pathlib import Path
 import subprocess
-base=Path('game/public/audio')
+import sys
+base=Path(__file__).resolve().parents[1]/'public'/'audio'
 out=base/'cutscenes'
 out.mkdir(exist_ok=True)
 scenes={
@@ -14,8 +15,19 @@ scenes={
         ('earth-slam.wav',3500,.26),('wing-dive.wav',4580,.52),('elastic-slam.wav',5620,.69),
         ('earth-slam.wav',5670,.42),('kogobon-voice-1.wav',7880,.94),('air-pressure.wav',8020,.34),
     ]),
+    'sabottenanbon': (13.8, [
+        *[cue for i in range(6) for cue in [
+            ('footstep.wav',140+630*i,.33),('footstep.wav',380+630*i,.22),
+        ]],
+        ('footstep.wav',4830,.43),('footstep.wav',5270,.39),('beast-swipe.wav',6100,.48),
+        ('hit-flesh.wav',6580,.59),('earth-slam.wav',6630,.54),('earth-slam.wav',7290,.32),
+        ('magic-charge.wav',9060,.31),('thorn-volley.wav',9470,.48),('thorn-volley.wav',9750,.54),
+        ('thorn-volley.wav',10030,.63),('sabottenanbon-voice-5.wav',10790,1.04),('air-pressure.wav',10920,.35),
+    ]),
 }
-for scene,(duration,cues) in scenes.items():
+selected = sys.argv[1:] or scenes
+for scene in selected:
+    duration,cues=scenes[scene]
     cmd=['ffmpeg','-nostdin','-v','error','-y']
     parts=[]
     for i,(name,delay,volume) in enumerate(cues):
