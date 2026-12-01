@@ -1,4 +1,5 @@
 from pathlib import Path
+import json
 import subprocess
 import sys
 base=Path(__file__).resolve().parents[1]/'public'/'audio'
@@ -25,6 +26,12 @@ scenes={
         ('thorn-volley.wav',10030,.63),('sabottenanbon-voice-5.wav',10790,1.04),('air-pressure.wav',10920,.35),
     ]),
 }
+ganmel=json.loads((base.parents[1]/'src'/'ganmel'/'intro-timeline.json').read_text())
+scenes['ganmel']=(ganmel['duration']+.13, [
+    (cue+('.mp3' if cue.startswith('ganmel-voice-') else '.wav'),round(t*1000),
+     gain if cue.startswith('ganmel-voice-') else gain*.57)
+    for t,cue,gain in ganmel['cues']
+])
 selected = sys.argv[1:] or scenes
 for scene in selected:
     duration,cues=scenes[scene]

@@ -5,7 +5,8 @@ import { ManbunwaldoBattle } from './manbunwaldo/battle'
 import { manbunwaldo } from './manbunwaldo/config'
 import { KabamagiaBattle } from './kabamagia/battle'
 import { kabamagia } from './kabamagia/config'
-import { ganmel } from './ganmel/config'
+import { ganmel, ganmelVoices } from './ganmel/config'
+import ganmelIntroTimeline from './ganmel/intro-timeline.json'
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
 import { BattleAudio, battleTrack } from './battle-audio'
@@ -78,6 +79,7 @@ const introSkip=document.querySelector<HTMLButtonElement>('#monster-intro-skip')
 const introPlaySound=document.querySelector<HTMLButtonElement>('#monster-intro-play-sound')!
 const introTracks: Readonly<Record<string,string>> = {
   [kouencho.id]:'kouencho.mp3',
+  [ganmel.id]:'ganmel.mp3',
   [kogobon.id]:'kogobon.mp3',
   [sabottenanbon.id]:'sabottenanbon.mp3',
 }
@@ -119,8 +121,13 @@ let reaperModel:ReaperModel|undefined
 let huntStarted: number | undefined
 let clearResult: ClearResult | undefined
 let startCuePending=false
-let kouenchoOpeningPending=false
+let openingPending: Parameters<BattleAudio['play']>[0] | undefined
+const openingVoices: Readonly<Record<string, { cue: Parameters<BattleAudio['play']>[0]; end: number }>> = {
+  [kouencho.id]: {cue:kouenchoVoices.intro,end:9.42},
+  [ganmel.id]: {cue:ganmelVoices.intro,end:ganmelIntroTimeline.openingEnd},
+}
 const introLoaders = new Map([
+  [ganmel.id, async (): Promise<MonsterIntro> => new (await import('./ganmel/intro')).GanmelIntro()],
   [kouencho.id, async (): Promise<MonsterIntro> => new (await import('./kouencho/intro')).KouenchoIntro()],
   [kogobon.id, async (): Promise<MonsterIntro> => (await import('./kogobon/intro')).KogobonIntro.create()],
   [sabottenanbon.id, async (): Promise<MonsterIntro> => (await import('./sabottenanbon/intro')).SabottenanbonIntro.create()],
@@ -173,7 +180,9 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   else {
     audio.pauseMusic()
     audio.stopEffects(keepCue, next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined,
-      next==='paused' || next==='settings' || next==='layout'?kouenchoVoices.intro:undefined)
+      next==='paused' || next==='settings' || next==='layout'?kouenchoVoices.intro:undefined,
+      next==='paused' || next==='settings' || next==='layout' || next==='joystick' || next==='control-menu'
+        ? ganmelVoices.intro:undefined)
   }
   screen=next
   input.clear(); input.reaperMode=!!battle?.reaper; input.enabled=next===null && landscape.matches
@@ -204,9 +213,9 @@ function playStartCue() {
   if (screen!==null || !landscape.matches || !startCuePending) return
   startCuePending=false
   audio.play('quest-start')
-  if(kouenchoOpeningPending) {
-    kouenchoOpeningPending=false
-    audio.play(kouenchoVoices.intro)
+  if(openingPending) {
+    audio.play(openingPending)
+    openingPending=undefined
   }
 }
 function arenaFor(id?:FieldId) {
@@ -436,8 +445,8 @@ function playMonsterIntro(shot: MonsterIntro, soundtrack?: IntroSoundtrack) {
     introPlaySound.hidden=true
     introSkip.focus({preventScroll:true})
     activeIntro={shot,soundtrack,time:0,finish:()=>{
-      // The native mix includes the complete Kouencho roar at 5.02–9.4 s.
-      const playedOpening=shot.openingVoiceStarted || (battle.monster.data.id===kouencho.id && (soundtrack?.time??0)>=9.42)
+      const opening=openingVoices[battle.monster.data.id]
+      const playedOpening=shot.openingVoiceStarted || (!!opening && (soundtrack?.time??0)>=opening.end)
       soundtrack?.stop()
       activeIntro=undefined
       introOverlay.hidden=true
@@ -445,7 +454,7 @@ function playMonsterIntro(shot: MonsterIntro, soundtrack?: IntroSoundtrack) {
       hunter.root.visible=true
       hunterShadow.mesh.visible=true
       battle.reset(); camera.reset(battle)
-      switchTo('loading',shot.openingVoiceStarted?kouenchoVoices.intro:undefined)
+      switchTo('loading',shot.openingVoiceStarted?opening?.cue:undefined)
       resolve(playedOpening)
     }}
     if(landscape.matches && !document.hidden) soundtrack?.play()
@@ -495,6 +504,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id || selectedMonster.id===veteran.id) voiceCues.push(...Object.values(revotenshiVoices))
     if(selectedMonster.id===kouencho.id) voiceCues.push(...Object.values(kouenchoVoices))
+    if(selectedMonster.id===ganmel.id) voiceCues.push(...Object.values(ganmelVoices))
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
@@ -548,7 +558,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     clearResult=undefined
     handledEventVictory=false
     huntStarted=selectedEvent()||extraHunt?undefined:performance.now()
-    kouenchoOpeningPending=selectedMonster.id===kouencho.id && !playedOpening
+    openingPending=playedOpening?undefined:openingVoices[selectedMonster.id]?.cue
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
@@ -669,7 +679,7 @@ function updateViewport() {
     input.enabled=!blocked && screen===null
     accumulator=0
     latest=performance.now()
-    if(blocked) { activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
+    if(blocked) { activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat) }
     else if(activeIntro && !document.hidden) activeIntro.soundtrack?.play()
     else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
   }
@@ -802,7 +812,8 @@ function frame(now: number) {
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
     if(battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
       && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)
-      && !audio.isPlaying(kouenchoVoices.intro) && !audio.isPlaying(kouenchoVoices.defeat)) {
+      && !audio.isPlaying(kouenchoVoices.intro) && !audio.isPlaying(kouenchoVoices.defeat)
+      && !audio.isPlaying(ganmelVoices.intro) && !audio.isPlaying(ganmelVoices.defeat)) {
       switchTo(battle.outcome)
     }
   } else if(screen==='skins') {
@@ -877,7 +888,7 @@ async function init() {
         if(document.hidden) activeIntro.soundtrack?.pause()
         else if(landscape.matches) activeIntro.soundtrack?.play()
       }
-      if(document.hidden) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat) }
+      if(document.hidden) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat) }
       else {
         if(screen===null && landscape.matches && !battle.outcome) audio.resume()
         void checkForAppUpdate(atTitle)

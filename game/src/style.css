@@ -757,3 +757,10 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   -webkit-text-stroke: .021em #59210f;
   text-shadow: 0 0 .18em #bd561f, .02em .07em .14em #2a160e;
 }
+
+#monster-intro[data-monster="ganmel"] #monster-intro-name {
+  left: max(21%, calc(var(--left) + 10px));
+  color: #fff1d2;
+  -webkit-text-stroke: .024em #422537;
+  text-shadow: 0 0 .16em #c584d9, .03em .08em .15em #221425;
+}

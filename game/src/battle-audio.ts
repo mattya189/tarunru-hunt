@@ -22,6 +22,9 @@ const cues = {
   'kouencho-voice-breath': .86, 'kouencho-voice-dive': .86, 'kouencho-voice-spin': .86,
   'kouencho-voice-shot': .86, 'kouencho-voice-ultimate': .90, 'kouencho-voice-recovery': .86,
   'kouencho-voice-intro': .90, 'kouencho-voice-defeat': .90,
+  'ganmel-voice-intro': .87, 'ganmel-voice-charge': .84, 'ganmel-voice-jump': .85,
+  'ganmel-voice-land': .87, 'ganmel-voice-berserk': .89, 'ganmel-voice-stagger': .82,
+  'ganmel-voice-defeat': .87,
   'kogobon-voice-1': .80, 'kogobon-voice-2': .82, 'kogobon-voice-3': .86,
   'sabottenanbon-voice-1': .76, 'sabottenanbon-voice-2': .78, 'sabottenanbon-voice-3': .84,
   'sabottenanbon-voice-4': .78, 'sabottenanbon-voice-5': .83, 'sabottenanbon-voice-6': .75,
@@ -50,9 +53,11 @@ const recordedVoiceGroup = (cue:SoundCue) => {
   if(cue.startsWith('kouper-voice-')) return 'kouper'
   if(cue.startsWith('revotenshi-voice-')) return 'revotenshi'
   if(cue.startsWith('kouencho-voice-')) return 'kouencho'
+  if(cue.startsWith('ganmel-voice-')) return 'ganmel'
 }
 const playsInFull = (cue:SoundCue) => cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
   || cue==='kouencho-voice-intro' || cue==='kouencho-voice-defeat'
+  || cue==='ganmel-voice-intro' || cue==='ganmel-voice-defeat'
 const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`

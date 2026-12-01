@@ -3,7 +3,7 @@ import { Battle } from '../battle'
 import { clamp, flatDistance, forward, mix, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import { chooseAttack } from './ai'
-import { attackIds, attacks, baseDamage, magicDamageScale, rage, roll, topple, wallClearance, type GanmelAttack } from './config'
+import { attackIds, attacks, baseDamage, ganmelVoices, magicDamageScale, rage, roll, topple, wallClearance, type GanmelAttack } from './config'
 import { GanmelWarnings } from './warnings'
 
 const rollClearance = 1.6
@@ -96,6 +96,7 @@ export class GanmelBattle extends Battle {
 
   protected override onBossHit(_magic: boolean, damage: number, part: MonsterModel['parts'][number]) {
     if (this.bossHp === 0) {
+      this.fx.sound(ganmelVoices.defeat, this.m)
       this.deathPitch = this.pitch
       this.rememberFallPose()
       this.endAttack()
@@ -247,6 +248,7 @@ export class GanmelBattle extends Battle {
     const attack = attacks[id]
     this.callout = attack.name + ' · ' + attack.hint
     this.fx.sound(attack.wake, this.m, .87)
+    if (id === 'berserk') this.fx.sound(ganmelVoices.berserk, this.m)
     this.setBoss('windup')
 
     if (id === 'sweep' || id === 'tremor') {
@@ -327,6 +329,8 @@ export class GanmelBattle extends Battle {
     this.nextTrail = 0
     this.setBoss('attack')
     if (id !== 'jump') this.warnings.hide()
+    if (id === 'charge') this.fx.sound(ganmelVoices.charge, this.m)
+    if (id === 'jump') this.fx.sound(ganmelVoices.jump, this.m)
     if (rolling) {
       if (!this.runNumber) this.rolled = lowRoll
       this.fx.sound('beast-rush', this.m)
@@ -360,6 +364,7 @@ export class GanmelBattle extends Battle {
         this.pose(mix(-.58, .58, t), 0, 0, Math.sin(t * Math.PI) * 2.38)
         if (t >= 1) {
           this.impactFx(this.landing, attack.radius)
+          this.fx.sound(ganmelVoices.land, this.landing)
           if (flatDistance(this.p, this.landing) <= attack.radius) this.damage(id, this.landing)
         }
         break
@@ -483,6 +488,7 @@ export class GanmelBattle extends Battle {
     this.setBoss('fall')
     this.callout = interrupted ? '回転転倒 · 頭部ダメージ1.3倍' : '暴走の反動 · 頭部ダメージ1.3倍'
     this.fx.sound('shield-break', this.m)
+    if (interrupted) this.fx.sound(ganmelVoices.stagger, this.m)
     this.fx.burst(this.monster.parts[0].center, 0xffcf73, true, .67)
     this.fx.ring(this.m, .4, 2.1, .44, 0xffb65d, .68)
   }

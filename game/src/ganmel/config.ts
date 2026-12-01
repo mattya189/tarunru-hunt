@@ -1,6 +1,12 @@
 import type { MonsterData } from '../config'
 import type { SoundCue } from '../battle-audio'
 
+export const ganmelVoices = {
+  intro: 'ganmel-voice-intro', charge: 'ganmel-voice-charge', jump: 'ganmel-voice-jump',
+  land: 'ganmel-voice-land', berserk: 'ganmel-voice-berserk', stagger: 'ganmel-voice-stagger',
+  defeat: 'ganmel-voice-defeat',
+} as const satisfies Record<string, SoundCue>
+
 export const pivotHeight = 1.02
 export const wallClearance = 2.9
 export const baseDamage = 16
@@ -9,7 +15,7 @@ export const topple = { threshold: 105, duration: 2.5, protection: 6, headBonus:
 export const rage = { hpRatio: .5, speed: 1.2, tempo: 1.15, chainDelay: 0, damage: 1.15, recovery: .9 }
 export const roll = { speed: 2.2, berserkSpeed: 2.6, radius: 1.03, turnTime: .55, count: 3, fatigue: 3 }
 export const ganmel: MonsterData = {
-  id: 'ganmel', name: 'ガンメル', fieldId: 'FIELD_002', model: 'models/ganmel/ganmel.glb',
+  id: 'ganmel', name: 'ガンベル', fieldId: 'FIELD_002', model: 'models/ganmel/ganmel.glb',
   hp: 1200, speed: 3.6, power: 1, scale: 3 / 2.08316, yawOffset: 0, footOffset: 0, radius: .69,
   meshopt: true, metallic: true, motions: {},
   parts: [
