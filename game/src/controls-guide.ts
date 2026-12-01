@@ -16,6 +16,7 @@ const categories: GuideCategory[] = [
     {label:'視点', key:'マウス', detail:'画面の空いた所を左右にドラッグする。'},
     {label:'回避', visual:'dodge', key:'Space', detail:'移動方向へ避ける。方向入力なしなら後ろへ避ける。'},
     {label:'ガード', visual:'guard', key:'L', detail:'攻撃が来る方向を向いて長押し。被ダメージが減り、成功ごとに最大スタミナの40％を消費する。使い切ると約1秒間動けなくなる。'},
+    {label:'ジャストガード', visual:'guard', key:'L', detail:'攻撃が当たる0.22秒前から受け付ける（ミミックは1秒）。1回押すごとに1発だけ、通常ガードの半分のダメージ（最低1）と最大スタミナの10％で受けられる。'},
     {label:'回復薬', visual:'potion', hint:'残り5', key:'H', detail:'1戦5回。1.5秒でHPを最大40回復。服用中に被弾すると中断される。'},
     {label:'照準', visual:'lock', key:'Q', detail:'右上の敵アイコンを押すと視点が敵を追う。同じアイコンを押すと解除、別の敵を押すと切り替え。'},
     {label:'一時停止', visual:'pause', key:'Esc / P', detail:'戦闘を止める。ここからも操作方法を開ける。'},
@@ -57,7 +58,7 @@ function controlVisual({label,visual,hint,style}:GuideEntry) {
   if(visual==='stick') return '<span class="guide-stick joystick-base" role="img" aria-label="移動"><i></i></span>'
   if(!visual) return label
   const face=visual==='lock' ? `<img src="${import.meta.env.BASE_URL}icons/tarunru.webp" alt="">`
-    : visual==='pause' ? '' : label
+    : visual==='pause' ? '' : visual==='guard' ? 'ガード' : label
   return `<span class="guide-control ${style??''}" data-visual="${visual}" role="img" aria-label="${label}">${face}${hint?`<small>${hint}</small>`:''}</span>`
 }
 

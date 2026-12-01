@@ -44,7 +44,6 @@ export class MimicCombat {
   used=0
   readyAt=0
   private colorIndex=0
-  private guardAt=-Infinity
   readonly origin=new Vector3()
   readonly shots:MeganeShot[]=[]
   readonly poison=new Map<MonsterModel,{next:number; remaining:number}>()
@@ -64,14 +63,9 @@ export class MimicCombat {
   reset() {
     this.clear()
     this.points=this.used=this.readyAt=this.colorIndex=0
-    this.guardAt=-Infinity
   }
 
-  raiseGuard(time:number) { this.guardAt=time }
-
-  parry(time:number,roll=Math.random()) {
-    if(time-this.guardAt>mimicGuardWindow) return 0
-    this.guardAt=-Infinity
+  awardGuardPoints(roll=Math.random()) {
     const award=roll<.4 ? 1 : roll<.8 ? 2 : 3
     const gained=Math.min(award,mimicMaxPoints-this.points)
     this.points+=gained

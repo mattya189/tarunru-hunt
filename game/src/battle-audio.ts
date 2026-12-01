@@ -1,7 +1,7 @@
 import type { MonsterData } from './config'
 const cues = {
   'sword-light': .61, 'sword-heavy': .72, 'sword-charge': .48, footstep: .31, dodge: .56,
-  'guard-raise': .38, 'guard-hit': .79, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
+  'guard-raise': .38, 'guard-hit': .79, 'just-guard': .95, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
   'magic-charge': .46, 'magic-shot': .64, 'magic-hit': .62,
   'flare-1': .69, 'flare-2': .77, 'flare-3': .86,
   'beast-swipe': .63, 'beast-rush': .68, 'beast-spin': .65, 'earth-slam': .74,

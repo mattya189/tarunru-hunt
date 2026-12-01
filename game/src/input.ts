@@ -123,6 +123,7 @@ export class Controls {
   }
   private press(action: Action) {
     if (action==='mark' && !this.reaperMode) return
+    if (action==='guard' && this.held('guard')) return
     if (this.reaperMode && (action==='attack' || action==='charge')) {
       if(!this.holds.has(action) && !this.held(action)) this.holds.set(action,performance.now())
       return

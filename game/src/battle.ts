@@ -1,5 +1,5 @@
 import { firecrackerDamage, firecrackerDash, heavyPellet, pelletDamageScale, PranksterCombat, pranksterRecovery, pranksterWeapon, quickHeavyPellet } from './prankster/combat'
-import { biteVolume, MimicCombat, mimicCastDuration, mimicCharge, mimicColor, mimicWeapon } from './mimic/combat'
+import { biteVolume, MimicCombat, mimicCastDuration, mimicCharge, mimicColor, mimicGuardWindow, mimicWeapon } from './mimic/combat'
 import { megane, meganeHealing, meganePoison, type MeganeModels } from './mimic/meganesama'
 import { Vector3 } from 'three'
 import { advancingSlash, greatswordCharge, type Attack, type AttackId, type WeaponData, type WeaponStrike } from './config'
@@ -25,6 +25,7 @@ export const battleStep = 1/60
 export const dodgeTiming = { duration: .59, invincibleFrom: .016, invincibleFor: .275, slowdown: .66 }
 const staminaRecovery = { delay:.68, normalRate:24, guardRate:20, guardDuration:1.5 }
 const guardStaminaCost = .4
+const justGuard = { window:.22, staminaCost:.10, damageFactor:.5, color:0xa6efff }
 const guardBreakDuration = 1.1
 const rollTravelTime = Array.from({length:Math.ceil(dodgeTiming.duration/battleStep)+1},(_,tick)=>
   (1-dodgeTiming.slowdown*Math.min(1,tick*battleStep/dodgeTiming.duration))*battleStep
@@ -59,6 +60,7 @@ export class Battle {
   private staminaDelay = 0
   private guardRecoveryUntil = 0
   private guard = false
+  private guardPressedAt = -Infinity
   private combo = 0
   private charged = false
   private power = 1
@@ -163,6 +165,7 @@ export class Battle {
     this.chargeValue=this.attackCount=this.rageSequence=this.waveTime=this.milestone=0
     this.lastAttack=undefined; this.attack=undefined
     this.charged=this.struck=this.attackLocked=this.attackHit=this.guard=false
+    this.guardPressedAt=-Infinity
     this.callout=''; this.reverseMovement=0; this.cooldowns={swipe:0,rush:1,spin:2,leap:3,special:6}
     this.skillReadyAt=0
     this.skillTargets.clear()
@@ -394,7 +397,9 @@ export class Battle {
     const angle = yawTo(this.p,extraTarget??target)
     let pose: HunterPose='idle', phase=0
     const wasGuarding=this.guard
+    const guardPressed=input.take('guard')
     this.guard=false
+    if(!wasGuarding || !input.held('guard')) this.guardPressedAt=-Infinity
     this.chargeValue=0
     if (this.drinking) {
       input.clearCombatBuffer()
@@ -429,10 +434,11 @@ export class Battle {
       this.startShadowReap(input)
     }
     if (this.playerState==='free') {
-      this.guard=input.held('guard') && this.stamina>0
+      // Even a tap that starts and ends between simulation steps can guard that step.
+      this.guard=(input.held('guard') || guardPressed) && this.stamina>0
+      if (this.guard && guardPressed) this.guardPressedAt=this.elapsed
       if (this.guard && !wasGuarding) {
         this.fx.sound('guard-raise',this.p)
-        mimic?.raiseGuard(this.elapsed)
       }
       if (!this.guard && !reaper && requestedSkill && !this.skillCooldown && !this.prankster?.mark &&
         (!mimic || mimic.canSummon(this.elapsed))) {
@@ -1286,15 +1292,19 @@ export class Battle {
     if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
     const toward=yawTo(this.p,source)
     const guarded=!statusExpiry && !a.unblockable && this.guard && this.stamina>0 && Math.abs(wrap(toward-this.playerYaw))<=1.30
+    const precise=guarded && this.elapsed-this.guardPressedAt<=(this.mimic?mimicGuardWindow:justGuard.window)+1e-9
     let guardBreak=false
     if (guarded) {
-      this.stamina=Math.max(0,this.stamina-this.weapon.stamina*guardStaminaCost)
+      // One precisely timed hit per press, even if some attacks ignore hit immunity.
+      this.guardPressedAt=-Infinity
+      this.stamina=Math.max(0,this.stamina-this.weapon.stamina*(precise?justGuard.staminaCost:guardStaminaCost))
       this.staminaDelay=staminaRecovery.delay
       this.guardRecoveryUntil=this.elapsed+this.staminaDelay+staminaRecovery.guardDuration
       guardBreak=this.stamina===0
     }
     const impactDamage=Math.max(1,Math.round(a.damage*multiplier*(this.prankster && !guarded ? 1.15 : 1)))*damageScale
-    const damage=statusExpiry?a.damage:guarded?(a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))):impactDamage
+    const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
+    const damage=statusExpiry?a.damage:precise?Math.max(1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     this.hp=Math.max(0,this.hp-damage)
     this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
     if(guardBreak || !guarded && a.lightReaction?.stun!==0) {
@@ -1315,17 +1325,13 @@ export class Battle {
       this.moveEntity(this.p,this.shove,guardResponse.push,.44,this.m,this.bossGroundRadius)
     }
     this.hitPoint.copy(this.p); this.hitPoint.y+=1.55
-    const guardLabel=guardBreak?'ガード崩れ':'防御'
+    const guardLabel=precise?(guardBreak?'ジャストガード · ガード崩れ':'ジャストガード'):guardBreak?'ガード崩れ':'防御'
     const label=guarded?[guardLabel,sourceLabel].filter(Boolean).join(' · '):sourceLabel
-    this.fx.hit(this.hitPoint,damage,label,guarded?0xffdb9b:0xff7f69,guardBreak||a.knockdown&&!guarded,true,guarded?'guard-hit':'hit-player')
+    const color=precise?justGuard.color:guarded?0xffdb9b:0xff7f69
+    this.fx.hit(this.hitPoint,damage,label,color,guardBreak||a.knockdown&&!guarded,true,precise?'just-guard':guarded?'guard-hit':'hit-player')
+    if(precise) this.fx.ring(this.p,.25,1.65,.32,this.mimic?mimicColor:color)
     if(this.hp<=0) { this.outcome='failure'; this.callout='力尽きた' }
-    else if(guarded && this.mimic) {
-      const gained=this.mimic.parry(this.elapsed)
-      if(gained) {
-        this.fx.ring(this.p,.25,1.65,.38,mimicColor)
-        this.fx.sound('magic-charge',this.p)
-      }
-    }
+    else if(precise) this.mimic?.awardGuardPoints()
     return guarded?'guarded':'hit'
   }
 }
