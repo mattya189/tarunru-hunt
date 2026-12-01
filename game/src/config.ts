@@ -23,6 +23,7 @@ export interface MonsterData {
   name: string
   fieldId?: FieldId
   bgm?: string
+  series?: 'veteran'
   model: string
   hp: number
   speed: number

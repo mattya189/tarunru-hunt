@@ -408,7 +408,7 @@ export class Interface {
       if (victory && state.extraOffered) {
         this.panel.innerHTML=`<div class="result-heading"><p class="eyebrow">緊急報告 · エクストラクエスト ★4</p>
           <h2>歴戦のレボテンシ出現</h2><p class="result-record">${state.guildResult??''}</p></div>
-          <p>夕凪の石浜に出撃。体力・スタミナ・回復薬は全快。<br>勝敗や途中離脱を問わず、このセーブで挑戦できるのは一度だけ。</p>
+          <p>夕凪の石浜に出撃。体力・スタミナ・回復薬は全快。<br>出現1回につき挑戦は一度。敗北や途中離脱後は、MR1緊急クエストをクリアして再出現を待とう。</p>
           <div class="menu-actions compact-actions">${button('extra-accept','今すぐ挑戦',true)}${button('extra-decline','見送る')}</div>`
         return
       }
@@ -422,6 +422,7 @@ export class Interface {
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}
+        ${extra && !victory?'<p class="result-record">歴戦のレボテンシは去った。MR1緊急クエストをクリアして再出現を待とう。</p>':''}
         ${victory && !extra && state.guildQuest?.report?`<p class="result-record">${state.guildQuest.report}</p>`:''}
         <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):veteran?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&!event&&!extra?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
         ${victory&&!event&&!extra?'<div id="ranking-result"></div>':''}`

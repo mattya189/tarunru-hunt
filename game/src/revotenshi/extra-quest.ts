@@ -1,14 +1,15 @@
 const key='megane-hunt-veteran-revotenshi-v1'
 
-type ExtraProgress={misses:number; result?:'attempted'|'victory'}
+type ExtraProgress={misses:number; result?:'victory'; offer?:string}
 
 function read():ExtraProgress {
   const saved=localStorage.getItem(key)
   let value
   try { value=JSON.parse(saved??'{}')??{} } catch { value={} }
   const misses=Number.isSafeInteger(value.misses)?Math.min(3,Math.max(0,value.misses)):0
-  const result=value.result==='attempted'||value.result==='victory'?value.result:undefined
-  return {misses,result}
+  const result=value.result==='victory'?'victory':undefined
+  const offer=typeof value.offer==='string'?value.offer:undefined
+  return {misses,result,offer}
 }
 
 export function extraQuestWon() {
@@ -18,19 +19,21 @@ export function extraQuestWon() {
 export function rollExtraQuest(random=Math.random) {
   try {
     const progress=read()
-    if(progress.result) return false
-    if(random()<(2+progress.misses)/5) return true
-    localStorage.setItem(key,JSON.stringify({misses:progress.misses+1}))
-  } catch { /* A one-attempt hunt requires a writable save. */ }
-  return false
+    if(random()<(2+progress.misses)/5) {
+      const offer=crypto.randomUUID()
+      localStorage.setItem(key,JSON.stringify({...progress,offer}))
+      return offer
+    }
+    localStorage.setItem(key,JSON.stringify({misses:progress.misses+1,result:progress.result}))
+  } catch { /* Each appearance can only be offered with a writable save. */ }
 }
 
-export async function acceptExtraQuest() {
+export async function acceptExtraQuest(offer:string) {
   const consume=()=>{
     try {
       const progress=read()
-      if(progress.result) return false
-      localStorage.setItem(key,JSON.stringify({...progress,result:'attempted'}))
+      if(!offer || progress.offer!==offer) return false
+      localStorage.setItem(key,JSON.stringify({misses:0,result:progress.result}))
       return true
     } catch { return false }
   }
@@ -39,7 +42,7 @@ export async function acceptExtraQuest() {
 
 export function rewardExtraQuest() {
   try {
-    localStorage.setItem(key,JSON.stringify({...read(),result:'victory'}))
+    localStorage.setItem(key,JSON.stringify({misses:0,result:'victory'}))
     return true
   } catch { return false }
 }

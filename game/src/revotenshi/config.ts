@@ -69,7 +69,7 @@ export const variant: MonsterData = {
 }
 
 export const veteran:MonsterData = {
-  ...revotenshi, id:'revotenshi-veteran', name:'歴戦のレボテンシ',
+  ...revotenshi, id:'revotenshi-veteran', name:'歴戦のレボテンシ', series:'veteran',
   hp:2400, scale:revotenshi.scale*1.3, speed:3.4, radius:1.2,
   ai:{...revotenshi.ai,stagger:260,topple:430},
   rage:{...revotenshi.rage,speed:1.16},

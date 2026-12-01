@@ -1,3 +1,4 @@
+import type { MonsterData } from './config'
 const cues = {
   'sword-light': .61, 'sword-heavy': .72, 'sword-charge': .48, footstep: .31, dodge: .56,
   'guard-raise': .38, 'guard-hit': .79, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
@@ -52,6 +53,11 @@ const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
 const defaultTrack = 'shadow-protocol.mp3'
+const seriesTracks = { veteran: 'o-sacra-fiamma-loop.m4a' } satisfies Record<NonNullable<MonsterData['series']>,string>
+
+export function battleTrack(monster: Pick<MonsterData,'series'|'bgm'>) {
+  return monster.series ? seriesTracks[monster.series] : monster.bgm
+}
 const maxVoices = 14
 const enemyVoiceGain = 2
 

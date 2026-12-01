@@ -8,7 +8,7 @@ import { kabamagia } from './kabamagia/config'
 import { ganmel } from './ganmel/config'
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
-import { BattleAudio } from './battle-audio'
+import { BattleAudio, battleTrack } from './battle-audio'
 import { HuntCamera } from './camera'
 import { ContactShadow } from './contact'
 import { ControlLayout } from './control-layout'
@@ -97,7 +97,7 @@ let guildRank=guildProgress.rank
 let guildStory:GuildStory|undefined
 let guildQuest:GuildQuest|undefined
 let guildResult=''
-let extraOffered=false
+let extraOffer:string|undefined
 let extraHunt=false
 const selectedOnslaught=()=>onslaughtQuests.some(quest=>quest.monster.id===selectedMonster.id)
 let handledEventVictory=false
@@ -172,7 +172,7 @@ function switchTo(next: Screen | null) {
   targeting.clear()
   if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered,extraHunt,extraWon:extraQuestWon()})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered:!!extraOffer,extraHunt,extraWon:extraQuestWon()})
   if (next==='layout') {
     targeting.render(battle)
     controlsLayout.open()
@@ -438,7 +438,8 @@ introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.f
 
 async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   if(!landscape.matches) return
-  if(mode==='extra' ? screen!=='victory' || !extraOffered || !guildQuest :
+  const offer=extraOffer
+  if(mode==='extra' ? screen!=='victory' || !offer || !guildQuest :
     mode==='start' ? screen!=='hunters' || changingSkin :
     extraHunt || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
@@ -454,11 +455,11 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     selectedMonster=guildQuest.hunt.monster
     guildResult=''
   }
-  extraOffered=false
+  extraOffer=undefined
   selectedHunter=hunterId
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
-  audio.start(selectedMonster.bgm)
+  audio.start(battleTrack(selectedMonster))
   const intro = mode!=='retry' && introLoaders.has(selectedMonster.id)
   if (intro) audio.pauseMusic()
   try {
@@ -484,7 +485,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(!isLoading()) return
     if(model) flareModel=model
     if(reaper) reaperModel=reaper
-    if(pendingExtra && !await acceptExtraQuest()) {
+    if(pendingExtra && offer && !await acceptExtraQuest(offer)) {
       selectedMonster=pendingExtra.hunt.monster
       ui.selectMonster(selectedMonster)
       guildResult='挑戦権を確認できなかった'
@@ -533,7 +534,7 @@ function leaveExtra() {
     ui.selectMonster(selectedMonster)
   }
   extraHunt=false
-  extraOffered=false
+  extraOffer=undefined
 }
 
 function command(action: Command) {
@@ -579,7 +580,7 @@ function command(action: Command) {
       break
     case 'extra-accept': void startHunt('extra'); break
     case 'extra-decline':
-      if(screen==='victory' && extraOffered) { extraOffered=false; switchTo('victory') }
+      if(screen==='victory' && extraOffer) { extraOffer=undefined; switchTo('victory') }
       break
     case 'guild':
       leaveExtra()
@@ -734,14 +735,17 @@ function frame(now: number) {
       handledEventVictory=true
     }
     if(battle.outcome==='victory' && extraHunt && !guildResult) {
-      guildResult=rewardExtraQuest()?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'討伐完了 · 称号を保存できなかった'
+      const firstClear=!extraQuestWon()
+      guildResult=rewardExtraQuest()
+        ?firstClear?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'クエストクリア'
+        :'討伐完了 · 称号を保存できなかった'
     }
     if(battle.outcome==='victory' && guildQuest && !extraHunt && !guildResult) {
       const rank=guildProgress.rank
       const alreadyUnlocked=rankOneCompletion(guildProgress).complete
       const mimicUnlocked=rankTwoKeyCompletion(guildProgress).complete
       guildProgress=clearGuildQuest(guildQuest,guildProgress)
-      if(guildQuest.rank===1 && guildQuest.emergency) extraOffered=rollExtraQuest()
+      if(guildQuest.rank===1 && guildQuest.emergency) extraOffer=rollExtraQuest()
       guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
       guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
       if(!alreadyUnlocked && rankOneCompletion(guildProgress).complete) guildResult+=' · スケベなガキ解放'
