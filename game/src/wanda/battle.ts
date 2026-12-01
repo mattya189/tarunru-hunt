@@ -169,7 +169,7 @@ export class WandaBattle extends Battle {
   }
 
   protected override get bossGroundRadius() { return this.lift<4 ? this.monster.data.radius : 0 }
-  protected override get attackDamageMultiplier() { return (this.weapon.hp/100)*(this.rage?1.35:1) }
+  protected override get attackDamageMultiplier() { return this.monster.data.power*(this.weapon.hp/100)*(this.rage?1.35:1) }
   protected override canInterruptBoss() { return !this.current && this.bossState==='approach' }
   protected override preserveBossHealth(damage:number) {
     if(this.ultimates<2 || this.current==='judgment' && this.bossState==='attack') {
@@ -393,14 +393,14 @@ export class WandaBattle extends Battle {
     const clip=this.monster.duration(move.motion)
     if(this.bossState==='windup') {
       const f=fraction(this.bt,windup)
-      const leadWindow=this.tactical ? windup-this.bt>.29 : f<(id==='cross'?.29:.43)
+      const leadWindow=this.tactical ? windup-this.bt>.38 : f<(id==='cross'?.29:.43)
       if(leadWindow && id!=='pull' && id!=='wave') {
-        this.aim.copy(this.p).addScaledVector(this.velocity,this.tactical?(id==='dive'?.30:.24):id==='cross'?.14:0)
+        this.aim.copy(this.p).addScaledVector(this.velocity,this.tactical?(id==='dive'?.24:.19):id==='cross'?.14:0)
         if(this.tactical && this.elapsed-this.dodgeAt<4 && this.dodgeTendency.lengthSq()>.26)
-          this.aim.addScaledVector(this.dodgeTendency,1.15)
+          this.aim.addScaledVector(this.dodgeTendency,.9)
         this.arena.resolve(this.aim,.45)
         const desired=yawTo(this.origin,this.aim)
-        this.angle=this.tactical?this.angle+clamp(wrap(desired-this.angle),-dt*5.4,dt*5.4):desired
+        this.angle=this.tactical?this.angle+clamp(wrap(desired-this.angle),-dt*4.5,dt*4.5):desired
         this.bossYaw=this.angle
         this.monster.root.rotation.y=this.angle
         if(id==='dive') this.diveLine()
@@ -562,7 +562,7 @@ export class WandaBattle extends Battle {
       const led=i<targets
       const a=i*2.39996+heading
       const r=led ? (i===0?0:1.1+Math.sqrt(i)*1.44) : Math.sqrt(Math.random())*(this.arena.radius-1)
-      const predict=led?(this.tactical && !wholeArena?.35+(i%5)*.13:Math.min(.54,.08+(i%5)*.1)):0
+      const predict=led?(this.tactical && !wholeArena?.28+(i%5)*.11:Math.min(.54,.08+(i%5)*.1)):0
       this.sample.set((led?this.p.x:0)+this.velocity.x*predict+Math.sin(a)*r,0,
         (led?this.p.z:0)+this.velocity.z*predict+Math.cos(a)*r)
       this.arena.resolve(this.sample,.46)
@@ -779,7 +779,8 @@ export class WandaBattle extends Battle {
           if(age>=start) {
             const heading=Math.atan2(h.dx,h.dz)
             const want=Math.atan2(this.p.x-h.x,this.p.z-h.z)
-            const yaw=heading+clamp(wrap(want-heading),-dt*.82,dt*.82)
+            const turn=dt*(this.tactical?.68:.82)
+            const yaw=heading+clamp(wrap(want-heading),-turn,turn)
             h.dx=Math.sin(yaw); h.dz=Math.cos(yaw)
             this.sample.set(h.x+h.dx*h.speed*dt,0,h.z+h.dz*h.speed*dt)
             this.arena.resolve(this.sample,.65)

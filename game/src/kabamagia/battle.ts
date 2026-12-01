@@ -300,8 +300,8 @@ export class KabamagiaBattle extends Battle {
     } else if (id === 'spit') {
       this.predicted.copy(this.p)
       if(this.tactical) {
-        this.predicted.x+=clamp(this.velocity.x*.55,-3.2,3.2)
-        this.predicted.z+=clamp(this.velocity.z*.55,-3.2,3.2)
+        this.predicted.x+=clamp(this.velocity.x*.45,-2.7,2.7)
+        this.predicted.z+=clamp(this.velocity.z*.45,-2.7,2.7)
         this.arena.resolve(this.predicted,1.3)
       }
       const distance = clamp(flatDistance(this.m,this.predicted) + .30, 6.3, 16)
@@ -317,12 +317,12 @@ export class KabamagiaBattle extends Battle {
 
   private windup(dt:number,id: MudAttack) {
     const duration = attacks[id].windup / (this.rage ? rage.tempo : 1)
-    if(this.tactical && id==='charge' && duration-this.bt>.28) {
+    if(this.tactical && id==='charge' && duration-this.bt>.37) {
       this.predicted.copy(this.p)
-      this.predicted.x+=clamp(this.velocity.x*.22,-1.7,1.7)
-      this.predicted.z+=clamp(this.velocity.z*.22,-1.7,1.7)
+      this.predicted.x+=clamp(this.velocity.x*.18,-1.4,1.4)
+      this.predicted.z+=clamp(this.velocity.z*.18,-1.4,1.4)
       const turn=wrap(yawTo(this.m,this.predicted)-this.bossYaw)
-      this.bossYaw+=clamp(turn,-dt*4.4,dt*4.4)
+      this.bossYaw+=clamp(turn,-dt*3.7,dt*3.7)
       forward(this.bossYaw,this.heading)
       forward(this.bossYaw+this.rollSign*Math.PI/2,this.side)
       this.lockAttack(id)
@@ -433,7 +433,7 @@ export class KabamagiaBattle extends Battle {
   private hurt(id: MudAttack, source: Vector3) {
     if (this.outcome) return false
     return this.damagePlayer({ damage: Math.round(this.weapon.hp * attacks[id].damage), knockdown: false },
-      source, this.rage ? rage.damage : 1, this.mudSeconds ? mudRules.damage : 1, undefined, attacks[id].name)
+      source, this.monster.data.power*(this.rage ? rage.damage : 1), this.mudSeconds ? mudRules.damage : 1, undefined, attacks[id].name)
   }
 
   private mudAt(x: number, z: number, radius: number) {
@@ -557,7 +557,7 @@ export class KabamagiaBattle extends Battle {
     const distance = flatDistance(this.m, this.p)
     if (!this.hit && previous <= distance + .36 && this.waveRadius >= distance - .36 && distance <= ultimate.radius + .05) {
       this.hit = true
-      const multiplier = this.rage ? rage.damage : 1
+      const multiplier = this.monster.data.power*(this.rage ? rage.damage : 1)
       if (this.damagePlayer({ damage: Math.round(this.weapon.hp * ultimate.damage), knockdown: true },
         this.m, multiplier, this.mudSeconds ? mudRules.damage : 1, undefined, '泥魔大崩壊')) this.dirty()
     }

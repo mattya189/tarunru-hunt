@@ -212,7 +212,7 @@ export class ShikoukiAttacks {
     const m=moves[id], tuning=phases[this.phase], rate=id==='ultimate'?1:tuning.speed
     const origin=this.boss.clone()
     const target=player.clone()
-    if(this.rules.tactical) target.addScaledVector(this.velocity,id==='crystal_summon'?.48:.22)
+    if(this.rules.tactical) target.addScaledVector(this.velocity,id==='crystal_summon'?.40:.18)
     const aim=yawTo(origin,target)
     this.angle=aim
     const action:Action={ id,age:0,rate,duration:m.clip,recovery:m.recovery*tuning.recovery,events:[],motion:m.motion,chargeHit:false }
@@ -368,10 +368,10 @@ export class ShikoukiAttacks {
   }
 
   private updateHazard(h:Hazard, dt:number, player:Vector3) {
-    if(this.rules.tactical && h.tracking!==undefined && h.at-this.time>.24) {
-      this.predicted.copy(player).addScaledVector(this.velocity,h.beam?.19:.13)
+    if(this.rules.tactical && h.tracking!==undefined && h.at-this.time>.33) {
+      this.predicted.copy(player).addScaledVector(this.velocity,h.beam?.16:.11)
       const target=yawTo(h.origin,this.predicted)
-      h.angle+=clamp(wrap(target+h.tracking-h.angle),-dt*6,dt*6)
+      h.angle+=clamp(wrap(target+h.tracking-h.angle),-dt*5,dt*5)
       this.angle=h.angle-h.tracking
     }
     if(this.time+1e-6<h.at || this.time>=h.end) return

@@ -98,6 +98,22 @@ try {
         'support must resume on the first eligible tick')
     }
 
+    const shots=[
+      [()=>monarch.hit(40,monarch.m),44],
+      [()=>machine.attacks.ports.damage(22,machine.m,false,8),64],
+      [()=>hippo.hurt('charge',hippo.m),18],
+      [()=>{
+        b.p.copy(hippo.m)
+        hippo.updateWave(dt)
+      },72],
+    ]
+    for(const [fire,expected] of shots) {
+      b.reset()
+      tick() // Attach all opponent hits to the shared hunter.
+      fire()
+      check(b.weapon.hp-b.hp===expected,'trio damage multiplier not applied to hunter')
+    }
+
     // Check the beam's unambiguous final dodge window without rendering or hitstop.
     b.reset()
     const a=machine.attacks
@@ -110,7 +126,7 @@ try {
       a.update(dt,b.p,machine.bossHp,false)
     }
     check(Math.abs(beam.angle-initial)>.2,'beam should adjust toward a moving player')
-    while(a.time<1.00) a.update(dt,b.p,machine.bossHp,false)
+    while(a.time<.91) a.update(dt,b.p,machine.bossHp,false)
     const locked=beam.angle
     while(a.time<1.29) {
       b.p.x-=.25
@@ -127,7 +143,7 @@ try {
       monarch.stepAsOpponent(b,dt,true)
     }
     check(Math.abs(monarch.angle-startAngle)>.2,'Wanda dive did not lead its target')
-    for(let frame=0;frame<9;frame++) monarch.stepAsOpponent(b,dt,true)
+    for(let frame=0;frame<2;frame++) monarch.stepAsOpponent(b,dt,true)
     const diveLock=monarch.angle
     for(let frame=0;frame<12;frame++) {
       b.p.x-=.24
@@ -141,7 +157,7 @@ try {
     b.p.set(7,0,8)
     hippo.velocity.set(5,0,0)
     hippo.begin('spit',0,0)
-    check(hippo.targets[1].x>b.p.x+2,'Kabamagia did not lead mud shots')
+    check(hippo.targets[1].x>b.p.x+2 && hippo.targets[1].x<b.p.x+2.65,'Kabamagia mud lead should be reduced, not removed')
     hippo.mudAt(30,30,1)
     check(hippo.mudPoint.length()<b.field.radius,'mud spawned off the summit')
 
