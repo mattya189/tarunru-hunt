@@ -658,7 +658,9 @@ export class Battle {
     if (pose==='run') {
       const heading=Math.atan2(direction.x,direction.z)
       if (!this.walkVisual || Math.abs(wrap(heading-this.walkVisual.target))>.08) {
-        this.walkVisual={target:heading,remaining:.065}
+        const turn = Math.abs(wrap(heading-rotation.y))
+        const sharp = clamp((turn-Math.PI/4)/(Math.PI/2),0,1)
+        this.walkVisual={target:heading,remaining:.065-.033*sharp}
       } else this.walkVisual.target=heading
     }
     if (!this.walkVisual) return

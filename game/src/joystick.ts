@@ -77,7 +77,7 @@ export class Joystick {
   private settings?: JoystickSettings
   private center?: Point
   private activation?: Box
-  private pointer?: { id: number; x: number; y: number; captureLost: boolean; touch?: number; type: string }
+  private pointer?: { id: number; x: number; y: number; captureLost: boolean; cancelled: boolean; touch?: number; type: string }
   private displacement: Point = { x: 0, y: 0 }
   private viewportScale = 1
 
@@ -93,7 +93,16 @@ export class Joystick {
     // Window listeners still receive this pointer if Safari drops capture during another touch.
     window.addEventListener('pointermove', event => this.move(event), { capture: true, passive: false })
     window.addEventListener('pointerup', event => this.end(event), true)
-    window.addEventListener('pointercancel', event => this.end(event), true)
+    window.addEventListener('pointercancel', event => {
+      const pointer = this.pointer
+      if (!pointer || pointer.id !== event.pointerId) return
+      if (pointer.touch === undefined) this.reset()
+      else {
+        // An actual native touchend/touchcancel still clears the stick. Until then
+        // WebKit can keep sending native touch events after cancelling the pointer.
+        pointer.captureLost = pointer.cancelled = true
+      }
+    }, true)
     zone.addEventListener('lostpointercapture', event => {
       if (this.pointer?.id === event.pointerId) this.pointer.captureLost = true
     })
@@ -161,7 +170,7 @@ export class Joystick {
     const point = { x: (event.clientX - rect.left) / this.viewportScale, y: (event.clientY - rect.top) / this.viewportScale }
     if (!within(point, activation) || layout.surface.buttons.some(button => within(point, button))) return
     event.preventDefault()
-    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, captureLost: false, type: event.pointerType }
+    this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, captureLost: false, cancelled: false, type: event.pointerType }
     this.capture(event.pointerId)
     if (settings.mode === 'semiFloating') this.center = nearestCenter(point, layout.area, layout.barriers)!
     this.visual.classList.add('steering')
@@ -175,7 +184,7 @@ export class Joystick {
 
   private move(event: PointerEvent) {
     const pointer = this.pointer
-    if (pointer?.id !== event.pointerId) return
+    if (!pointer || pointer.id !== event.pointerId || pointer.cancelled) return
     if (event.pointerType === 'mouse' && event.buttons === 0) { this.reset(); return }
     if (event.cancelable) event.preventDefault()
     if (pointer.captureLost) {

@@ -18,7 +18,7 @@ export const defaultJoystick: JoystickSettings = {
   sensitivity: 1,
   opacity: .6,
   deadZone: .08,
-  position: { x: .15, y: .76 },
+  position: { x: .18, y: .72 },
   activationArea: 'standard',
   followFinger: true,
 }

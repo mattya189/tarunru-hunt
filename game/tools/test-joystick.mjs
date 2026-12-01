@@ -22,9 +22,9 @@ try {
   await page.addInitScript(rank=>localStorage.setItem('megane-hunt-guild-v1',JSON.stringify({rank,cleared:[]})),3)
   await page.goto(origin + '/?test')
   const openEditor = async () => {
-    await page.locator('[data-cmd="settings"]').tap()
+    await page.locator('[data-cmd="control-menu"]').tap()
     await page.locator('[data-cmd="joystick"]').tap()
-    await page.getByRole('heading', { name: '移動スティック設定' }).waitFor()
+    await page.getByRole('heading', { name: 'スティック調整' }).waitFor()
   }
   const setRange = (key, value) => page.locator('#joystick-' + key).evaluate((node, value) => {
     node.value = String(value)
@@ -62,6 +62,41 @@ try {
   await page.locator('[data-preview="test"]').tap()
   assert.ok((await steerPreview(40)) > .99, '40 CSS px reaches full speed at default sensitivity')
   assert.ok((await steerPreview(20)) > .4 && (await steerPreview(20)) < .5)
+  const cancelled = await page.locator(zone).evaluate(node => {
+    const {left,top,width,height} = node.getBoundingClientRect()
+    const x=left+width/2, y=top+height/2
+    const read=()=>Number(document.querySelector('.joystick-reading meter').value)
+    const pointer=(target,type,clientX,id=101) => target.dispatchEvent(new PointerEvent(type,{
+      pointerId:id,pointerType:'touch',button:0,buttons:1,clientX,clientY:y,bubbles:true,cancelable:true,
+    }))
+    const touch=(target,type,clientX,identifier=7) => {
+      const event = new Event(type,{bubbles:true})
+      Object.defineProperty(event,'changedTouches',{value:[{identifier, clientX, clientY:y}]})
+      target.dispatchEvent(event)
+    }
+    pointer(node,'pointerdown',x)
+    touch(node,'touchstart',x)
+    pointer(window,'pointermove',x+45)
+    const full=read()
+    pointer(window,'pointercancel',x+45)
+    const held=read()
+    touch(window,'touchend',x+45,8)
+    const otherEnded=read()
+    touch(window,'touchmove',x+20)
+    const steered=read()
+    touch(window,'touchcancel',x+20)
+    const stopped=read()
+    pointer(node,'pointerdown',x,102)
+    pointer(window,'pointermove',x+45,102)
+    const unlinked=read()
+    pointer(window,'pointercancel',x+45,102)
+    return { full,held,otherEnded,steered,stopped,unlinked,unlinkedStopped:read() }
+  })
+  assert.ok(cancelled.full>.99 && cancelled.held>.99 && cancelled.otherEnded>.99)
+  assert.ok(cancelled.steered>.4 && cancelled.steered<.5)
+  assert.equal(cancelled.stopped,0)
+  assert.ok(cancelled.unlinked>.99)
+  assert.equal(cancelled.unlinkedStopped,0)
   await setRange('size', 60)
   assert.ok((await steerPreview(20)) > .4 && (await steerPreview(20)) < .5, 'display size does not change sensitivity')
   await setRange('sensitivity', 150)
@@ -140,7 +175,7 @@ try {
   }, preferenceKey)
   assert.deepEqual(migration.saved.position, { x: .24, y: .67 })
   assert.equal(migration.saved.size, 1.5)
-  assert.deepEqual(migration.normalized.position, { x: 0, y: .76 })
+  assert.deepEqual(migration.normalized.position, { x: 0, y: .72 })
   assert.equal(migration.normalized.opacity, .6)
   assert.equal(migration.normalized.sensitivity, 1.5)
   assert.equal(migration.normalized.followFinger, false)
@@ -153,6 +188,7 @@ try {
     await page.locator('[data-boss="kouper-raven-duo"]').tap()
     await page.locator('[data-cmd="start"]').tap()
     await page.locator('[data-hunter="greatsword"]').tap()
+    await page.locator('[data-cmd="deploy"]').tap()
     await page.locator('#target-controls button').first().waitFor()
     await page.evaluate(() => {
       const { battle, renderer } = huntTest
@@ -226,7 +262,19 @@ try {
     await page.waitForFunction(() => huntTest.battle.playerState === 'swing')
     await xInput(1)
     await page.waitForFunction(() => huntTest.battle.playerState === 'free')
-    await press('[data-action="dodge"]')
+    const slopPoint = await page.locator('[data-action="dodge"]').evaluate(button => {
+      const box=button.getBoundingClientRect()
+      const candidates=[
+        { x:box.left-5,y:box.top+box.height/2 },
+        { x:box.right+5,y:box.top+box.height/2 },
+        { x:box.left+box.width/2,y:box.top-5 },
+      ]
+      return candidates.find(({x,y}) => document.elementFromPoint(x,y)?.id==='view')
+    })
+    assert.ok(slopPoint, 'a point just beyond dodge hits the canvas before input handling')
+    const dodgeFinger = {...slopPoint,id:2}
+    await touch('touchStart', finger, dodgeFinger)
+    await touch('touchEnd', dodgeFinger)
     await page.waitForFunction(() => huntTest.battle.playerState === 'dodge')
     assert.equal(await page.evaluate(() => huntTest.battle.dodgeBack), false)
     await xInput(1)
@@ -273,9 +321,15 @@ try {
       battle.p.set(edge, 0, 0)
       battle.update(dt, input, Math.PI / 4)
       const wallSlide = Math.abs(battle.p.x - edge) < 1e-6 && battle.p.z > 0
-      return { guard, drink, afterDrink, hit, resumedAfterHit, wallSlide }
+      const turnSteps = Math.PI - .02
+      battle.hunter.root.rotation.y = 0
+      battle.walkVisual = undefined
+      const direction = battle.direction.set(Math.sin(turnSteps),0,Math.cos(turnSteps))
+      battle.orientPlayerModel('run',direction,dt)
+      const fastTurn = battle.hunter.root.rotation.y > Math.PI*.45
+      return { guard, drink, afterDrink, hit, resumedAfterHit, wallSlide, fastTurn }
     })
-    assert.deepEqual(recovery, { guard: true, drink: true, afterDrink: true, hit: true, resumedAfterHit: true, wallSlide: true })
+    assert.deepEqual(recovery, { guard: true, drink: true, afterDrink: true, hit: true, resumedAfterHit: true, wallSlide: true, fastTurn: true })
 
     await page.evaluate(() => document.querySelector('#stick-zone').releasePointerCapture(huntTest.input.joystick.pointer.id))
     await steer(finger.x, finger.y - 30)
@@ -309,9 +363,11 @@ try {
     await pc.locator('[data-cmd="quest-menu"]').click()
     await pc.locator('[data-cmd="normal-entry"]').click()
     await pc.locator('[data-story=emperor-rule]').click()
-    await pc.locator('[data-boss="ganmel"]').click()
+    await pc.locator('[data-boss="monster001"]').click()
     await pc.locator('[data-cmd="start"]').click()
     await pc.locator('[data-hunter="greatsword"]').click()
+    await pc.locator('[data-cmd="deploy"]').click()
+    await pc.waitForFunction(() => huntTest.input.enabled)
     await pc.waitForFunction(() => huntTest.input.enabled)
     await pc.keyboard.down('KeyW')
     await pc.keyboard.down('KeyD')

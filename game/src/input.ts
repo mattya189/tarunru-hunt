@@ -27,12 +27,19 @@ type HoldAction = keyof typeof reaperHolds
 const mapping: Record<string, Action> = { KeyJ: 'attack', KeyK: 'charge', KeyE: 'skill', KeyR: 'mark', Space: 'dodge', KeyL: 'guard', KeyQ: 'lock', Escape: 'pause', KeyP: 'pause', KeyH: 'potion' }
 const movement = new Set(['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'])
 const combatBufferMs = 200
+const touchButtonSlop = 8
+type ActionButton = { button: HTMLButtonElement; action: Action }
+
+function actionAvailable({button, action}: ActionButton) {
+  return !button.disabled &&
+    ((action!=='potion' && action!=='mark') || button.getAttribute('aria-disabled')!=='true')
+}
 
 export class Controls {
   enabled = false
   coarse = matchMedia('(any-pointer: coarse)').matches || navigator.maxTouchPoints > 0
   private keys = new Set<string>()
-  private pointers = new Map<number, Action>()
+  private pointers = new Map<number, ActionButton>()
   private pressed = new Set<BufferedAction>()
   private buffered = new Map<BufferedAction, number>()
   private holds = new Map<HoldAction,number>()
@@ -65,42 +72,62 @@ export class Controls {
     document.addEventListener('contextmenu', e => { if (this.enabled) e.preventDefault() })
     document.addEventListener('gesturestart', e => { if (this.enabled) e.preventDefault() }, { passive: false })
     window.addEventListener('pagehide', () => this.clear())
-    for (const button of document.querySelectorAll<HTMLButtonElement>('[data-action]')) {
-      const action = button.dataset.action as Action
-      const checksDisabled=action==='potion' || action==='mark'
-      if (checksDisabled) button.onclick = e => {
-        if (this.enabled && e.detail===0 && button.getAttribute('aria-disabled')!=='true') this.press(action)
-      }
-      button.onpointerdown = e => {
-        if (!this.enabled) return
-        e.preventDefault()
-        if (checksDisabled && button.getAttribute('aria-disabled')==='true') return
-        button.setPointerCapture(e.pointerId)
-        this.press(action)
-        this.pointers.set(e.pointerId,action)
-        button.classList.add('held')
-      }
-      const release = (e: PointerEvent) => {
-        if (this.pointers.get(e.pointerId) !== action) return
-        this.pointers.delete(e.pointerId)
-        if (this.held(action)) return
-        button.classList.remove('held')
-        if (e.type === 'pointerup') {
-          this.release(action)
-        } else {
-          this.buffered.delete(action)
-          this.pressed.delete(action)
-          if(action==='attack' || action==='charge') {
-            this.holds.delete(action)
-            this.buffered.delete(reaperHolds[action].long)
-          }
-          if (action === 'charge') this.chargeCancelled = true
-        }
-      }
-      button.onpointerup = button.onpointercancel = button.onlostpointercapture = release
+    const buttons = Array.from(document.querySelectorAll<HTMLButtonElement>('[data-action]'),
+      button => ({button, action:button.dataset.action as Action}))
+    const pressButton = (e: PointerEvent, entry: ActionButton) => {
+      if (!this.enabled || !actionAvailable(entry)) return false
+      e.preventDefault()
+      // The action is valid even if the browser refuses capture for this pointer.
+      try { entry.button.setPointerCapture(e.pointerId) } catch { /* Window still sees release. */ }
+      this.press(entry.action)
+      this.pointers.set(e.pointerId,entry)
+      entry.button.classList.add('held')
+      return true
     }
+    for (const entry of buttons) {
+      const {button, action} = entry
+      if (action==='potion' || action==='mark') button.onclick = e => {
+        if (this.enabled && e.detail===0 && actionAvailable(entry)) this.press(action)
+      }
+      button.onpointerdown = e => { pressButton(e,entry) }
+    }
+    const releaseButton = (e: PointerEvent) => {
+      const entry = this.pointers.get(e.pointerId)
+      if (!entry) return
+      const {button, action} = entry
+      this.pointers.delete(e.pointerId)
+      if (this.held(action)) return
+      button.classList.remove('held')
+      if (e.type === 'pointerup') this.release(action)
+      else {
+        this.buffered.delete(action)
+        this.pressed.delete(action)
+        if (action==='attack' || action==='charge') {
+          this.holds.delete(action)
+          this.buffered.delete(reaperHolds[action].long)
+        }
+        if (action === 'charge') this.chargeCancelled = true
+      }
+    }
+    window.addEventListener('pointerup', releaseButton, true)
+    window.addEventListener('pointercancel', releaseButton, true)
     canvas.onpointerdown = e => {
-      if (!this.enabled || this.lookId !== null || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2)) return
+      if (!this.enabled || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2)) return
+      // Only claim gaps on the canvas, so real buttons, reticles and the stick
+      // keep priority even when the player rearranges the control layout.
+      if (e.pointerType === 'touch') {
+        let nearest: ActionButton | undefined, best = touchButtonSlop
+        for (const entry of buttons) {
+          if (!actionAvailable(entry) || !entry.button.getClientRects().length) continue
+          const box = entry.button.getBoundingClientRect()
+          const dx = Math.max(0,box.left-e.clientX,e.clientX-box.right)
+          const dy = Math.max(0,box.top-e.clientY,e.clientY-box.bottom)
+          const distance = Math.hypot(dx,dy)
+          if (distance <= touchButtonSlop && (!nearest || distance < best)) { nearest=entry; best=distance }
+        }
+        if (nearest && pressButton(e,nearest)) return
+      }
+      if (this.lookId !== null) return
       this.lookId = e.pointerId
       this.lastX = e.clientX
       canvas.setPointerCapture(e.pointerId)
@@ -178,7 +205,7 @@ export class Controls {
   cancelGestures() { this.holds.clear() }
   held(action: Action) {
     for (const key of this.keys) if (mapping[key] === action) return true
-    for (const value of this.pointers.values()) if (value === action) return true
+    for (const value of this.pointers.values()) if (value.action === action) return true
     return false
   }
   endFrame() { this.pressed.clear(); this.lookX=0 }
