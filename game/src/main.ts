@@ -1,3 +1,5 @@
+import { WraithBattle } from './wraith/battle'
+import { wraith } from './wraith/config'
 import { GaldhandBattle } from './galdhand/battle'
 import { galdhand } from './galdhand/config'
 import { GanmelBattle } from './ganmel/battle'
@@ -291,6 +293,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     next=encounter
   } else if(data.id===manbunwaldo.id) {
     const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.visuals.root)
+    next=encounter
+  } else if(data.id===wraith.id) {
+    const encounter=new WraithBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===galdhand.id) {
