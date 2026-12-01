@@ -2,7 +2,7 @@ import type { MonsterData } from '../config'
 
 export const wraith: MonsterData = {
   id:'wraith', name:'幽霧鬼', fieldId:'FIELD_006',
-  model:'models/wraith/wraith.glb', hp:1160, speed:3.15, power:1,
+  model:'models/wraith/wraith.glb', hp:1800, speed:3.15, power:1,
   scale:1.36, yawOffset:0, footOffset:0, radius:1.0,
   parts:[
     {name:'面',bone:'Head',offset:[0,.13,.19],radius:.82,multiplier:1.18,stagger:0},
