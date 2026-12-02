@@ -88,6 +88,7 @@ export class MonsterModel {
     const loader = new GLTFLoader()
     if(data.meshopt) loader.setMeshoptDecoder(MeshoptDecoder)
     const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
+    if(data.id==='utsumania-doll') asset.animations.push(new AnimationClip('idle',1,[]))
     if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
     if (data.id === tarunruVariant.id) prepareStarfellSkin(asset.scene)
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
@@ -125,7 +126,7 @@ export class MonsterModel {
     asset.traverse(object => {
       if (object instanceof Mesh) {
         if(!this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
-        object.castShadow = data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
+        object.castShadow = !data.id.startsWith('utsumania') && data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
           if (material instanceof MeshStandardMaterial && !this.materials.has(material)) {
@@ -246,10 +247,15 @@ export class MonsterModel {
     this.mixer.stopAllAction()
     this.mixer.uncacheRoot(this.asset)
     const textures=new Set<Texture>()
+    const skeletons=new Set<SkinnedMesh['skeleton']>()
     const geometries=new Set<Mesh['geometry']>()
     this.asset.traverse(node=>{
-      if(node instanceof Mesh) geometries.add(node.geometry)
+      if(node instanceof Mesh) {
+        geometries.add(node.geometry)
+        if((node as SkinnedMesh).isSkinnedMesh)skeletons.add((node as SkinnedMesh).skeleton)
+      }
     })
+    for(const skeleton of skeletons)skeleton.dispose()
     for(const geometry of geometries) geometry.dispose()
     for(const material of this.materials.keys()) {
       for(const property of Object.values(material)) if(property instanceof Texture) textures.add(property)
@@ -265,6 +271,16 @@ export class MonsterModel {
   duration(motion: Motion) { return this.actions.get(motion)?.getClip().duration ?? 1 }
 
   setEnraged(value: boolean) {
+    if(this.data.id==='utsumania') {
+      for(const [material,original] of this.materials) {
+        material.color.copy(original.base)
+        material.emissive.copy(original.color)
+        if(value) {
+          material.color.multiply(new Color(0xff776a))
+          material.emissive.lerp(new Color(0x8c1524),.38)
+        }
+      }
+    }
     if (this.wyvern) {
       for (const [material, original] of this.materials) {
         const blade = material.name.startsWith('06 ')

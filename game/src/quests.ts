@@ -1,5 +1,6 @@
 import { summitTrio } from './summit-trio/config'
 import { dosPou, pouMoves } from './dos-pou/config'
+import { utsumania, moves as curseMoves } from './utsumania/config'
 import { wraith, moves as wraithMoves } from './wraith/config'
 import { galdhand, moves as galdhandMoves } from './galdhand/config'
 import { manbunwaldo, moves } from './manbunwaldo/config'
@@ -228,6 +229,14 @@ export const quests: readonly HuntQuest[] = [
       '十字車輪は斜めに抜ける。盾役を１体転ばせるとドスが体勢を崩す。',
       '顔が赤くなると８秒間だけ移動が速くなる。攻撃の予告時間は変わらない。',
     ],
+  },
+  {
+    monster:utsumania, name:'橋上に響く憂い', difficulty:2, event:true, icon:'utsumania',
+    targets:['憂呪鬼ウツマニア'], species:'精神干渉型異形種 · 精神／呪い', englishName:'Utsumania',
+    clearCondition:'ウツマニア1体の討伐',
+    briefing:'戎橋に置き去りの人形から紫の輪が広がっている。刃を持つ主が頭を抱えたら、攻撃を止めて輪の外へ。日記に三度名前を書かれる前に討伐せよ。',
+    attacks:Object.values(curseMoves).map(move=>move.label).join('、'),
+    advice:['人形を壊すと対応する弾と汚染領域が消え、精神核が2.5秒露出する。','「離れてよ」は紫円の外へ。「呪いの暴走」は青緑の輪の中へ。暴走後は4秒間反撃できる。','日記の印が2個なら次の失敗で固定90ダメージ。日記を閉じるまでは回復薬を飲める。'],
   },
   {
     monster:wraith, name:'閉園後の三つの影', difficulty:2, event:true, icon:'wraith',

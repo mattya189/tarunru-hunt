@@ -219,7 +219,7 @@ export class Battle {
     this.recentlyStaggered=Math.max(0,this.recentlyStaggered-dt)
     if (!this.staminaDelay) {
       const rate=this.elapsed<this.guardRecoveryUntil?staminaRecovery.guardRate:staminaRecovery.normalRate
-      this.stamina=Math.min(this.weapon.stamina,this.stamina+rate*dt)
+      this.stamina=Math.min(this.weapon.stamina,this.stamina+rate*this.staminaRecoveryScale*dt)
     }
     this.reverseMovement=Math.max(0,this.reverseMovement-dt)
     this.prankster?.update(this.elapsed,this.reticleTargets)
@@ -341,6 +341,7 @@ export class Battle {
   get attentionLevel(): number | undefined { return undefined }
   get mudSeconds() { return 0 }
   get dodgeLockSeconds() { return 0 }
+  protected get staminaRecoveryScale() { return 1 }
   protected get walkingScale() { return 1 }
   protected get movementPenalty() { return 1 }
   protected get extraAttackTarget(): Vector3 | undefined { return undefined }

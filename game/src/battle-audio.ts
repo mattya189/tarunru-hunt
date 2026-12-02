@@ -1,5 +1,14 @@
 import type { MonsterData } from './config'
 const cues = {
+  'utsu-voice-intro':.85,
+  'utsu-voice-leave':.85,
+  'utsu-voice-doll':.85,
+  'utsu-voice-sweep':.85,
+  'utsu-voice-slam':.85,
+  'utsu-voice-rage':.85,
+  'utsu-voice-diary':.85,
+  'utsu-voice-defeat':.85,
+  'utsu-sigh':.52, 'utsu-cloth':.48,
   'sword-light': .61, 'sword-heavy': .72, 'sword-charge': .48, footstep: .31, dodge: .56,
   'guard-raise': .38, 'guard-hit': .79, 'just-guard': .95, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
   'magic-charge': .46, 'magic-shot': .64, 'magic-hit': .62,
@@ -49,6 +58,7 @@ type Bus = 'bgm' | 'sfx'
 type Point = { x: number; z: number }
 type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; cue: SoundCue }
 const recordedVoiceGroup = (cue:SoundCue) => {
+  if(cue.startsWith('utsu-voice-')) return 'utsumania'
   if(cue.startsWith('tarunru-voice-')) return 'tarunru'
   if(cue.startsWith('kouper-voice-')) return 'kouper'
   if(cue.startsWith('revotenshi-voice-')) return 'revotenshi'

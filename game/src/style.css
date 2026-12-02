@@ -808,3 +808,6 @@ body[data-screen="movie"] #touch [data-action][data-movie-held] {
 body[data-screen="movie"] #stick i {
   transform:translate(var(--movie-stick-x,0%),var(--movie-stick-y,0%)) !important;
 }
+#curse-hud:not([hidden]){display:flex;width:min(100%,205px);padding:2px 5px;border-radius:3px;background:#241c36c9;align-items:center;gap:.4em;font-size:clamp(9px,1.45vw,13px);color:#efdaff;white-space:nowrap}
+#curse-fill{flex:1;height:5px}#curse-fill i{background:#c878ff}#curse-hud.danger #curse-marks{color:#ff937b}
+.curse-hud-active .battle-alerts{top:calc(var(--top) + 70px)}

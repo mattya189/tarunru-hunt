@@ -9,6 +9,7 @@ import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
 import { bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
 import { clamp } from './math'
+import { UtsumaniaBattle } from './utsumania/battle'
 import { bestClearTime } from './clear-times'
 import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
@@ -31,6 +32,10 @@ const clock = (seconds: number) => {
 }
 
 export class Interface {
+  private readonly curseHud=document.getElementById('curse-hud')!
+  private readonly curseMarks=document.getElementById('curse-marks')!
+  private readonly curseState=document.getElementById('curse-state')!
+  private readonly curseFill=document.getElementById('curse-fill')!
   private menu=select('menu')
   private panel=select('panel')
   private hud=select('hud')
@@ -435,7 +440,7 @@ export class Interface {
       this.panel.innerHTML=`
         <div class="result-heading"><h2>${victory?'討伐成功':'討伐失敗'}</h2>
         <p class="result-target">${selected.name} · ${hunterLabels[hunter]}</p></div>
-        ${event?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">出撃前のキャラクター選択で装備できる。</p></div>`:''):
+        ${event && !clear?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">出撃前のキャラクター選択で装備できる。</p></div>`:''):
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}
@@ -652,6 +657,15 @@ export class Interface {
     const mudTime=Math.ceil(b.mudSeconds)
     this.mudDirty.hidden=mudTime===0 || this.current==='layout'
     if(mudTime) this.write(this.mudTime,`泥汚れ ${mudTime}秒`)
+    const curse=this.curseHud
+    curse.hidden=!(b instanceof UtsumaniaBattle) || this.current==='layout'
+    this.hud.classList.toggle('curse-hud-active',!curse.hidden)
+    if(b instanceof UtsumaniaBattle && !curse.hidden){
+      this.gauge(this.curseFill,b.pollution,100)
+      this.write(this.curseMarks,'📖 '+'●'.repeat(b.stacks)+'○'.repeat(3-b.stacks))
+      this.write(this.curseState,b.illness?'☁ 鬱 '+Math.ceil(b.illness)+'秒':b.stacks===2?'次で必殺':'精神汚染')
+      curse.classList.toggle('danger',b.stacks>=2)
+    }
     const second=b.secondaryBossHealth
     this.secondBoss.hidden=!second
     this.hud.classList.toggle('duo-hud',!!second)

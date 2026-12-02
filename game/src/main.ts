@@ -2,6 +2,9 @@ import { huntMovies } from './movies/catalog'
 import { loadMovie, type MovieReplay } from './movies/replay'
 import { DosPouBattle } from './dos-pou/battle'
 import { dosPou } from './dos-pou/config'
+import { voiceCues as curseVoices } from './utsumania/voices'
+import { UtsumaniaBattle } from './utsumania/battle'
+import { utsumania, dollData } from './utsumania/config'
 import { WraithBattle } from './wraith/battle'
 import { wraith } from './wraith/config'
 import { GaldhandBattle } from './galdhand/battle'
@@ -131,6 +134,7 @@ let clearResult: ClearResult | undefined
 let startCuePending=false
 let openingPending: Parameters<BattleAudio['play']>[0] | undefined
 const openingVoices: Readonly<Record<string, { cue: Parameters<BattleAudio['play']>[0]; end: number }>> = {
+  ...(curseVoices.intro?{utsumania:{cue:curseVoices.intro,end:0}}:{}),
   [kouencho.id]: {cue:kouenchoVoices.intro,end:9.42},
   [ganmel.id]: {cue:ganmelVoices.intro,end:ganmelIntroTimeline.openingEnd},
 }
@@ -325,6 +329,11 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     next=encounter
   } else if(data.id===manbunwaldo.id) {
     const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.visuals.root)
+    next=encounter
+  } else if(data.id===utsumania.id) {
+    const encounter=new UtsumaniaBattle(monster,hunter,field,fx,greatsword)
+    encounter.attach(await Promise.all([MonsterModel.load(dollData),MonsterModel.load(dollData)]))
     scene.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===wraith.id) {
@@ -536,6 +545,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     const field=arenaFor(selectedMonster.fieldId)
     const fieldReady=field.prepare()
     const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
+    if(selectedMonster.id===utsumania.id)voiceCues.push(...Object.values(curseVoices))
     if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
     if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
@@ -570,7 +580,10 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       battle.reset()
       battle.selectHunter()
       scene.remove(...battle.sceneModels.map(model=>model.root))
-      if(battle instanceof RavenBattle || battle instanceof KouenchoBattle) {
+      if(battle instanceof UtsumaniaBattle) {
+        battle.dispose()
+        battles.delete(battleKey(battle.monster.data,battle.field))
+      } else if(battle instanceof RavenBattle || battle instanceof KouenchoBattle) {
         battle.visuals.dispose()
         battle.monster.dispose()
         battles.delete(battleKey(battle.monster.data,battle.field))
@@ -595,7 +608,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
-    huntStarted=selectedEvent()||extraHunt?undefined:performance.now()
+    huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
     openingPending=playedOpening?undefined:openingVoices[selectedMonster.id]?.cue
     startCuePending=true
     switchTo(null)
@@ -722,6 +735,10 @@ function command(action: Command) {
       battle.selectHunter(); battle.reset()
       if(battle instanceof CactusRevengeBattle || battle.monster.data.id===veteran.id || battle.field.data.id!==defaultFieldId) {
         scene.remove(...battle.sceneModels.map(model=>model.root))
+        if(battle instanceof UtsumaniaBattle){
+          battles.delete(battleKey(battle.monster.data,battle.field))
+          battle.dispose()
+        }
         battle=titleBattle
         battle.reset()
         scene.add(...battle.sceneModels.map(model=>model.root))
