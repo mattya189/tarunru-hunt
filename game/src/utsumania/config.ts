@@ -3,7 +3,7 @@ import type { MonsterData, Motion } from '../config'
 export const moves = {
   leave: {label:'離れてよ', wind:3, active:2, rest:0, cd:10, damage:0},
   doll: {label:'人形作り', wind:1.2, active:.16, rest:1.8, cd:13, damage:0},
-  surge: {label:'呪いの暴走', wind:4, active:1.5, rest:4, cd:30, damage:48},
+  surge: {label:'呪いの暴走', wind:2, active:1.5, rest:4, cd:30, damage:48},
   sweep: {label:'八つ当たり', wind:.7, active:.18, rest:1.2, cd:3.5, damage:33},
   slam: {label:'情緒不安定', wind:1.4, active:.18, rest:2, cd:7, damage:38},
   repel: {label:'近寄らないで', wind:.5, active:.32, rest:1.2, cd:9, damage:28},

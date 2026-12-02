@@ -36,6 +36,9 @@ try{
     start('leave');b.p.set(0,0,10);step(4.99);check(!b.stacks,'leaving circle avoids mark')
     for(const id of ['sweep','slam','repel','wave']){
       start(id);b.guard=true
+      step(.1)
+      const marker=id==='slam'?b.visuals.warning.root.children[0]:b.visuals.arcs[id]
+      check(marker.visible&&marker.material.color.getHex()===0xff3745,'red attack warning '+id)
       const before=b.hp;step(b.active.wind+.26)
       check(b.hp<before&&b.hp>before-20&&b.stamina<100,'guarded '+id)
     }
@@ -63,9 +66,9 @@ try{
       check(b.safe.length>=4&&b.safe.length<=6&&b.safe.every(p=>!b.arena.blocksGround(p.x,p.z,2.5)),'safe layout')
       check(b.safe.some(p=>p.distanceTo(b.p)<=8),'reachable refuge')
     }
-    b.p.copy(b.safe[0]);step(5.51);check(b.hp===130,'safe refuge')
-    start('surge');step(3.9);const unsafe=[[-16,-16],[16,-16],[-16,16],[16,16],[0,0]].find(([x,z])=>b.safe.every(s=>Math.hypot(s.x-x,s.z-z)>2.5))
-    b.p.set(unsafe[0],0,unsafe[1]);step(1.62);check(b.hp===82,'single surge hit')
+    b.p.copy(b.safe[0]);step(3.51);check(b.hp===130,'safe refuge')
+    start('surge');step(1.9);const unsafe=[[-16,-16],[16,-16],[-16,16],[16,16],[0,0]].find(([x,z])=>b.safe.every(s=>Math.hypot(s.x-x,s.z-z)>2.5))
+    b.p.set(unsafe[0],0,unsafe[1]);check(b.hp===130,'surge wind-up');step(.2);check(b.hp===82,'surge hits after two seconds');step(1.42);check(b.hp===82,'single surge hit')
     b.reset();b.stacks=3;b.surgeAt=0;b.bossHp=900;step(1.1);check(b.active.id==='diary','priority')
     b.reset();b.bossHp=b.monster.data.hp*.4;step(1.1);check(b.rage,'enrage threshold')
     b.reset();check(!b.rage&&!b.stacks&&!b.pollution&&b.reticleTargets.length===1,'retry clean')

@@ -142,9 +142,10 @@ export class UtsumaniaBattle extends Battle {
     const rotation=Math.random()*Math.PI*2
     // First try short straight walking routes from the hunter. Also check the boss body.
     const originGap=distance(this.p,this.m)
+    const budget=this.weapon.walk*.75*Math.max(.2,moves.surge.wind-this.playerEvadeDelay-.45)
     const reachable=(p:Vector3)=>{
       const length=distance(this.p,p),span=Math.ceil(length/.4)
-      if(length-2.5>this.weapon.walk*.75*Math.max(.2,4-this.playerEvadeDelay-.45))return false
+      if(length-2.5>budget)return false
       for(let j=1;j<=span;j++){
         const sample=this.p.clone().lerp(p,j/span)
         if(this.arena.blocksGround(sample.x,sample.z,.45)||distance(sample,this.m)<Math.min(1.32,originGap)-.001)return false
@@ -161,7 +162,6 @@ export class UtsumaniaBattle extends Battle {
     // cells around its body until one can contain a full safe disk.
     if(!spots.length){
       const queue=[{p:this.p.clone(),length:0}], seen=new Set<string>()
-      const budget=this.weapon.walk*.75*Math.max(.2,4-this.playerEvadeDelay-.45)
       for(let i=0;i<queue.length&&!spots.length;i++){
         const {p,length}=queue[i]
         if(!this.arena.blocksGround(p.x,p.z,2.56)){spots.push(p);break}
@@ -351,9 +351,9 @@ export class UtsumaniaBattle extends Battle {
         }break
       case 'leave':{
         const r=this.rage?8:7
-        v.warning.circle(a.origin,r,red);v.clock.circle(a.origin,r*Math.min(1,progress*2),violet);break
+        v.warning.circle(a.origin,r,red);v.clock.circle(a.origin,r*Math.min(1,progress*2),red);break
       }
-      case 'slam':v.warning.line(a.origin,a.dir,5,2.5,false);break
+      case 'slam':v.warning.line(a.origin,a.dir,5,2.5,false);v.warning.styleLane(red,.30);break
       case 'sweep':v.arc('sweep',a.origin,this.bossYaw,4.5);break
       case 'repel':v.arc('repel',a.origin,this.bossYaw,3);break
       case 'wave':
@@ -361,7 +361,7 @@ export class UtsumaniaBattle extends Battle {
         if(phase>=0)v.arc('front',a.origin,this.bossYaw,12*phase/moves.wave.active)
         break
       case 'thread':
-        if(a.doll?.hp){const p=a.doll.model.root.position;v.warning.line(a.origin,facing(a.origin,p),distance(a.origin,p),1.25,false);v.warning.styleLane(violet,.52)}
+        if(a.doll?.hp){const p=a.doll.model.root.position;v.warning.line(a.origin,facing(a.origin,p),distance(a.origin,p),1.25,false);v.warning.styleLane(red,.52)}
         break
       case 'surge':case 'diary':
         if(a.id==='surge')v.dangerFloor(this.arena.radius)

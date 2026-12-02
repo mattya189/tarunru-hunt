@@ -2,11 +2,11 @@ import { BoxGeometry, Object3D, PlaneGeometry, CanvasTexture, DoubleSide, Group,
 import { GanmelWarnings } from '../ganmel/warnings'
 import type { MonsterModel } from '../monster-model'
 
-export const violet=0xb363ff, teal=0x46ffda, red=0xe54372
+export const violet=0xb363ff, teal=0x46ffda, red=0xff3745
 function solid(color:number) { return new MeshBasicMaterial({color,toneMapped:false}) }
 function sector(angle:number,inner=0,opacity=.26) {
   const geo=new RingGeometry(inner,1,48,1,-Math.PI/2-angle/2,angle).rotateX(-Math.PI/2)
-  return new Mesh(geo,new MeshBasicMaterial({color:violet,transparent:true,opacity,side:DoubleSide,depthWrite:false}))
+  return new Mesh(geo,new MeshBasicMaterial({color:red,transparent:true,opacity,side:DoubleSide,depthWrite:false}))
 }
 export class CurseVisuals {
   readonly root=new Group()
