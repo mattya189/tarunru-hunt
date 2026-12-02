@@ -3,7 +3,7 @@ import { Battle } from '../battle'
 import type { WeaponData } from '../config'
 import type { Effects } from '../effects'
 import type { HunterModel } from '../hunter'
-import type { Controls } from '../input'
+import type { BattleInput } from '../battle'
 import { clamp, damp, flatDistance, forward, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
@@ -72,7 +72,7 @@ export class KouenchoBattle extends Battle {
     this.visuals.clear()
   }
 
-  override update(dt: number,input: Controls,viewYaw: number) {
+  override update(dt: number,input: BattleInput,viewYaw: number) {
     this.previousPlayer.copy(this.p)
     if(this.outcome==='victory') {
       const time=this.outcomeTime+dt

@@ -1,3 +1,4 @@
+import { huntMovies } from './movies/catalog'
 import { mimicMaxPoints } from './mimic/combat'
 import { megane } from './mimic/meganesama'
 import { guildQuestAvailable, guildStories, keyCompletion, type GuildProgress, type GuildQuest, type GuildStory } from './guild'
@@ -16,8 +17,8 @@ import { difficultyInfo, onslaughtQuests, quests, questIcons } from './quests'
 import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick'
-export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick'
+export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie'
+export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:boolean;extraHunt?:boolean;extraWon?:boolean}
@@ -76,7 +77,7 @@ export class Interface {
   private closeControlsGuide?:()=>void
   private cache = new Map<HTMLElement,string>()
 
-  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseSpecialQuest:(id:string)=>void) {
+  constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseSpecialQuest:(id:string)=>void, private chooseMovie:(id:string)=>void) {
     document.documentElement.classList.toggle('coarse',coarse)
     this.panel.addEventListener('input',event=>{
       const slider=event.target as HTMLInputElement
@@ -106,6 +107,7 @@ export class Interface {
       if (button.dataset.guildRank) this.chooseGuildRank(Number(button.dataset.guildRank))
       if (button.dataset.skin) this.chooseSkin(button.dataset.skin)
       if (button.dataset.hunter) this.chooseHunter(button.dataset.hunter)
+      if (button.dataset.movie) this.chooseMovie(button.dataset.movie)
       if (button.dataset.cmd) this.send(button.dataset.cmd as Command)
       if (button.dataset.quality) {
         this.onQuality(button.dataset.quality as Quality)
@@ -127,17 +129,20 @@ export class Interface {
     this.closeControlsGuide?.()
     this.closeControlsGuide=undefined
     this.current=screen
-    this.menu.hidden=!screen || screen==='layout' || screen==='intro'
+    this.menu.hidden=!screen || screen==='layout' || screen==='intro' || screen==='movie'
     this.menu.dataset.screen=screen??''
     document.body.dataset.screen=screen??'battle'
-    this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout'
+    const watching=screen==='movie'
+    select('movie-toolbar').hidden=!watching
+    this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout' && !watching
     this.hud.inert=screen==='layout'
-    this.touch.hidden=!!screen && screen!=='layout'
-    this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout')
-    const flare=!!battle?.flare && (!screen || screen==='paused')
-    const reaper=!!battle?.reaper && (!screen || screen==='paused')
-    const mimic=!!battle?.mimic && (!screen || screen==='paused')
-    const prankster=!!battle?.prankster && (!screen || screen==='paused')
+    this.touch.hidden=!!screen && screen!=='layout' && !watching
+    this.touch.inert=watching
+    this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout' && !watching)
+    const flare=!!battle?.flare && (!screen || screen==='paused' || watching)
+    const reaper=!!battle?.reaper && (!screen || screen==='paused' || watching)
+    const mimic=!!battle?.mimic && (!screen || screen==='paused' || watching)
+    const prankster=!!battle?.prankster && (!screen || screen==='paused' || watching)
     this.flareStatus.hidden=!flare && !reaper && !mimic
     this.energy.setAttribute('aria-label',mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
@@ -166,7 +171,7 @@ export class Interface {
     this.skillButton.classList.toggle('mimic-return',mimic)
     delete this.skillButton.dataset.technique
     this.keyHint.textContent=mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
-    if (!screen || screen==='layout' || screen==='intro') return
+    if (!screen || screen==='layout' || screen==='intro' || watching) return
     if (screen==='joystick') {
       this.panel.replaceChildren()
       return
@@ -184,7 +189,16 @@ export class Interface {
     if (screen==='loading') this.panel.innerHTML='<div class="eyebrow">MEGANE HUNT</div><h1>メガネハント</h1><p role="status">闘技場を読み込み中…</p><div class="loading-line"></div>'
     if (screen==='title') this.panel.innerHTML=`
       <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
-      <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('control-menu','操作配置')}${button('settings','オプション')}</div>`
+      <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('control-menu','操作配置')}${button('settings','オプション')}${button('movies','ムービー')}</div>`
+    if (screen==='movies') this.panel.innerHTML=`
+      <header class="movies-heading"><div><h2>ムービー</h2><p>絶望襲来「神頂に集う三つの災厄」</p></div>${button('title','戻る')}</header>
+      <div class="movie-list" aria-label="討伐ムービー">
+        ${huntMovies.map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
+          <img src="${import.meta.env.BASE_URL}hunters/${movie.hunter}.webp" alt="">
+          <span><strong>${movie.name} · ${movie.style}</strong><small>${rankingTime(Math.floor(movie.ticks*1000/60))}</small></span>
+        </button>`).join('')}
+      </div>
+      <small class="movie-note">自動操作での実戦記録。タイムは今回の収録内での比較。</small>`
     if (screen==='quest-menu') this.panel.innerHTML=`
       <h2>クエスト</h2>
       <div class="difficulty-list quest-modes">

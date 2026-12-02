@@ -4,7 +4,7 @@ import type { HitVolume } from '../flare/combat'
 import type { WeaponData } from '../config'
 import type { Effects } from '../effects'
 import type { HunterModel } from '../hunter'
-import type { Controls } from '../input'
+import type { BattleInput } from '../battle'
 import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
 import { clamp, flatDistance, wrap } from '../math'
@@ -42,7 +42,7 @@ export class ShikoukiBattle extends Battle {
   }
   override get defeatDuration() { return 3 }
 
-  override update(dt:number,input:Controls,viewYaw:number) {
+  override update(dt:number,input:BattleInput,viewYaw:number) {
     super.update(dt,input,viewYaw)
     this.afterOpponentStep()
   }

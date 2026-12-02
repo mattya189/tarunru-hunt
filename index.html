@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-L9jeQeyN.js"></script>
+  <script type="module" crossorigin src="./assets/index-CmLSKC9S.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-BOrDgzjn.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-RECeMNJD.css">
-  <meta name="game-build" content="mx5bn2wg">
+  <link rel="stylesheet" crossorigin href="./assets/index-CInfTccd.css">
+  <meta name="game-build" content="mx5gc3rp">
 </head>
 <body>
   <div id="game">
@@ -67,6 +67,14 @@
       <button data-action="charge" data-control="charge">溜め斬り<small>長押し</small></button>
       <button type="button" id="potion" data-action="potion" data-control="potion" aria-label="回復薬 残り5回" aria-disabled="true"><span>回復薬</span><small>残り5</small></button>
       <button id="pause" data-control="pause" aria-label="一時停止"></button>
+    </section>
+    <section id="movie-toolbar" aria-label="ムービー操作" hidden>
+      <button id="movie-close" type="button" aria-label="ムービー一覧に戻る"><span aria-hidden="true">×</span></button>
+      <div class="movie-playback-actions">
+        <button id="movie-toggle" type="button" aria-label="一時停止"><span aria-hidden="true"></span></button>
+        <button id="movie-restart" type="button" aria-label="最初から再生"><span aria-hidden="true">↻</span></button>
+      </div>
+      <progress id="movie-progress" aria-label="再生位置" value="0"></progress>
     </section>
     <div id="shade"></div>
     <section id="monster-intro" aria-label="モンスター登場シーン" hidden>

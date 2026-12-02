@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { Battle, type BossState } from '../battle'
-import type { Controls } from '../input'
+import type { BattleInput } from '../battle'
 import { clamp, flatDistance, forward, wrap, yawTo } from '../math'
 import type { SabotAttack } from './config'
 import { AttackRuntime, timelineFor } from './attack-runtime'
@@ -32,7 +32,7 @@ export class SabotBattle extends Battle {
     this.readyAt={attack_01:0,attack_05:0,special_01:0}
     this.rageAttacks=0; this.lastMove=undefined; this.standingUp=false
   }
-  override update(dt:number,input:Controls,yaw:number) {
+  override update(dt:number,input:BattleInput,yaw:number) {
     this.trackHunter()
     super.update(dt,input,yaw)
     if(this.outcome && this.outcomeTime===0) this.runtime.clear()

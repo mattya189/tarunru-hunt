@@ -2,7 +2,7 @@ import { Vector3, type Scene } from 'three'
 import { Battle, type BossState, type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import type { Motion } from '../config'
-import type { Controls } from '../input'
+import type { BattleInput } from '../battle'
 import { clamp, flatDistance, forward, mix, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import { combat, cues, revotenshiVoices, veteran } from './config'
@@ -141,7 +141,7 @@ export class RevotenshiBattle extends Battle {
     }
   }
 
-  override update(dt:number,input:Controls,yaw:number) {
+  override update(dt:number,input:BattleInput,yaw:number) {
     if (this.outcome) { super.update(dt,input,yaw); return }
     const hadBarrier=this.barrier
     super.update(dt,input,yaw)

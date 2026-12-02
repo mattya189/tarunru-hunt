@@ -5,7 +5,7 @@ import type { Motion, WeaponData } from '../config'
 import type { Effects } from '../effects'
 import type { HitVolume } from '../flare/combat'
 import type { HunterModel } from '../hunter'
-import type { Controls } from '../input'
+import type { BattleInput } from '../battle'
 import { clamp, damp, flatDistance, forward, mix, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
@@ -140,7 +140,7 @@ export class WandaBattle extends Battle {
     this.pose(0,altitude,'idle')
   }
 
-  override update(dt:number,input:Controls,viewYaw:number) {
+  override update(dt:number,input:BattleInput,viewYaw:number) {
     super.update(dt,input,viewYaw)
     this.afterOpponentStep()
   }

@@ -21,6 +21,7 @@ export type SecondaryStrike = {
 }
 
 type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'guardBreak' | 'down' | 'rise' | 'drink'
+export type BattleInput=Pick<Controls,'movement'|'has'|'held'|'take'|'clearCombatBuffer'|'updateGestures'|'cancelGestures'|'takeChargeCancel'|'takeChargeRelease'>
 export const battleStep = 1/60
 export const dodgeTiming = { duration: .59, invincibleFrom: .016, invincibleFor: .275, slowdown: .66 }
 const staminaRecovery = { delay:.68, normalRate:24, guardRate:20, guardDuration:1.5 }
@@ -53,7 +54,7 @@ export class Battle {
   bossState: BossState = 'idle'
   private pt = 0
   private playerHitDuration = .42
-  private controls?: Controls
+  private controls?: BattleInput
   private dodgeBack = false
   protected bt = 0
   private immune = 0
@@ -186,7 +187,7 @@ export class Battle {
     this.hunter.root.rotation.y=this.playerYaw; this.hunter.pose('idle',0,0,0,0)
     this.monster.root.rotation.y=this.bossYaw; this.monster.setEnraged(false); this.monster.animate('idle',0)
   }
-  update(dt: number, input: Controls, viewYaw: number) {
+  update(dt: number, input: BattleInput, viewYaw: number) {
     this.controls=input
     if (this.outcome) {
       if (this.drinking) this.setPlayer('free')
@@ -417,7 +418,7 @@ export class Battle {
     this.justGuardReadyAt=time+justGuard.missCooldown
     this.justGuardUntil=-Infinity
   }
-  private updatePlayer(dt: number,input: Controls,viewYaw: number) {
+  private updatePlayer(dt: number,input: BattleInput,viewYaw: number) {
     input.movement(this.move)
     if(this.reverseMovement>0) { this.move.x*=-1; this.move.y*=-1 }
     const magic=this.flare
@@ -932,7 +933,7 @@ export class Battle {
     this.onDodge(this.roll)
   }
   protected onDodge(_direction: Vector3) {}
-  private beginReaperAction(input:Controls) {
+  private beginReaperAction(input:BattleInput) {
     const reaper=this.reaper!
     const cost=this.weapon.hp*bloodCost
     if(input.take('blood') && this.hp>cost && !reaper.bloodActive(this.elapsed)) {
@@ -975,7 +976,7 @@ export class Battle {
     return true
   }
 
-  private startShadowReap(input:Controls) {
+  private startShadowReap(input:BattleInput) {
     if(!this.useStamina(7)) return false
     input.take('attack')
     this.playerYaw=Math.atan2(this.roll.x,this.roll.z)
