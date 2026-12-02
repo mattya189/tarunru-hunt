@@ -5,7 +5,7 @@ import type { MonsterModel } from '../monster-model'
 import { distance,facing,insideLane,insideSector } from '../wraith/geometry'
 import { FootPlants } from './feet'
 import { voiceCues } from './voices'
-import { clips,moves,type Move } from './config'
+import { clips,dollFieldRadius,dollProjectile,moves,type Move } from './config'
 import { CurseVisuals,red,teal,violet } from './visuals'
 
 type Doll={model:MonsterModel,hp:number,end:number,shot:number}
@@ -187,7 +187,7 @@ export class UtsumaniaBattle extends Battle {
     this.dolls.forEach((d,i)=>{
       if(!d.hp)return
       if(this.elapsed>=d.end){this.removeDoll(d);return}
-      const p=d.model.root.position,r=this.rage?7:6
+      const p=d.model.root.position,r=this.rage?dollFieldRadius.enraged:dollFieldRadius.normal
       this.visuals.fields[i].circle(p,r,violet);this.visuals.health(i,p,d.hp/100)
       polluted ||= distance(this.p,p)<=r
       if(this.elapsed>=d.shot&&!quiet){
@@ -206,10 +206,11 @@ export class UtsumaniaBattle extends Battle {
       const p=s.mesh.position,target=Math.atan2(this.p.x-p.x,this.p.z-p.z)
       const turn=Math.atan2(Math.sin(target-s.angle),Math.cos(target-s.angle))
       s.angle+=Math.max(-dt*.62,Math.min(dt*.62,turn))
-      p.x+=Math.sin(s.angle)*dt*(this.rage?3.75:3);p.z+=Math.cos(s.angle)*dt*(this.rage?3.75:3)
+      const travel=dt*(this.rage?dollProjectile.enragedSpeed:dollProjectile.normalSpeed)
+      p.x+=Math.sin(s.angle)*travel;p.z+=Math.cos(s.angle)*travel
       const vanished=this.elapsed>s.end||this.arena.blocksGround(p.x,p.z,.22)||protectedArea&&this.safe.some(q=>distance(q,p)<2.5)
       const contact=!diary&&distance(p,this.p)<.65
-      if(contact&&!vanished)this.damagePlayer({damage:12,knockdown:false},p)
+      if(contact&&!vanished)this.damagePlayer({damage:dollProjectile.damage,knockdown:false},p)
       if(contact||vanished){s.owner=undefined;s.mesh.visible=false}
     }
     if(this.pull){
@@ -298,7 +299,7 @@ export class UtsumaniaBattle extends Battle {
     if(id==='sweep'&&this.rage)this.chain=['repel','leave']
     if(id==='thread')this.active.doll=this.dolls.filter(d=>d.hp).sort((a,b)=>distance(this.p,a.model.root.position)-distance(this.p,b.model.root.position))[0]
     if(id==='surge'){this.setupSafe();while(this.surgeAt<=this.elapsed)this.surgeAt+=30;this.callout+=' · 青緑の輪へ'}
-    if(id==='diary'){this.pull=undefined;this.callout+=' · 体力90以下は回復！';for(const s of this.shots){s.owner=undefined;s.mesh.visible=false}}
+    if(id==='diary'){this.pull=undefined;this.callout+=` · 体力${moves.diary.damage}以下は回復！`;for(const s of this.shots){s.owner=undefined;s.mesh.visible=false}}
     if(id==='rage'){this.rage=true;this.monster.setEnraged(true)}
     if(id==='leave')this.callout+=' · 円の外へ'
     this.fx.sound(id==='diary'?'paper-ultimate':id==='rage'?'paper-rage':id==='doll'?'utsu-cloth':special(id)?'beam-charge':'sword-charge',this.m,.66)
@@ -401,7 +402,7 @@ export class UtsumaniaBattle extends Battle {
     if(!contact)return
     a.hit=true
     const fixed=id==='diary'||id==='surge'
-    const damage=id==='surge'?Math.round(38*this.attackDamageMultiplier):moves[id].damage
+    const damage=id==='surge'?Math.round(moves.surge.damage*this.attackDamageMultiplier):moves[id].damage
     const result=this.resolvePlayerDamage({damage,knockdown:false,unblockable:fixed},a.origin,fixed?1:this.attackDamageMultiplier,1,fixed?'status-expiry':undefined,moves[id].label)
     if(result==='hit'){
       if(id==='diary')this.afflict()

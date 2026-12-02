@@ -37,21 +37,24 @@ try{
     for(const id of ['sweep','slam','repel','wave']){
       start(id);b.guard=true
       const before=b.hp;step(b.active.wind+.26)
-      check(b.hp<before&&b.hp>before-16&&b.stamina<100,'guarded '+id)
+      check(b.hp<before&&b.hp>before-20&&b.stamina<100,'guarded '+id)
     }
     start('leave');b.guard=true;b.playerState='dodge';step(4.99);check(b.stacks===1,'dodge and guard cannot cancel mark')
-    start('diary');check(!b.acceptBossDamage(),'diary invulnerability');step(2.65)
-    check(b.hp===40&&b.illness>7.5,'diary fixed damage')
+    start('diary');check(!b.acceptBossDamage(),'diary invulnerability');step(1.45);check(b.hp===130,'diary wind-up');step(.1)
+    check(b.hp===20&&b.illness>7.5,'diary fixed damage')
     step(.2);check(b.acceptBossDamage()&&b.openUntil>b.elapsed+3.7,'diary recovery')
     start('doll');step(1.45);const d=b.dolls.find(d=>d.hp)
     check(d?.hp===100&&b.reticleTargets.includes(d.model),'doll placement and reticle')
-    b.elapsed+=3;b.fieldStep(1/60)
-    check(b.shots.some(s=>s.owner===d),'doll projectile')
+    const center=d.model.root.position
+    b.p.copy(center).add(new T.Vector3(10,0,0));b.elapsed+=3;b.fieldStep(1/60)
+    check(b.pollution>0,'expanded doll field')
+    const projectile=b.shots.find(s=>s.owner===d)
+    check(projectile && Math.abs(projectile.mesh.position.x-center.x-.2)<.001,'fast doll projectile')
     b.strikeSecondary(100,()=>0,true)
     check(!b.shots.some(s=>s.owner===d)&&!d.hp&&b.openUntil>=b.elapsed+2.49&&b.staggerUntil>=b.elapsed+1.49,'doll break cleans source')
     start('doll');step(1.45)
     const source=b.dolls.find(d=>d.hp);b.start('thread')
-    b.p.copy(b.m).lerp(source.model.root.position,.5);b.guard=true;step(1.1);check(!b.pull&&b.hp>112,'guard blocks pull')
+    b.p.copy(b.m).lerp(source.model.root.position,.5);b.guard=true;step(1.1);check(!b.pull&&b.hp>107,'guard blocks pull')
     b.guard=false;b.immune=0;b.start('thread');step(1.04);check(!!b.pull,'unguarded thread pulls')
     const priorEnd=b.openUntil;b.elapsed=source.end+.01;b.fieldStep(1/60);check(!source.hp&&!b.pull&&b.openUntil===priorEnd,'natural expiry cleans source without stagger')
     for(const x of [-21,0,21])for(const z of [-21,0,21]){
@@ -62,7 +65,7 @@ try{
     }
     b.p.copy(b.safe[0]);step(5.51);check(b.hp===130,'safe refuge')
     start('surge');step(3.9);const unsafe=[[-16,-16],[16,-16],[-16,16],[16,16],[0,0]].find(([x,z])=>b.safe.every(s=>Math.hypot(s.x-x,s.z-z)>2.5))
-    b.p.set(unsafe[0],0,unsafe[1]);step(1.62);check(b.hp===92,'single surge hit')
+    b.p.set(unsafe[0],0,unsafe[1]);step(1.62);check(b.hp===82,'single surge hit')
     b.reset();b.stacks=3;b.surgeAt=0;b.bossHp=900;step(1.1);check(b.active.id==='diary','priority')
     b.reset();b.bossHp=b.monster.data.hp*.4;step(1.1);check(b.rage,'enrage threshold')
     b.reset();check(!b.rage&&!b.stacks&&!b.pollution&&b.reticleTargets.length===1,'retry clean')

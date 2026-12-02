@@ -3,15 +3,18 @@ import type { MonsterData, Motion } from '../config'
 export const moves = {
   leave: {label:'離れてよ', wind:3, active:2, rest:0, cd:10, damage:0},
   doll: {label:'人形作り', wind:1.2, active:.16, rest:1.8, cd:13, damage:0},
-  surge: {label:'呪いの暴走', wind:4, active:1.5, rest:4, cd:30, damage:38},
-  sweep: {label:'八つ当たり', wind:.7, active:.18, rest:1.2, cd:3.5, damage:26},
-  slam: {label:'情緒不安定', wind:1.4, active:.18, rest:2, cd:7, damage:30},
-  repel: {label:'近寄らないで', wind:.5, active:.32, rest:1.2, cd:9, damage:22},
-  thread: {label:'呪縛の糸', wind:1, active:.22, rest:1.5, cd:12, damage:18},
-  wave: {label:'憂鬱の奔流', wind:1.1, active:.65, rest:1.8, cd:8, damage:24},
-  diary: {label:'呪いの日記', wind:2.5, active:.22, rest:4, cd:0, damage:90},
+  surge: {label:'呪いの暴走', wind:4, active:1.5, rest:4, cd:30, damage:48},
+  sweep: {label:'八つ当たり', wind:.7, active:.18, rest:1.2, cd:3.5, damage:33},
+  slam: {label:'情緒不安定', wind:1.4, active:.18, rest:2, cd:7, damage:38},
+  repel: {label:'近寄らないで', wind:.5, active:.32, rest:1.2, cd:9, damage:28},
+  thread: {label:'呪縛の糸', wind:1, active:.22, rest:1.5, cd:12, damage:23},
+  wave: {label:'憂鬱の奔流', wind:1.1, active:.65, rest:1.8, cd:8, damage:30},
+  diary: {label:'呪いの日記', wind:1.5, active:.22, rest:4, cd:0, damage:110},
   rage: {label:'感情崩壊', wind:1.2, active:.3, rest:.5, cd:0, damage:0},
 } as const
+export const dollFieldRadius = { normal: 11, enraged: 13 }
+export const dollProjectile = { normalSpeed: 12, enragedSpeed: 15, damage: 16 }
+
 export type Move = keyof typeof moves
 export const clips: Record<Move,Motion> = {
   leave:'roar',doll:'summon',surge:'special',sweep:'swipe',slam:'rush',repel:'leap',
