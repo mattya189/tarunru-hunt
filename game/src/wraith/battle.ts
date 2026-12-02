@@ -26,6 +26,8 @@ export class WraithBattle extends Battle {
   private nextUltimate:number=moves.ultimate.first
   private lastUltimate=0
   private guardHabit=0
+  private nextThrust=4.5
+  private ambushSide=1
   private fog:(Fog|undefined)[]=[undefined,undefined]
   private exposure=0
   private poisonTicks=0
@@ -46,6 +48,8 @@ export class WraithBattle extends Battle {
     this.lastTeleport=false
     this.sequence=this.guardHabit=this.exposure=this.poisonAt=this.poisonTicks=this.poisonImmuneUntil=this.lastUltimate=0
     this.nextAt=1.15
+    this.nextThrust=4.5
+    this.ambushSide=1
     this.nextUltimate=moves.ultimate.first
     this.fog.fill(undefined)
     this.phasing=false
@@ -110,12 +114,16 @@ export class WraithBattle extends Battle {
     const f=facing(this.m,this.p)
     this.face(f)
     if(d>4.15) this.moveEntity(this.m,f,dt*wraith.speed,wraith.radius,this.p,.44)
-    this.pose(dt,[-.04,.037*Math.sin(this.elapsed*3),.24,0,0,0,0,0,0,0])
+    const drift=d>4.15?Math.min(1,(d-4.15)/1.6):0
+    const sway=Math.sin(this.elapsed*2.6)
+    this.pose(dt,[-.04+.12*drift,.05*sway,.24-.04*drift,.065*sway,
+      .16*drift+.05*sway,.16*drift-.05*sway,.12*drift,-.12*drift,-.09*drift,.22*drift+.08*sway])
     if(this.elapsed<this.nextAt) return
     let next:WraithMove
     if(this.elapsed>=this.nextUltimate) next='ultimate'
     else if(this.last==='trail' && this.fog.some(Boolean)) next='pull'
     else if(!this.lastTeleport && (d>9 || this.guardHabit>=1.1) && this.last!=='drop') next='drop'
+    else if(this.elapsed>=this.nextThrust && this.last!=='thrust' && d>=4.25 && d<=7.15) next='thrust'
     else if(!this.lastTeleport && this.last!=='ambush' && (this.rage && this.last==='claws' || d>5.9)) next='ambush'
     else if(this.last!=='pull' && this.last!=='trail' && this.sequence++%3===0) next='trail'
     else next=this.last==='claws'?'trail':'claws'
@@ -170,8 +178,15 @@ export class WraithBattle extends Battle {
         this.visuals.landing.circle(target,dropRadius,red)
         this.callout='影落とし · ガード不可'
         break
+      case 'thrust':
+        this.nextThrust=this.elapsed+(this.rage?5.5:7)
+        run.impact=moves.thrust.windup
+        run.lanes=[lane(origin,dir,moves.thrust.reach,moves.thrust.width)]
+        this.warn(0,run.lanes[0],threat)
+        break
       case 'ambush':
-        run.goal=this.point(target,turn(dir,.72),3.15)
+        run.goal=this.point(target,turn(dir,.9*this.ambushSide),3.15)
+        this.ambushSide*=-1
         run.dir=facing(run.goal,target)
         run.impact=moves.ambush.windup
         run.teleportAt=.24
@@ -241,6 +256,10 @@ export class WraithBattle extends Battle {
         this.fx.sound('vortex',center,.60)
         break
       }
+      case 'thrust':
+        this.fire(run.lanes,moves.thrust.damage,moves.thrust.label,violet)
+        this.impactShake(run.origin,.13,11)
+        break
       case 'ambush':
         this.sweep(run.goal!,run.dir,moves.ambush.damage,moves.ambush.label)
         break

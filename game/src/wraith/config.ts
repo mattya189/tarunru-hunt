@@ -2,7 +2,7 @@ import type { MonsterData } from '../config'
 
 export const wraith: MonsterData = {
   id:'wraith', name:'幽霧鬼', fieldId:'FIELD_006',
-  model:'models/wraith/wraith.glb', hp:1800, speed:3.15, power:1,
+  model:'models/wraith/wraith-face.glb', hp:1800, speed:3.15, power:1,
   scale:1.36, yawOffset:0, footOffset:0, radius:1.0,
   parts:[
     {name:'面',bone:'Head',offset:[0,.13,.19],radius:.82,multiplier:1.18,stagger:0},
@@ -18,6 +18,7 @@ export const moves = {
   trail:{label:'霧引き', windup:.72, recovery:.84},
   ambush:{label:'裏渡り', windup:.77, recovery:.88, damage:36},
   pull:{label:'霧抜き', windup:.76, recovery:1.04, damage:38},
+  thrust:{label:'霧爪突き', windup:.87, recovery:1.12, damage:35, reach:7.6, width:1.95},
   drop:{label:'影落とし', windup:1.02, recovery:1.33, damage:44},
   claws:{label:'双爪返し', windup:.58, second:.64, recovery:.91, damage:33, followup:36},
   ultimate:{label:'三界封霧', seed:.80, sweep:.76, lanes:.60, burst:.92, recovery:2.4, first:12, interval:18, rageInterval:14, sweepDamage:34, laneDamage:39, burstDamage:45},

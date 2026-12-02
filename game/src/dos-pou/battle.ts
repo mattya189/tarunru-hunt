@@ -4,11 +4,11 @@ import type { HitVolume } from '../flare/combat'
 import { clamp, flatDistance, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import { GroundWarning } from '../raven/visuals'
-import { dosPou, pouMoves as moves, rageAt, topple, type PouMove } from './config'
+import { dosPou, pouMoves as moves, attackRange as range, rageAt, topple, type PouMove } from './config'
 import type { PouBeat } from './rig'
 
 const amber=0xffaa43, blue=0x66e4ff, red=0xff6337
-const ringRadius=4.15
+const ringRadius=4.65
 const at=(from:Vector3,yaw:number,d:number)=>new Vector3(from.x+Math.sin(yaw)*d,from.y,from.z+Math.cos(yaw)*d)
 const time=(t:number,d:number)=>clamp(t/d,0,1)
 type Escort={model:MonsterModel; until:number; meter:number; lastHit:number}
@@ -270,24 +270,24 @@ export class DosPouBattle extends Battle {
         if(before) {
           move(i,goals[i],'brace',progress,9.5,run.center)
           const from=this.escort[actors[i]].model.root.position
-          const l=lane(from,at(run.center,yawTo(goals[i],run.center),2.8),cross?1.7:1.54)
+          const l=lane(from,at(run.center,yawTo(goals[i],run.center),2.8),2*(cross?range.crossRush:range.escortRush))
           this.warn(i,l,progress,amber)
         } else {
           if(!run.lanes[i]) run.lanes[i]=lane(this.escort[actors[i]].model.root.position,at(run.center,yawTo(goals[i],run.center),2.8),1.2)
           const l=run.lanes[i], endpoint=at(l.from,l.yaw,l.length)
           const prev=move(i,at(l.from,l.yaw,l.length*progress),'launch',progress,30,endpoint)
-          if(prev) this.rushHit(run,'rush'+stage,prev,this.escort[actors[i]].model.root.position,cross ? .85 : .77,cfg.damage,cfg.label)
+          if(prev) this.rushHit(run,'rush'+stage,prev,this.escort[actors[i]].model.root.position,cross ? range.crossRush : range.escortRush,cfg.damage,cfg.label)
         }
       }
       if(id==='relay'&&stage===1) {
-        if(!run.lanes[0]) run.lanes[0]=lane(this.m,this.place(at(run.center,yaw,2.55),dosPou.radius),3.1)
+        if(!run.lanes[0]) run.lanes[0]=lane(this.m,this.place(at(run.center,yaw,2.55),dosPou.radius),2*range.bossRush)
         const l=run.lanes[0], goal=at(l.from,l.yaw,l.length)
         if(before) {
           this.boss(this.m,0,dt,'brace',progress,goal)
           this.warn(0,l,progress,red)
         } else {
           const prev=this.drive(this.monster,at(l.from,l.yaw,l.length*progress),26,dt,'launch',progress,12,goal)
-          this.rushHit(run,'boss',prev,this.m,1.55,moves.relay.followup,cfg.label)
+          this.rushHit(run,'boss',prev,this.m,range.bossRush,moves.relay.followup,cfg.label)
         }
       } else this.boss(this.m,0,dt,'signal',Math.min(1,t/.65),this.p)
       if(!before && this.bossState==='windup') {
@@ -307,11 +307,11 @@ export class DosPouBattle extends Battle {
       for(let i=0;i<2;i++) move(i,goals[i],'shield',time(t,.65),8,run.center)
       const p=time(t,windup)
       this.boss(this.m,0,dt,'wind',p,run.center)
-      this.area.sector(this.m,yaw,3.8,1.07,p,0,amber)
+      this.area.sector(this.m,yaw,range.shield,1.07,p,0,amber)
       if(t>=windup) {
         const bearing=Math.abs(wrap(yawTo(this.m,this.p)-yaw))
-        this.burst(this.m,3.8,amber)
-        if(bearing<=1.07&&flatDistance(this.m,this.p)<3.8) this.hit(damage,this.m,label)
+        this.burst(this.m,range.shield,amber)
+        if(bearing<=1.07&&flatDistance(this.m,this.p)<range.shield) this.hit(damage,this.m,label)
         this.recover(run,recovery)
       }
     } else {
@@ -328,7 +328,7 @@ export class DosPouBattle extends Battle {
       const from=t<1.34?start:receive, to=t<1.34?receive:shot
       const point=this.spark(from,to,t<1.34?z:time(t-1.34,.43),.38)
       if(turn && t<1.34) this.warn(0,lane(start,receive,1.03),z,blue)
-      if(t>=1.06) this.warn(1,lane(receive,shot,1.55),time(t-1.06,.28),blue)
+      if(t>=1.06) this.warn(1,lane(receive,shot,2*range.ball),time(t-1.06,.28),blue)
       if(t>=1.34) {
         this.warnings[0].hide()
         this.ballHit(run,point,'feint',damage,label,receive)
@@ -367,7 +367,7 @@ export class DosPouBattle extends Battle {
       this.receiver.sector(marker,0,.95,Math.PI,.55+.4*Math.sin(this.elapsed*18),.62,0x92f0ff)
       for(let i=0;i<4;i++) {
         const next=(i+1)%4
-        this.warn(i,lane(escorts[i].model.root.position,escorts[next].model.root.position,.75),i===source&&run.stage>0?.69:.05,blue)
+        this.warn(i,lane(escorts[i].model.root.position,escorts[next].model.root.position,2*range.ball),i===source&&run.stage>0?.69:.05,blue)
       }
       const spot=this.spark(a,b,run.stage===0?0:q,.75)
       if(run.stage>0) this.ballHit(run,spot,'pass',cfg.passDamage,cfg.label+'・電気玉',a)
@@ -456,7 +456,7 @@ export class DosPouBattle extends Battle {
   }
   private ballHit(run:AttackRun,point:Vector3,key:string,damage:number,label:string,source:Vector3) {
     const previous=run.lastBall??point
-    if(Math.abs(point.y-this.p.y-1)<1.05) this.rushHit(run,key,previous,point,.94,damage,label,source)
+    if(Math.abs(point.y-this.p.y-1)<range.ball+.11) this.rushHit(run,key,previous,point,range.ball,damage,label,source)
     run.lastBall=point.clone()
   }
   private rushHit(run:AttackRun,key:string,from:{x:number;z:number},end:Vector3,radius:number,damage:number,label:string,source=end) {

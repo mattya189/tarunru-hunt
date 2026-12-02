@@ -11,6 +11,9 @@ const beamDuration = .85
 const playerRadius = .44
 const boltRadius = .43
 const bindingDuration = 10
+const bindingLockDuration = 2
+const bindingFullSpeed = .2
+const bindingLingeringSpeed = .65
 const bindingProtection = 3
 
 export class StarfellBattle extends Battle {
@@ -55,8 +58,14 @@ export class StarfellBattle extends Battle {
     for(const bolt of this.bolts??[]) bolt.life=0
   }
 
-  override get dodgeLockSeconds() { return Math.max(0,this.bindingsEnd-this.elapsed) }
-  protected override get movementPenalty() { return this.dodgeLockSeconds>0 ? .2 : 1 }
+  private get bindingRemaining() { return Math.max(0,this.bindingsEnd-this.elapsed) }
+  override get dodgeLockSeconds() { return Math.max(0,this.bindingRemaining-(bindingDuration-bindingLockDuration)) }
+  override get statusNotice() {
+    return this.bindingRemaining>0 && !this.dodgeLockSeconds ? `波動鈍足 ${Math.ceil(this.bindingRemaining)}秒 · 回避可能` : ''
+  }
+  protected override get movementPenalty() {
+    return this.dodgeLockSeconds>0 ? bindingFullSpeed : this.bindingRemaining>0 ? bindingLingeringSpeed : 1
+  }
   protected override get extraAttackTarget() {
     return this.activeMove==='meteor' && this.bossState==='windup' && !this.cageBroken ? this.seam : undefined
   }
@@ -83,7 +92,7 @@ export class StarfellBattle extends Battle {
       this.fx.ring(this.m,.6,3.4,.55,violet)
     }
     if(this.bossHp<=this.monster.data.hp*.55 && this.ready('meteor') &&
-      this.elapsed>=this.bindingsEnd-bindingDuration+2 && !this.bolts.some(bolt=>bolt.life>0)) {
+      !this.dodgeLockSeconds && !this.bolts.some(bolt=>bolt.life>0)) {
       this.beginMove('meteor')
       return
     }

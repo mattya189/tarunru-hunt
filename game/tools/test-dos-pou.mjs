@@ -42,7 +42,7 @@ try {
   await qa.route('**/pou-qa',r=>r.fulfill({contentType:'text/html',body:'<main id="numbers"></main>'}))
   await qa.goto(url+'pou-qa')
   const result=await qa.evaluate(async()=>{
-    const [{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword},{DosPouBattle},{dosPou,pouMoves,rage,rageAt,topple},T]=await Promise.all([
+    const [{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword},{DosPouBattle},{dosPou,pou,pouMoves,attackRange,rage,rageAt,topple},T]=await Promise.all([
       import('/src/monster-model.ts'),import('/src/hunter.ts'),import('/src/world.ts'),import('/src/fields.ts'),
       import('/src/effects.ts'),import('/src/config.ts'),import('/src/dos-pou/battle.ts'),
       import('/src/dos-pou/config.ts'),import('/node_modules/.vite/deps/three.js'),
@@ -64,6 +64,9 @@ try {
       for(let i=0;i<n && battle.run?.id!==id;i++) step(1)
       check(battle.run?.id===id,id+' available')
     }
+    check(dosPou.scale===1.28 && boss.data.scale===dosPou.scale && escorts.every(e=>e.data.scale===pou.scale && pou.scale===.48),'only the parent model grows')
+    check(attackRange.bossRush>1.55 && attackRange.escortRush>.77 && attackRange.crossRush>.85 &&
+      attackRange.shield>3.8 && attackRange.ball>.94 && pouMoves.ultimate.radius>3.5,'attack radii are enlarged')
     check(battle.sceneModels.length===5,'four physically present escorts')
     check(battle.reticleTargets.length===1&&battle.reticleTargets[0]===boss,'only parent has reticle')
     battle.selectLockTarget(escorts[0]);check(battle.selectedLockTarget===undefined,'escort lock rejected')
@@ -122,6 +125,13 @@ try {
     waitStage(4)
     step(70)
     check(battle.hp===greatsword.hp-pouMoves.ultimate.damage,'standing in the tell takes the exact burst damage')
+    battle.reset()
+    battle.p.set(0,0,1); battle.specialAt=0; battle.nextAt=0
+    waitMove('ultimate')
+    waitStage(4)
+    const widened=battle.run.center.clone()
+    step(70,()=>battle.p.set(widened.x+3.8,0,widened.z))
+    check(battle.hp===greatsword.hp-pouMoves.ultimate.damage,'new outer part of the burst circle actually hits')
     battle.reset(); battle.p.set(0,0,-2.8); battle.m.set(0,0,-6); battle.nextAt=0
     waitMove('relay')
     waitStage(1); step(51)

@@ -19,6 +19,14 @@ const clips:Record<Beat,readonly Key[]>={
   claws:sweepL,
   return:[[0,sweepL[3][1]],[.22,[.08,-.25,.19,.32,.58,-.32,-.72,.85,.16,-.30]],...[.52,.77,1].map((t,i)=>[t,mirror(sweepL[i+1][1])] as Key)],
   pull:[[0,idle],[.40,[-.31,0,.62,0,-.7,-.7,-.82,.82,.16,.3]],[.77,[-.43,0,.75,0,-.84,-.84,-.96,.96,.25,.43]],[1,[.28,0,.22,0,.82,.82,1.02,-1.02,-.24,-.40]]],
+  thrust:[
+    [0,idle],
+    [.22,[.10,-.13,.29,.12,.18,-.22,-.18,.29,-.10,.16]],
+    [.58,[-.22,.25,.48,-.52,-.70,-.60,-.52,.99,.09,.39]],
+    [.81,[-.29,.31,.56,-.61,-.75,-.95,-.38,1.13,.15,.49]],
+    [.95,[.48,-.19,.26,.12,-.46,.86,-.74,-.42,-.32,-.17]],
+    [1,[.51,-.25,.24,.24,-.56,1.02,-.78,-.75,-.28,-.52]],
+  ],
   drop:[[0,idle],[.30,[-.32,.08,.62,0,-.50,-.50,-.8,.8,.14,.43]],[.385,[-.43,-.13,4.2,.16,-.85,-.85,-1.10,1.10,.22,.60]],[.76,[-.53,-.16,4.4,.18,-1.02,-1.02,-1.18,1.18,.24,.68]],[.91,[.44,.08,2.15,-.08,.37,.37,-.38,.38,-.22,.21]],[1,[.88,0,.06,0,.96,.96,.70,-.70,-.30,-.55]]],
   ultimate:[[0,idle],[.36,[.24,0,.46,0,.61,.61,.66,-.66,-.16,.64]],[.72,[-.27,.04,.88,0,-.72,-.72,-.84,.84,.26,.8]],[1,[-.39,0,1.02,0,-1.06,-1.06,-1.11,1.11,.35,-.6]]],
   ritual:[[0,idle],[.34,[-.32,.20,.72,-.48,-.96,-.48,.95,-.58,-.26,.67]],...sweepL.slice(1)],
@@ -36,10 +44,27 @@ export function wraithBeat(id:WraithMove,phase:number):Beat {
 export function wraithPose(beat:Beat,progress:number,recovery=false):Pose {
   const keys=clips[beat]
   if(recovery) {
-    // A heavy follow-through hangs in the air before the body pulls itself together.
+    // Cloth and claws keep moving after the chest has already started to settle.
     const delay=beat==='eruption'?.33:beat==='drop'?.22:.09
-    return blend(keys[keys.length-1][1],idle,curve((progress-delay)/(1-delay)))
+    const t=Math.max(0,(progress-delay)/(1-delay))
+    const end=keys[keys.length-1][1]
+    const main=blend(end,idle,curve(t))
+    const drag=curve(t**1.35)
+    const cloth=curve(t**1.65)
+    const echo=Math.sin(Math.PI*2*Math.min(t,1))*(1-Math.min(t,1))
+    return [main[0],main[1],main[2],main[3],main[4],main[5],
+      end[6]*(1-drag),end[7]*(1-drag),end[8]*(1-curve(t**.78)),end[9]*(1-cloth)+echo*.13]
   }
+  const t=Math.max(0,Math.min(1,progress))
+  // Eyes lead the turn. Limbs and the hanging shroud trail the weight shift.
+  const shoulder=sample(keys,t)
+  const lag=Math.sin(t*Math.PI)
+  const wrists=sample(keys,t-.045*lag)
+  return [shoulder[0],shoulder[1],shoulder[2],shoulder[3],shoulder[4],shoulder[5],
+    wrists[6],wrists[7],sample(keys,t+.045*lag)[8],sample(keys,t-.11*lag)[9]]
+}
+
+function sample(keys:readonly Key[],progress:number):Pose {
   for(let i=1;i<keys.length;i++) {
     const [end,b]=keys[i], [start,a]=keys[i-1]
     if(progress<=end) return blend(a,b,curve((progress-start)/(end-start)))
@@ -61,8 +86,11 @@ export class WraithRig {
   private posed=false
 
   constructor(root:Object3D) {
-    this.bones=['Body','Head','UpperArmL','UpperArmR','LowerArmL','LowerArmR','RobeL','RobeR','Mist']
-      .map(name=>root.getObjectByName(name))
+    // GLTFLoader may strip the dot from names such as UpperArm.L when binding tracks.
+    const byName=new Map<string,Object3D>()
+    root.traverse(object=>byName.set(object.name.replace(/[._-]/g,''),object))
+    this.bones=['Body','Head','UpperArmL','UpperArmR','LowerArmL','LowerArmR','RobeL','RobeR','Mist',
+      'BladeL','BladeR','CollarL','CollarR','Crest','Veil','Crown'].map(name=>byName.get(name))
     this.prior=this.bones.map(()=>new Quaternion())
   }
 
@@ -86,7 +114,14 @@ export class WraithRig {
         case 5: this.axes.set(-right*.6,openR*.25,-openR*.43); break
         case 6: this.axes.set(robe*.41,0,robe*.69); break
         case 7: this.axes.set(robe*.34,0,-robe*.69); break
-        default: this.axes.set(robe*.5,robe*.45,0)
+        case 8: this.axes.set(robe*.5,robe*.45,0); break
+        case 9: this.axes.set(-.25*left+.13*robe,.13*openL,.20*openL); break
+        case 10: this.axes.set(-.25*right+.13*robe,-.13*openR,.20*openR); break
+        case 11: this.axes.set(-.16*left,.12*robe,.24*robe); break
+        case 12: this.axes.set(-.16*right,-.12*robe,-.24*robe); break
+        case 13: this.axes.set(-.21*head+.19*robe,0,.12*robe); break
+        case 14: this.axes.set(.28*robe,.15*p[3],.12*robe); break
+        case 15: this.axes.set(-.15*head+.09*robe,-.13*p[3],.08*robe); break
       }
       bone.quaternion.multiply(this.offset.setFromEuler(this.axes))
     })

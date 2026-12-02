@@ -31,12 +31,13 @@ try {
     const step=(frames,fn)=>{for(let i=0;i<frames;i++) {fn?.(i);b.update(dt,input,0)}}
     const fight=quests.find(q=>q.monster.id===wraith.id)
     check(fight.event && fight.difficulty===2 && arena.data.name==='シネマワールド','quest configuration')
+    check(wraith.model.endsWith('/wraith-face.glb'),'face model is the configured asset')
     check(model.details.clips.includes('Idle_Float') && model.parts.length===2,'model binding')
     check(!arena.blocksGround(0,0,1),'cinema field opens')
     const arm=model.root.getObjectByName('UpperArmL')
     check(arm,'skinned shoulder binding')
     const health=greatsword.hp
-    const hits=[moves.ambush.damage,moves.pull.damage,moves.drop.damage,moves.claws.damage,moves.claws.followup,
+    const hits=[moves.thrust.damage,moves.ambush.damage,moves.pull.damage,moves.drop.damage,moves.claws.damage,moves.claws.followup,
       moves.ultimate.sweepDamage,moves.ultimate.laneDamage,moves.ultimate.burstDamage]
     check(hits.every(d=>[3,4].includes(Math.ceil(health/d))),'every direct hit requires three or four hits at base HP')
     check(model.root.children[0].position.y>=.4,'standing hover offset')
@@ -55,6 +56,25 @@ try {
     heldGuard=true; b.playerYaw=Math.PI; press.add('guard')
     step(37)
     check(b.hp>health-moves.claws.damage && b.stamina<100,'regular attack can be guarded')
+    b.reset(); heldGuard=false
+    b.m.set(0,0,-5); b.p.set(0,0,0)
+    const blade=model.root.getObjectByName('BladeR')
+    const veil=model.root.getObjectByName('Veil')
+    const bladeRest=blade.quaternion.clone(), veilRest=veil.quaternion.clone()
+    b.elapsed=b.nextThrust; b.nextAt=0; step(1)
+    check(b.active?.id==='thrust','midrange picks the new move')
+    step(47)
+    check(blade.quaternion.angleTo(bladeRest)>.09 && veil.quaternion.angleTo(veilRest)>.06,'blade and veil have independent attack motion')
+    step(8)
+    check(b.hp===health-moves.thrust.damage && b.active?.phase===99,'thrust hits the telegraphed lane')
+    const ambushFlank=()=>{
+      b.m.set(0,0,-4); b.p.set(0,0,0)
+      b.start('ambush')
+      return Math.sign(b.active.goal.x)
+    }
+    b.reset()
+    const firstFlank=ambushFlank()
+    check(firstFlank!==0 && ambushFlank()===-firstFlank,'ambush alternates sides')
     b.reset(); heldGuard=false
     b.p.set(0,0,0)
     b.addMist(b.p.clone(),undefined,2.65,6)
