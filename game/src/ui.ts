@@ -198,7 +198,7 @@ export class Interface {
           <span><strong>${movie.name} · ${movie.style}</strong><small>${rankingTime(Math.floor(movie.ticks*1000/60))}</small></span>
         </button>`).join('')}
       </div>
-      <small class="movie-note">自動操作での実戦記録。タイムは今回の収録内での比較。</small>`
+      <small class="movie-note">自動操作で収録したクリア重視の実戦リプレイ。</small>`
     if (screen==='quest-menu') this.panel.innerHTML=`
       <h2>クエスト</h2>
       <div class="difficulty-list quest-modes">
@@ -567,7 +567,7 @@ export class Interface {
     details.append(form)
   }
   status(b: Battle, lock: boolean) {
-    if (this.current && this.current!=='paused' && this.current!=='layout') return
+    if (this.current && this.current!=='paused' && this.current!=='layout' && this.current!=='movie') return
     this.gauge(this.hp,b.hp,b.weapon.hp)
     this.gauge(this.stamina,Math.floor(b.stamina),b.weapon.stamina)
     const drinking=this.current!=='layout' && b.drinking

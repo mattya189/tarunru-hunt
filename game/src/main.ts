@@ -631,7 +631,7 @@ async function watchMovie(id:string) {
     updateArena()
     battle.reset(); camera.reset(battle)
     activeMovie=replay
-    if(testMode) Object.assign(window,{huntMovieTest:{battle,camera,fx,replay,
+    if(testMode) Object.assign(window,{huntMovieTest:{battle,camera,fx,replay,present:presentMovie,
       freeze(){ replay.paused=true },
     }})
     switchTo('movie')

@@ -25,7 +25,7 @@ body:not([data-screen="battle"]) { touch-action: pan-y; }
 #view, #shade, #hud, #menu { position: absolute; inset: 0; }
 #view { display: block; width: 100%; height: 100%; touch-action: none; }
 #shade { pointer-events: none; background: radial-gradient(ellipse at 55% 41%, transparent 42%, #15242157 100%); }
-body:not(:is([data-screen="battle"],[data-screen="layout"])) #shade { display:none; }
+body:not(:is([data-screen="battle"],[data-screen="layout"],[data-screen="movie"])) #shade { display:none; }
 #monster-intro {
   --intro-title: 0;
   --intro-dark: 1;
@@ -801,25 +801,10 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #movie-toggle span { display:block; width:12px; height:13px; border-left:3px solid; border-right:3px solid; }
 #movie-toggle[data-paused="true"] span { border:0; background:currentColor; clip-path:polygon(0 0,100% 50%,0 100%); }
 #movie-progress { position:absolute; left:28%; bottom:3px; width:44%; height:3px; accent-color:#f1ce8b; }
-body[data-screen="movie"] :is(#boss-name,#second-boss-name,#third-boss-name,#numbers,.battle-alerts,#quest-banner,#key-hint,#mud-power,#attention,#pause) { display:none !important; }
-body[data-screen="movie"] :is(#flare-status,#charge-meter) :is(span,b,small) { font-size:0 !important; }
-body[data-screen="movie"] #touch [data-action] { font-size:0 !important; }
-body[data-screen="movie"] #touch [data-action] :is(small,span) { display:none; }
-body[data-screen="movie"] #target-controls button::after { display:none; }
+body[data-screen="movie"] :is(#key-hint,#pause) { display:none !important; }
 body[data-screen="movie"] #touch [data-action][data-movie-held] {
   background:#9c6843e8; border-color:#fff0a9; box-shadow:0 0 0 2px #ffe3aa97,0 0 12px #ffd6796b;
 }
 body[data-screen="movie"] #stick i {
   transform:translate(var(--movie-stick-x,0%),var(--movie-stick-y,0%)) !important;
 }
-body[data-screen="movie"] #touch [data-action]::before {
-  content:''; width:21px; height:21px; display:block; background:#fff0ce;
-  mask:var(--movie-icon) center / contain no-repeat;
-}
-body[data-screen="movie"] #touch [data-action="attack"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M4%2019L15%207M15%207L19%203M7%2017l-3-3m9-8c2-3%205-4%208-3%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
-body[data-screen="movie"] #touch [data-action="guard"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%202L3%206l2%209%207%206%207-6%202-9z%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
-body[data-screen="movie"] #touch [data-action="dodge"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M3%206l6%206-6%206m8-12%206%206-6%206%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
-body[data-screen="movie"] #touch [data-action="charge"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M13%202L5%2013h6l-1%209%209-13h-6z%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
-body[data-screen="movie"] #touch [data-action="skill"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M7%2012h0m10%200h0M4%208h5v7H4zM15%208h5v7h-5zM9%2011h6%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
-body[data-screen="movie"] #touch [data-action="mark"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M12%202l10%2010-10%2010L2%2012zM7%2012h10m-5-5v10%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
-body[data-screen="movie"] #touch [data-action="potion"] { --movie-icon:url("data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2024%2024%22%3E%3Cpath%20d%3D%22M8%203h8m-7%200v6l-5%205v6h16v-6l-5-5V3m-8%2013h10%22%20fill%3D%22none%22%20stroke%3D%22white%22%20stroke-width%3D%222%22%20stroke-linecap%3D%22round%22%20stroke-linejoin%3D%22round%22/%3E%3C/svg%3E"); }
