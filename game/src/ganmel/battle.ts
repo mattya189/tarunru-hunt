@@ -84,6 +84,10 @@ export class GanmelBattle extends Battle {
     if (this.outcome) this.warnings.hide()
   }
 
+  protected override afterOpponentStep() {
+    if (this.outcome) this.warnings.hide()
+  }
+
   protected override canInterruptBoss() { return false }
 
   protected override magicBossDamage(damage: number) { return Math.round(damage * magicDamageScale) }

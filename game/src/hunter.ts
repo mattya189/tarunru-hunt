@@ -1,3 +1,5 @@
+import { NaganotamaModel } from './naganotama/visuals'
+import { SniperModel } from './sniper/model'
 import { MimicModel } from './mimic/model'
 import { PranksterModel } from './prankster/model'
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
@@ -40,6 +42,12 @@ export class HunterModel {
   private mimic?:MimicModel
   private pranksterModel?:PranksterModel
   private prankster=false
+  private naganotama?:NaganotamaModel
+  private sniper=false
+  private rifle?:Group
+  private sniperModel?:SniperModel
+  private sniperModelLoad?:Promise<void>
+  private rifleTip=new Object3D()
   private readonly pranksterHand=new Vector3()
   reaperBlood=false
   private readonly costumeRig={
@@ -147,7 +155,7 @@ export class HunterModel {
     this.costume?.detach()
     this.costume=costume
     costume?.attach(this.costumeRig)
-    for(const mesh of this.standardMeshes) mesh.visible=!costume && !this.reaper && !this.prankster
+    this.syncStandardMeshes()
   }
 
   equipReaper(model?:ReaperModel) {
@@ -156,7 +164,7 @@ export class HunterModel {
     this.reaper=model
     model?.attach(this.costumeRig)
     this.reaperBlood=false
-    for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !model && !this.prankster
+    this.syncStandardMeshes()
   }
 
   equipPrankster(active:boolean) {
@@ -164,7 +172,7 @@ export class HunterModel {
     this.prankster=active
     if(active) this.pranksterModel??=new PranksterModel(this.costumeRig)
     this.pranksterModel?.show(active)
-    for(const mesh of this.standardMeshes) mesh.visible=!this.costume && !this.reaper && !active
+    this.syncStandardMeshes()
   }
 
   equipMimic(active:boolean) {
@@ -175,6 +183,63 @@ export class HunterModel {
     if(this.mimic) this.mimic.root.visible=active
   }
 
+  prepareSniper() {
+    return this.sniperModelLoad ??= SniperModel.load(this.costumeRig).then(model=>{
+      this.sniperModel=model
+      model.show(this.sniper)
+      if(this.rifle) this.rifle.visible=false
+      this.syncStandardMeshes()
+    }).catch(error=>{ this.sniperModelLoad=undefined; throw error })
+  }
+
+  private syncStandardMeshes() {
+    const stock=!this.costume && !this.reaper && !this.prankster
+    for(const mesh of this.standardMeshes) mesh.visible=stock &&
+      !(this.sniper && (this.sniperModel || mesh.parent===this.weapon))
+  }
+
+  equipSniper(active:boolean) {
+    this.sniper=active
+    if(active && !this.rifle && !this.sniperModel) {
+      const rifle=this.rifle=new Group()
+      const body=new MeshStandardMaterial({color:0x283d49,metalness:.52,roughness:.42})
+      const trim=new MeshStandardMaterial({color:0x73e4ef,emissive:0x148191,emissiveIntensity:.56})
+      const box=(w:number,h:number,d:number,x:number,y:number,z:number,mat=body)=>{
+        const mesh=new Mesh(new BoxGeometry(w,h,d),mat)
+        mesh.position.set(x,y,z); mesh.castShadow=true; rifle.add(mesh)
+      }
+      box(.17,.18,.53,0,0,.11)
+      box(.14,.17,.43,0,-.045,-.34)
+      box(.08,.09,.65,0,.026,.64)
+      box(.12,.12,.14,0,.026,.98)
+      box(.13,.10,.29,0,.16,.10)
+      box(.085,.12,.14,0,.09,.10)
+      box(.13,.16,.11,0,-.14,.05)
+      box(.177,.029,.34,0,.036,.16,trim)
+      box(.095,.091,.040,0,.164,.255,trim)
+      this.weapon.add(rifle)
+    }
+    this.sniperModel?.show(active)
+    if(this.rifle) this.rifle.visible=active && !this.sniperModel
+    if(active) {
+      this.rifleTip.position.set(0,.024,1.06)
+      this.weapon.add(this.rifleTip)
+    } else this.rifleTip.removeFromParent()
+    this.grip.position.set(0,active&&this.sniperModel?-.095:.105,active&&this.sniperModel ? .025 : 0)
+    this.syncStandardMeshes()
+  }
+
+  sniperMuzzle(out:Vector3) { return this.rifleTip.getWorldPosition(out) }
+
+  equipNaganotama(active:boolean) {
+    if(active && !this.naganotama) {
+      this.naganotama=new NaganotamaModel()
+      this.root.add(this.naganotama.root)
+    }
+    if(this.naganotama) this.naganotama.root.visible=active
+  }
+  poseNaganotama(...args:Parameters<NaganotamaModel['pose']>) { this.naganotama?.pose(...args) }
+
   showSword(visible:boolean) { this.posture.visible=visible }
   poseTraveler(dt: number, sip: number, lookUp: number, flee: number) {
     this.pose(flee>0?'run':sip>0?'drink':'idle',sip,dt,0,flee)
@@ -184,7 +249,7 @@ export class HunterModel {
 
   hidePotion() { this.potion.visible=false }
 
-  pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false) {
+  pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false, reloading=false) {
     if(this.mimic?.root.visible) return this.mimic.pose(state,p,dt,moving)
     const lastStep=Math.floor((this.stride + Math.PI*.5) / Math.PI)
     this.stride += dt * (this.prankster?14.3:11.3)
@@ -254,12 +319,24 @@ export class HunterModel {
       this.thighs[1].rotation.x = .22*lean
       wy=.93; pitch=-.26
     }
-    const aiming=this.prankster && !planting && (state==='swing' || state==='charge')
+    const aiming=(this.prankster || this.sniper) && !planting && (state==='swing' || state==='charge')
     if(aiming) {
       const recoil=state==='swing' && p>=1 ? Math.max(0,1-(p-1)*.7):0
       wx=.28; wy=1.39; wz=.63-recoil*.15
       pitch=0; bank=-.12
       this.torso.rotation.set(.08,-.25,0)
+    }
+    if(reloading && this.sniper) {
+      const action=Math.sin(Math.PI*p)**.75
+      wx=.28; wy=1.3-action*.18; wz=.56-action*.19
+      pitch=-.26-action*.33; bank=-.14-action*.94
+      this.torso.rotation.set(.16*action,-.22,.10*action)
+      this.head.rotation.x=.24*action
+    }
+    if(this.sniper && !aiming && !reloading) {
+      pitch=state==='idle' ? .61 : -.32
+      bank=state==='idle' ? -.23 : -.32
+      wx=.32; wz=.33
     }
     if(this.reaper && state==='swing') {
       const sweep=p<1?smooth(p):p<2?1-2*smooth(p-1):-1+smooth(p-2)
@@ -270,12 +347,15 @@ export class HunterModel {
     this.posture.updateMatrixWorld(true)
     this.placeArm(1,this.grip,false)
     let leftHand=state==='drink'?this.potionHand:undefined
+    if(this.sniper && reloading) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.set(-.08,-.12,.15)))
+    if(this.sniper && aiming) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.set(0,-.08,.37)))
     if(this.prankster) {
       const draw=state==='charge'?p : aiming && p<1 ? p*.65:0
       const pouch=this.pranksterModel!.draw(draw)
       if(aiming) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.copy(pouch)))
     }
     this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',leftHand)
+    if(this.sniper) this.sniperModel?.pose(this.stride,run,aiming ? .8 : 0)
     this.costume?.pose(this.costumeRig)
     return run > .18 && lastStep !== Math.floor((this.stride + Math.PI*.5) / Math.PI)
   }

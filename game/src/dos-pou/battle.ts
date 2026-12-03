@@ -4,7 +4,7 @@ import type { HitVolume } from '../flare/combat'
 import { clamp, flatDistance, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import { GroundWarning } from '../raven/visuals'
-import { dosPou, pouMoves as moves, attackRange as range, rageAt, topple, type PouMove } from './config'
+import { dosPou, earthDosPou, earthPouTuning, pouMoves as moves, attackRange as range, rageAt, topple, type PouMove } from './config'
 import type { PouBeat } from './rig'
 
 const amber=0xffaa43, blue=0x66e4ff, red=0xff6337
@@ -15,7 +15,7 @@ type Escort={model:MonsterModel; until:number; meter:number; lastHit:number}
 type Lane={from:Vector3;yaw:number;length:number;width:number}
 type AttackRun={
   id:PouMove; stage:number; at:number; recovery:number; yaw:number; center:Vector3; base:Vector3;
-  actors:number[]; goals:Vector3[]; lanes:Lane[]; hit:Set<string>; lastBall?:Vector3;
+  actors:number[]; goals:Vector3[]; lanes:Lane[]; hit:Set<string>; lastBall?:Vector3; lastSecondBall?:Vector3;
 }
 const lane=(a:Vector3,b:Vector3,width:number):Lane=>({from:a.clone(),yaw:yawTo(a,b),length:flatDistance(a,b),width})
 
@@ -34,6 +34,7 @@ export class DosPouBattle extends Battle {
   private readonly receiver:GroundWarning
   private readonly ball=new Mesh(new SphereGeometry(.36,16,12),new MeshBasicMaterial({color:0xdaffff,toneMapped:false}))
   private readonly halo=new Mesh(new SphereGeometry(.62,14,10),new MeshBasicMaterial({color:blue,transparent:true,opacity:.25,depthWrite:false,toneMapped:false}))
+  private readonly secondBall?:Mesh
   private readonly arcs:Line<BufferGeometry,LineBasicMaterial>[]
   private rotation=0
 
@@ -54,7 +55,19 @@ export class DosPouBattle extends Battle {
     })
     this.ball.add(this.halo)
     this.effects.add(this.ball,this.area.mesh,this.receiver.mesh,...this.arcs,...this.warnings.map(w=>w.mesh))
+    if(this.dualPass) {
+      this.secondBall=new Mesh(this.ball.geometry,new MeshBasicMaterial({color:0xffe495,toneMapped:false}))
+      this.secondBall.add(new Mesh(this.halo.geometry,new MeshBasicMaterial({color:0xffa83c,transparent:true,opacity:.3,depthWrite:false,toneMapped:false})))
+      this.effects.add(this.secondBall)
+    }
     this.reset()
+  }
+
+  private get dualPass() { return this.monster.data.id===earthDosPou.id && earthPouTuning.chargeBalls===2 }
+  private get tempo() { return this.dualPass?earthPouTuning.attackTempo:1 }
+  private get matchupDamage() {
+    const scale=earthPouTuning.hunterDamage
+    return !this.dualPass?1:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword
   }
 
   override get sceneModels() { return this.models }
@@ -94,6 +107,7 @@ export class DosPouBattle extends Battle {
 
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number) {
     const run=this.run
+    damage=Math.round(damage*this.matchupDamage)
     if(run?.id!=='shield'||run.stage!==0||!run.actors.every(i=>this.escort[i].until<=this.elapsed)) return damage
     const front=Math.abs(wrap(yawTo(this.m,this.p)-run.yaw))
     return front<=.68?Math.round(damage*.55):damage
@@ -120,7 +134,7 @@ export class DosPouBattle extends Battle {
         this.fx.ring(e.model.root.position,.2,1.1,.32,amber)
         const run=this.run
         if(run && run.stage>=0) {
-          if(run.id==='ultimate' && run.stage<=3 && (run.stage===0 || i===run.actors[run.stage])) this.breakAttack(run,'パス失敗')
+          if(run.id==='ultimate' && run.stage<=3 && (run.stage===0 || i===run.actors[run.stage] || (this.dualPass && i===run.actors[(run.stage+2)%4]))) this.breakAttack(run,'パス失敗')
           else if(run.id==='shield' && run.stage===0 && run.actors.includes(i)) this.breakAttack(run,'盾崩し',2.4)
         }
       }
@@ -248,12 +262,12 @@ export class DosPouBattle extends Battle {
   }
 
   private normal(run:AttackRun,dt:number) {
-    const t=this.elapsed-run.at, {id,stage,yaw,actors,goals}=run
+    const t=(this.elapsed-run.at)*this.tempo, {id,stage,yaw,actors,goals}=run
     if(id==='ultimate') return
     const inUse=new Set<number>()
     const move=(j:number,target:Vector3,beat:PouBeat,phase:number,speed:number,face?:Vector3)=>{
       const i=actors[j]; inUse.add(i)
-      return this.escortMove(i,target,dt,beat,phase,speed,face)
+      return this.escortMove(i,target,dt,beat,phase,speed*this.tempo,face)
     }
     if(id==='relay'||id==='cross') {
       const cross=id==='cross', cfg=moves[id]
@@ -286,7 +300,7 @@ export class DosPouBattle extends Battle {
           this.boss(this.m,0,dt,'brace',progress,goal)
           this.warn(0,l,progress,red)
         } else {
-          const prev=this.drive(this.monster,at(l.from,l.yaw,l.length*progress),26,dt,'launch',progress,12,goal)
+          const prev=this.drive(this.monster,at(l.from,l.yaw,l.length*progress),26*this.tempo,dt,'launch',progress,12,goal)
           this.rushHit(run,'boss',prev,this.m,range.bossRush,moves.relay.followup,cfg.label)
         }
       } else this.boss(this.m,0,dt,'signal',Math.min(1,t/.65),this.p)
@@ -340,7 +354,7 @@ export class DosPouBattle extends Battle {
 
   private ultimate(run:AttackRun,dt:number) {
     const cfg=moves.ultimate
-    const t=this.elapsed-run.at
+    const t=(this.elapsed-run.at)*this.tempo
     if(run.stage<4) {
       const goal=this.place(this.p.clone(),ringRadius+.57)
       const span=flatDistance(run.center,goal)
@@ -354,12 +368,15 @@ export class DosPouBattle extends Battle {
     const escorts=run.actors.map(i=>this.escort[i])
     if(run.stage<4) {
       const source=run.stage===0?0:run.stage-1, receiver=Math.min(3,source+1)
-      if(escorts[source].until>this.elapsed || escorts[receiver].until>this.elapsed) {
+      const source2=(source+2)%4, receiver2=(receiver+2)%4
+      if(escorts[source].until>this.elapsed || escorts[receiver].until>this.elapsed ||
+        (this.dualPass && (escorts[source2].until>this.elapsed || escorts[receiver2].until>this.elapsed))) {
         this.breakAttack(run,'パス失敗'); return
       }
       const q=run.stage===0?time(t,cfg.assemble):time(t,cfg.pass)
       for(let i=0;i<4;i++) this.escortMove(i,pos(i),dt,
-        i===source?(run.stage?'throw':'brace'):i===receiver?'receive':'roll',q,run.stage===0?22:15,run.center)
+        (i===source || this.dualPass && i===source2)?(run.stage?'throw':'brace'):
+        (i===receiver || this.dualPass && i===receiver2)?'receive':'roll',q,(run.stage===0?22:15)*this.tempo,run.center)
       const catchPoint=this.place(at(run.center,yaw-Math.PI*.26,ringRadius+1),dosPou.radius)
       this.boss(catchPoint,Math.min(10,dosPou.speed*(this.rage?dosPou.rage.speed:1)+2),dt,'receive',q,run.center)
       const a=this.socket(escorts[source].model), b=this.socket(escorts[receiver].model)
@@ -367,14 +384,26 @@ export class DosPouBattle extends Battle {
       this.receiver.sector(marker,0,.95,Math.PI,.55+.4*Math.sin(this.elapsed*18),.62,0x92f0ff)
       for(let i=0;i<4;i++) {
         const next=(i+1)%4
-        this.warn(i,lane(escorts[i].model.root.position,escorts[next].model.root.position,2*range.ball),i===source&&run.stage>0?.69:.05,blue)
+        const passing=(i===source || this.dualPass && i===source2) && run.stage>0
+        this.warn(i,lane(escorts[i].model.root.position,escorts[next].model.root.position,2*range.ball),passing?.69:.05,this.dualPass && i===source2?amber:blue)
       }
       const spot=this.spark(a,b,run.stage===0?0:q,.75)
       if(run.stage>0) this.ballHit(run,spot,'pass',cfg.passDamage,cfg.label+'・電気玉',a)
+      if(this.secondBall) {
+        const from=this.socket(escorts[source2].model)
+        const point=this.secondBall.position.copy(from).lerp(this.socket(escorts[receiver2].model),run.stage===0?0:q)
+        point.y+=Math.sin(Math.PI*q)*(run.stage===0?0:.75)
+        this.secondBall.visible=true
+        if(run.stage>0) {
+          if(Math.abs(point.y-this.p.y-1)<range.ball+.11) this.rushHit(run,'pass2',run.lastSecondBall??point,point,range.ball,cfg.passDamage,cfg.label+'・電気玉',from)
+          run.lastSecondBall=point.clone()
+        }
+      }
       if(q>=1) {
         if(run.stage===3) {
           run.yaw=yaw
           run.base=this.socket(escorts[3].model)
+          if(this.secondBall) this.secondBall.visible=false
           this.hideWarnings()
           this.callout=cfg.label+' · 円の外へ！'
           this.fx.sound('beam-charge',this.m,.95)
@@ -382,7 +411,7 @@ export class DosPouBattle extends Battle {
           this.callout=cfg.label+' · 次の受け手を止めろ'
           this.fx.sound('crystal',b,.78)
         }
-        run.stage++; run.at=this.elapsed; run.lastBall=undefined
+        run.stage++; run.at=this.elapsed; run.lastBall=run.lastSecondBall=undefined
       }
       return
     }
@@ -410,6 +439,7 @@ export class DosPouBattle extends Battle {
   private clearEffects() {
     this.hideWarnings()
     this.ball.visible=false
+    if(this.secondBall) this.secondBall.visible=false
     this.arcs.forEach(a=>a.visible=false)
   }
   private recover(run:AttackRun,duration:number) {
@@ -468,6 +498,6 @@ export class DosPouBattle extends Battle {
     this.hit(damage,source,label)
   }
   private hit(damage:number,source:Vector3,label:string) {
-    this.resolvePlayerDamage({damage,knockdown:false,lightReaction:{stun:.21,immunity:.36}},source,1,1,undefined,label)
+    this.resolvePlayerDamage({damage:Math.round(damage*this.monster.data.power),knockdown:false,lightReaction:{stun:.21,immunity:.36}},source,1,1,undefined,label)
   }
 }

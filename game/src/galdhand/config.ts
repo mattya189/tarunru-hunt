@@ -1,4 +1,5 @@
 import type { MonsterData } from '../config'
+import type { HunterId } from '../rankings'
 
 export const galdhand: MonsterData = {
   id: 'galdhand', name: 'ガルドハンド', fieldId: 'FIELD_008',
@@ -12,6 +13,14 @@ export const galdhand: MonsterData = {
   ],
   ai: { wake: 22, turnSpeed: 6.5, stagger: Infinity, topple: Infinity, enabledAttacks: [] },
   rage: { hpRatio: .42, speed: 1, tempo: 1, chainDelay: 0 },
+}
+
+export const earthGaldhand:MonsterData={...galdhand,id:'earth-galdhand',hp:1600}
+export const isGaldhand=(data:MonsterData)=>data.id===galdhand.id||data.id===earthGaldhand.id
+export const earthGaldhandTuning={
+  targetClearSeconds:55,
+  sniperHitCap:1400,
+  hunterDamage:{greatsword:.49,flare:.60,reaper:.62,prankster:.91,mimic:.43,sniper:2.10,naganotama:.89} satisfies Record<HunterId,number>,
 }
 
 type Hit = { at: number; damage: number; chip: number; width: number; reach: number; purple?: true; unblockable?: true }

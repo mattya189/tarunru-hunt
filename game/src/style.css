@@ -242,6 +242,11 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   background:#704c27f5; border-color:#f2ce8c;
   font-size:clamp(9px,calc(var(--control-size,58px) * .22),20px); white-space:nowrap;
 }
+#touch [data-action="charge"].sniper-button {
+  background:#254955f5; border-color:#99e3eb; color:#ebfaff;
+  font-size:clamp(8px,calc(var(--control-size,58px) * .18),17px);
+}
+#touch .sniper-button[aria-disabled="true"] { opacity:.72; }
 #touch #target-controls {
   display:flex; justify-content:flex-end; width:max-content; height:var(--control-size,48px); gap:6px;
   transform:translate(calc(-100% + var(--control-size,48px) / 2),-50%);
@@ -374,6 +379,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #flare-status .energy { flex:1; height:7px; }
 #energy-value { font-size:10px; font-weight:800; color:#ffe0d6; font-variant-numeric:tabular-nums; white-space:nowrap; }
 .gauge.energy i { background:linear-gradient(90deg,#dd465a,#ffb05e); }
+.sniper-status .gauge.energy i { background:linear-gradient(90deg,#188f9e,#94f3ff); }
 #touch .actions .flare-button { background:#802a39f5; border-color:#ffae91; }
 #touch .actions .flare-button[aria-disabled="true"] { opacity:.60; }
 #hp.reaper-danger > i { background:linear-gradient(90deg,#9e2448,#ee5b77); }
@@ -558,6 +564,10 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   margin:0; font-family:inherit; font-size:clamp(20px,5.8dvh,30px); line-height:1.2; letter-spacing:0;
 }
 .story-header button { min-height:38px; }
+.story-picker { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:clamp(4px,2cqw,14px); min-height:0; }
+.story-arrow { min-width:44px; min-height:44px; }
+.story-count { text-align:center; }
+.story-list button.story-card-no-cover { grid-template-columns:minmax(0,1fr); min-height:125px; padding:clamp(12px,4cqw,28px); }
 .story-list { min-height:0; overflow:auto; overscroll-behavior:contain; padding:3px; }
 .story-list button.story-card {
   display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center;
@@ -811,3 +821,6 @@ body[data-screen="movie"] #stick i {
 #curse-hud:not([hidden]){display:flex;width:min(100%,205px);padding:2px 5px;border-radius:3px;background:#241c36c9;align-items:center;gap:.4em;font-size:clamp(9px,1.45vw,13px);color:#efdaff;white-space:nowrap}
 #curse-fill{flex:1;height:5px}#curse-fill i{background:#c878ff}#curse-hud.danger #curse-marks{color:#ff937b}
 .curse-hud-active .battle-alerts{top:calc(var(--top) + 70px)}
+
+.tama-status .gauge.energy i { background:linear-gradient(90deg,#933cbd,#e0a4ff); }
+#touch .tama-button { border-color:#d388f5; }

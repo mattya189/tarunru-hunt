@@ -1,4 +1,5 @@
 import type { MonsterData, Motion } from '../config'
+import type { HunterId } from '../rankings'
 
 export const moves = {
   leave: {label:'離れてよ', wind:3, active:2, rest:0, cd:10, damage:0},
@@ -35,6 +36,14 @@ export const utsumania:MonsterData={
   ], motions,ai:{wake:45,turnSpeed:4,stagger:Infinity,topple:Infinity,enabledAttacks:[]},
   rage:{hpRatio:.4,speed:6.2/5.2,tempo:1.15,chainDelay:.5},
 }
+export const earthUtsumania:MonsterData={...utsumania,id:'earth-utsumania',hp:1850}
+export const isUtsumania=(data:MonsterData)=>data.id===utsumania.id||data.id===earthUtsumania.id
+export const earthCurseTuning={
+  targetClearSeconds:70,
+  threadBuff:{duration:8,damage:1.25},
+  hunterDamage:{greatsword:1,flare:.97,reaper:.72,prankster:.98,mimic:.94,sniper:.80,naganotama:.86} satisfies Record<HunterId,number>,
+}
+
 export const dollData:MonsterData={...utsumania,id:'utsumania-doll',name:'呪いの人形',model:'models/utsumania/doll.glb',
   hp:100,scale:1,radius:.5,motions:{idle:{clip:'idle'}},parts:[
     {name:'人形',bone:'Doll',offset:[0,.6,0],radius:.8,multiplier:1,stagger:0}

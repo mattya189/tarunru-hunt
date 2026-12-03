@@ -1,4 +1,5 @@
 import type { MonsterData } from '../config'
+import type { HunterId } from '../rankings'
 
 export const dosPou:MonsterData={
   id:'dos-pou',name:'ドスπ・na・ポウ',fieldId:'FIELD_006',model:'models/dos-pou/model.glb',
@@ -11,6 +12,18 @@ export const dosPou:MonsterData={
   ai:{wake:32,turnSpeed:5.8,stagger:Infinity,topple:Infinity,enabledAttacks:[]},
   rage:{hpRatio:0,speed:1.85,tempo:1,chainDelay:0},
 }
+
+export const earthDosPou:MonsterData={
+  ...dosPou,id:'earth-dos-pou',hp:2240,power:1.10,
+}
+export const earthPouTuning={
+  attackTempo:1.55,
+  chargeBalls:2,
+  targetSeconds:70,
+  // Local matchup tuning only. The event and other bosses use unmodified hunter damage.
+  hunterDamage:{greatsword:.87,flare:1.025,reaper:.97,prankster:1.30,mimic:.44,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+} as const
+export const isDosPou=(data:MonsterData)=>data.id===dosPou.id || data.id===earthDosPou.id
 
 export const pou:MonsterData={
   ...dosPou,id:'pou-minion',name:'π・na・ポウ',scale:.48,radius:.46,

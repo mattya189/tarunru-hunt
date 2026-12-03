@@ -30,16 +30,17 @@ export function clearEvent(questId:string) {
   return true
 }
 
-export function savedSkin() {
+export function savedSkin(hunterId='greatsword') {
   try {
-    const id=localStorage.getItem(skinKey)
-    return hunterSkins.find(skin=>skin.id===id && skinUnlocked(skin))
+    const id=localStorage.getItem(hunterId==='greatsword'?skinKey:`${skinKey}:${hunterId}`)
+    return hunterSkins.find(skin=>skin.id===id && skin.hunterId===hunterId && skinUnlocked(skin))
   } catch { return undefined }
 }
 
-export function saveSkin(skin?:HunterSkin) {
+export function saveSkin(skin?:HunterSkin,hunterId=skin?.hunterId??'greatsword') {
+  const key=hunterId==='greatsword'?skinKey:`${skinKey}:${hunterId}`
   try {
-    if(skin) localStorage.setItem(skinKey,skin.id)
-    else localStorage.removeItem(skinKey)
+    if(skin) localStorage.setItem(key,skin.id)
+    else localStorage.removeItem(key)
   } catch { /* Keep the current session playable. */ }
 }

@@ -26,6 +26,7 @@ export class WraithVisuals {
   private slashAt=-Infinity
   private slashYaw=0
   private slashBack=false
+  private slashRange=1
   private readonly shock=sector(.86,1,Math.PI*2-finish.halfGap*2,violet,.88)
   private readonly pillars:Sprite[]
   private eruptionAt=-Infinity
@@ -40,12 +41,16 @@ export class WraithVisuals {
   private readonly gapPreview = sector(0,4.2,finish.halfGap*2,safeColor,.32)
   private readonly arcFill: Mesh<BufferGeometry,MeshBasicMaterial> = sector(0,1,2.56,threat,.29)
   private readonly arcRim = sector(.965,1,2.56,threat,.88)
-  private readonly finalDanger = sector(finish.inner,finish.radius,Math.PI*2-finish.halfGap*2,red,.28)
-  private readonly finalRim = sector(finish.radius-.16,finish.radius,Math.PI*2-finish.halfGap*2,red,.78)
-  private readonly finalSafe = sector(finish.inner,finish.radius,finish.halfGap*2,safeColor,.24)
-  private readonly finalSafeRim = sector(finish.radius-.16,finish.radius,finish.halfGap*2,safeColor,.86)
+  private readonly finalDanger:ReturnType<typeof sector>
+  private readonly finalRim:ReturnType<typeof sector>
+  private readonly finalSafe:ReturnType<typeof sector>
+  private readonly finalSafeRim:ReturnType<typeof sector>
 
-  constructor(model:Object3D) {
+  constructor(model:Object3D,private readonly finishRadius=finish.radius) {
+    this.finalDanger=sector(finish.inner,finishRadius,Math.PI*2-finish.halfGap*2,red,.28)
+    this.finalRim=sector(finishRadius-.16,finishRadius,Math.PI*2-finish.halfGap*2,red,.78)
+    this.finalSafe=sector(finish.inner,finishRadius,finish.halfGap*2,safeColor,.24)
+    this.finalSafeRim=sector(finishRadius-.16,finishRadius,finish.halfGap*2,safeColor,.86)
     const textureCanvas=document.createElement('canvas')
     textureCanvas.width=textureCanvas.height=64
     const ctx=textureCanvas.getContext('2d')!
@@ -142,13 +147,13 @@ export class WraithVisuals {
     if(this.slashWave.visible) {
       this.slashWave.rotation.y=this.slashYaw+(this.slashBack?-1:1)*(.1+slash*.75)
       this.slashWave.material.opacity=.86*(1-slash)
-      this.slashWave.scale.setScalar(.9+slash*.11)
+      this.slashWave.scale.setScalar((.9+slash*.11)*this.slashRange)
     }
     const eruption=(t-this.eruptionAt)/.57
     const exploding=eruption>=0&&eruption<1
     this.shock.visible=exploding
     if(exploding) {
-      this.shock.scale.setScalar(.6+(finish.radius-.6)*Math.min(1,eruption*1.75))
+      this.shock.scale.setScalar(.6+(this.finishRadius-.6)*Math.min(1,eruption*1.75))
       this.shock.material.opacity=.86*(1-eruption)
     }
     for(const [i,pillar] of this.pillars.entries()) {
@@ -195,7 +200,9 @@ export class WraithVisuals {
     })
   }
 
-  slash(origin:Vector3,d:Vector3,t:number,back:boolean) {
+  slash(origin:Vector3,d:Vector3,t:number,back:boolean,range=1) {
+    this.slashRange=range
+    this.slashWave.scale.setScalar(.9*range)
     this.slashAt=t
     this.slashBack=back
     this.slashYaw=Math.atan2(-d.z,d.x)-.86

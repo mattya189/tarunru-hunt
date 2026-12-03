@@ -133,14 +133,14 @@ export class KouenchoBattle extends Battle {
       if(progress>=1) this.setBoss('idle')
       return
     }
-    if(!this.rage && this.bossHp<=this.monster.data.hp*this.monster.data.rage.hpRatio) {
+    if(this.mayStartAttack && !this.rage && this.bossHp<=this.monster.data.hp*this.monster.data.rage.hpRatio) {
       this.rage=true
       this.setBoss('rage')
       this.callout='怒り · 翼が燃え上がった'
       return
     }
     const waveThreshold=fireWave.thresholds[this.ultimates]
-    if(waveThreshold!==undefined && this.elapsed>=this.nextDecision && this.normalSinceWave &&
+    if(this.mayStartAttack && waveThreshold!==undefined && this.elapsed>=this.nextDecision && this.normalSinceWave &&
       this.bossHp<=this.monster.data.hp*waveThreshold) {
       this.start('ultimate')
       return
@@ -152,7 +152,7 @@ export class KouenchoBattle extends Battle {
     this.bossYaw+=clamp(offset,-ai.turnSpeed*dt,ai.turnSpeed*dt)
     this.monster.root.rotation.y=this.bossYaw
     const distance=flatDistance(this.m,this.p)
-    if(this.elapsed>=this.nextDecision && Math.abs(offset)<.65) {
+    if(this.mayStartAttack && this.elapsed>=this.nextDecision && Math.abs(offset)<.65) {
       const attack=this.chooseFireAttack(distance)
       if(attack) {
         this.start(attack)

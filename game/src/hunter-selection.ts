@@ -1,4 +1,4 @@
-import { rankOneCompletion, rankTwoKeyCompletion, type GuildProgress } from './guild'
+import { guildStories, rankOneCompletion, rankTwoKeyCompletion, storyEmergencyAppeared, type StoryProgress } from './guild'
 import { hunterSkins, skinUnlocked } from './hunter-skins'
 import type { HunterId } from './rankings'
 
@@ -23,6 +23,16 @@ const hunters = {
     trait:'足が速いが打たれ弱い。ジャスト回避や背後取りからの爆竹が得意。',
     controls:'敵に爆竹を貼り、移動しながら「デカ玉撃ち」を溜める。最大溜めで撃つと大爆発。',
   },
+  sniper: {
+    name:'スナイパー', difficulty:'上級者向け',
+    trait:'照準の相手を狙う射撃型。最大溜めは必中だが、適正距離を外すと威力が急落。',
+    controls:'「速射」で牽制。「見極めショット」は長押しして射撃、次はタップで装填。最大溜めの直前は足を止める。「仕切り直し」で短く移動し、溜めを50%まで残す。',
+  },
+  naganotama: {
+    name:'長野玉', difficulty:'上級者向け',
+    trait:'縮む毒の輪を連れて敵を追い、最後に爆発を当てる。',
+    controls:'「劇毒フィールド」長押し中は毒の輪が追従。離すとその場に固定。追従中は回避が1回だけ「毒噴きステップ」になり、爆発後は1秒間行動不可。「眼鏡光線」は長押しして離す。',
+  },
   mimic: {
     name:'ミミック', difficulty:'上級者向け',
     trait:'ジャストガードでポイントを貯め、緑・青・紫のメガネ様を召喚する。',
@@ -33,20 +43,22 @@ const hunters = {
 const hunterIds=Object.keys(hunters) as HunterId[]
 export const isHunterId=(value:string):value is HunterId=>Object.hasOwn(hunters,value)
 
-export function hunterUnlockHint(id:HunterId, progress:GuildProgress) {
+export function hunterUnlockHint(id:HunterId, progress:StoryProgress) {
+  if(id==='sniper' && !storyEmergencyAppeared(guildStories[1],progress.earth)) return '地球侵略編の緊急クエスト出現で解放'
+  if(id==='naganotama' && !storyEmergencyAppeared(guildStories[0],progress.emperor)) return '皇帝支配編の緊急クエスト出現で解放'
   if(id==='prankster') {
-    const result=rankOneCompletion(progress)
+    const result=rankOneCompletion(progress.emperor)
     if(!result.complete) return `MR1を全クリアで解放（${result.cleared}/${result.total}）`
   }
   if(id==='mimic') {
-    const result=rankTwoKeyCompletion(progress)
+    const result=rankTwoKeyCompletion(progress.emperor)
     if(!result.complete) return `MR2のキークエストを${result.total}件クリアで解放（${result.cleared}/${result.total}）`
   }
 }
 
 type Selection = {
   hunter:HunterId
-  progress:GuildProgress
+  progress:StoryProgress
   questName:string
   equippedSkin?:string
   changingSkin?:boolean
@@ -61,7 +73,7 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
   const currentSkin=equippedSkin??'default'
   const skinOption=(id:string,name:string,available:boolean,questId?:string|null)=>{
     const equipped=id===currentSkin
-    const label=equipped?'装備中':available?'':questId==='cactus-revenge'?'「サボテンの逆襲」クリアで解放':'未解放'
+    const label=equipped?'装備中':available?'':questId==='cactus-revenge'?'「サボテンの逆襲」クリアで解放':questId==='earth-dark-flare'?'エクストラ討伐で解放':'未解放'
     return `<button class="secondary hunter-skin" data-skin="${id}" aria-pressed="${equipped}" aria-disabled="${!available || !!changingSkin}">
       <span>${name}</span>${label?`<small>${label}</small>`:''}</button>`
   }
@@ -76,7 +88,7 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
           const locked=!!hunterUnlockHint(id,progress)
           const skin=hunterSkins.find(item=>item.hunterId===id && item.id===equippedSkin)
           return `<button class="hunter-card" data-hunter="${id}" aria-pressed="${id===hunter}" data-locked="${locked}">
-            <img src="${base+(skin?.id??id)}.webp" alt="" width="384" height="384" loading="lazy" decoding="async">
+            <img src="${base+(skin?.id??id)}.${id==='naganotama'?'jpg':id==='sniper'?'svg':'webp'}" alt="" width="384" height="384" loading="lazy" decoding="async">
             ${locked?'<small>未解放</small>':''}
             <span>${hunters[id].name}</span></button>`
         }).join('')}

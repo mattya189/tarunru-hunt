@@ -1,7 +1,8 @@
 import type { MonsterData } from '../config'
+import type { HunterId } from '../rankings'
 
 export const wraith: MonsterData = {
-  id:'wraith', name:'幽霧鬼', fieldId:'FIELD_006',
+  id:'wraith', name:'オチメガネ', fieldId:'FIELD_006',
   model:'models/wraith/wraith-face.glb', hp:1800, speed:3.15, power:1,
   scale:1.36, yawOffset:0, footOffset:0, radius:1.0,
   parts:[
@@ -13,6 +14,13 @@ export const wraith: MonsterData = {
   ai:{wake:32,turnSpeed:5.5,stagger:Infinity,topple:Infinity,enabledAttacks:[]},
   rage:{hpRatio:.40,speed:1,tempo:1,chainDelay:0},
 }
+
+export const earthWraith:MonsterData={...wraith,id:'earth-wraith',hp:1800}
+export const earthWraithTuning={
+  narrowRange:1.30, wideRange:1.08, targetClearSeconds:60,
+  hunterDamage:{greatsword:1.05,flare:.74,reaper:1.23,prankster:.682,mimic:.475,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+}
+export const isWraith=(data:MonsterData)=>data.id===wraith.id || data.id===earthWraith.id
 
 export const moves = {
   trail:{label:'霧引き', windup:.72, recovery:.84},

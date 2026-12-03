@@ -1,12 +1,13 @@
-import { dosPou, pou } from './dos-pou/config'
+import { FlareModel, darkFlareMaterial } from './flare/model'
+import { dosPou, isDosPou, pou } from './dos-pou/config'
 import { PouRig, type PouBeat } from './dos-pou/rig'
 import { WraithRig, type WraithPose } from './wraith/motion'
-import { AnimationAction, AnimationClip, AnimationMixer, Color, Euler, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Object3D, Quaternion, QuaternionKeyframeTrack, Texture, Vector3, VectorKeyframeTrack, type SkinnedMesh } from 'three'
+import { Box3, AnimationAction, AnimationClip, AnimationMixer, Color, Euler, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Object3D, Quaternion, QuaternionKeyframeTrack, Texture, Vector3, VectorKeyframeTrack, type SkinnedMesh } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { MonsterData, MonsterPose, Motion } from './config'
 import { batchRigidMeshes } from './rigid-meshes'
-import { tarunruVariant } from './starfell/config'
+import { isTarunruVariant } from './starfell/config'
 import { prepareStarfellSkin } from './starfell/model'
 
 import { manbunwaldo } from './manbunwaldo/config'
@@ -19,7 +20,7 @@ import { prepareVeteranModel } from './revotenshi/veteran-model'
 import { veteran } from './revotenshi/config'
 import { prepareVariant } from './revotenshi/variant-model'
 import { kogobonEmperor } from './kogobon/emperor-config'
-import { galdhand } from './galdhand/config'
+import { isGaldhand } from './galdhand/config'
 import { prepareGaldhand, type HandPose } from './galdhand/model'
 import { kogobonEmperorClips } from './kogobon/emperor-animation'
 
@@ -85,12 +86,27 @@ export class MonsterModel {
   private contact = new Vector3()
 
   static async load(data: MonsterData) {
+    if(data.id==='earth-dark-flare') {
+      const asset=await FlareModel.loadAsset()
+      const bounds=new Box3().setFromObject(asset.scene)
+      const rig=new Group()
+      const height=bounds.max.y-bounds.min.y
+      rig.scale.setScalar(2.45/height)
+      asset.scene.position.y-=bounds.min.y
+      rig.add(asset.scene)
+      rig.traverse(node=>{
+        if(!(node instanceof Mesh))return
+        if(Array.isArray(node.material)) node.material=node.material.map(m=>m instanceof MeshStandardMaterial?darkFlareMaterial(m):m)
+        else if(node.material instanceof MeshStandardMaterial) node.material=darkFlareMaterial(node.material)
+      })
+      return new MonsterModel(data,rig,asset.animations)
+    }
     const loader = new GLTFLoader()
     if(data.meshopt) loader.setMeshoptDecoder(MeshoptDecoder)
     const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
     if(data.id==='utsumania-doll') asset.animations.push(new AnimationClip('idle',1,[]))
     if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
-    if (data.id === tarunruVariant.id) prepareStarfellSkin(asset.scene)
+    if (isTarunruVariant(data)) prepareStarfellSkin(asset.scene)
     if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined
@@ -98,9 +114,9 @@ export class MonsterModel {
     return new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo, veteranScars)
   }
 
-  static async loadPouPack() {
+  static async loadPouPack(data=dosPou) {
     const asset=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+dosPou.model)
-    const boss=new MonsterModel(dosPou,asset.scene.clone(),[])
+    const boss=new MonsterModel(data,asset.scene.clone(),[])
     // Share the escorts’ geometry and textures. Only the parent can tint its face.
     const escorts=[new MonsterModel(pou,asset.scene,[])]
     for(let i=1;i<4;i++) escorts.push(new MonsterModel(pou,asset.scene.clone(),[]))
@@ -109,8 +125,8 @@ export class MonsterModel {
 
   private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>, readonly veteranScars?: (on:boolean)=>void) {
     this.asset=asset
-    if(data.id===dosPou.id || data.id===pou.id) this.pouRig=new PouRig(asset,data.id===dosPou.id)
-    if (data.id === galdhand.id) this.hand = prepareGaldhand(asset)
+    if(isDosPou(data) || data.id===pou.id) this.pouRig=new PouRig(asset,isDosPou(data))
+    if (isGaldhand(data)) this.hand = prepareGaldhand(asset)
     if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)
     this.visual.add(asset)

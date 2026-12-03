@@ -1,12 +1,15 @@
+import { darkFlare, darkFlareMoves } from './dark-flare/config'
+import { earthKabaWaves } from './kabamagia/earth-waves'
 import { summitTrio } from './summit-trio/config'
-import { dosPou, pouMoves } from './dos-pou/config'
-import { utsumania, moves as curseMoves } from './utsumania/config'
-import { wraith, moves as wraithMoves } from './wraith/config'
-import { galdhand, moves as galdhandMoves } from './galdhand/config'
+import { dosPou, earthDosPou, pouMoves } from './dos-pou/config'
+import { earthUtsumania, utsumania, moves as curseMoves } from './utsumania/config'
+import { earthWraith, wraith, moves as wraithMoves } from './wraith/config'
+import { earthGaldhand, galdhand, moves as galdhandMoves } from './galdhand/config'
 import { manbunwaldo, moves } from './manbunwaldo/config'
 import { kabamagia } from './kabamagia/config'
-import { ganmel } from './ganmel/config'
+import { ganmel, attacks as ganmelAttacks } from './ganmel/config'
 import { tidebeast, type MonsterData } from './config'
+import { earthTarunruDuo } from './earth-tarunru-duo'
 import { emperor } from './emperor/config'
 import { kogobon } from './kogobon/config'
 import { kogobonEmperor } from './kogobon/emperor-config'
@@ -18,7 +21,7 @@ import { kouencho } from './kouencho/config'
 import { wanda } from './wanda/config'
 import { kouper } from './kouper/config'
 import { paperAndRaven } from './duo/config'
-import { tarunruVariant, moves as starfallMoves } from './starfell/config'
+import { earthTarunruVariant, tarunruVariant, moves as starfallMoves } from './starfell/config'
 import { cactusRevenge } from './sabottenanbon/revenge-config'
 
 export const difficultyInfo = {
@@ -69,7 +72,65 @@ export const summitTrioQuest:HuntQuest={
 }
 export const onslaughtQuests: readonly HuntQuest[] = [veteranQuest,summitTrioQuest]
 
+export const earthGanmelTrio:MonsterData={
+  ...ganmel,id:'earth-ganmel-trio',fieldId:'FIELD_007',
+}
+
 export const quests: readonly HuntQuest[] = [
+  {
+    monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru',companionIcon:'tarunru',
+    targets:['タルンルソルク2体'],clearCondition:'タルンルソルク2体の討伐',
+    attacks:'腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
+    advice:['2体同時に出現する。照準を切り替え、片方ずつ倒して数を減らそう。'],
+  },
+  {
+    monster:earthDosPou,name:'危ない機械',difficulty:2,icon:'dos-pou',
+    targets:[earthDosPou.name+'1体'],clearCondition:'ドスπ・na・ポウ1体の討伐',
+    attacks:Object.values(pouMoves).map(move=>move.label).join('、'),
+    advice:['イベント個体より攻撃の発生と動作が速い。必殺技では電気玉が2つ回る。'],
+  },
+  {
+    monster:earthWraith,name:'落ちたメガネ',difficulty:2,icon:'wraith',
+    targets:[earthWraith.name+'1体'],clearCondition:earthWraith.name+'1体の討伐',
+    attacks:Object.values(wraithMoves).map(move=>move.label).join('、'),
+    advice:['攻撃の速さはイベント個体と同じ。広がった予告線や赤い円の外へ早めに出よう。','三界封霧の最後は白い切れ目が安全。霧爆発の直後が反撃の好機。'],
+  },
+  {
+    monster:earthGanmelTrio,name:'憎いハンマー達',difficulty:2,icon:'ganmel',companionIcon:'ganmel',thirdIcon:'ganmel',
+    targets:['ガンベル3体'],clearCondition:'ガンベル3体の討伐',
+    attacks:Object.values(ganmelAttacks).map(attack=>attack.name).join('、'),
+    advice:['通常のガンベルが3体同時に出現する。予告線を横に避け、1体ずつ頭部を狙おう。'],
+  },
+  {
+    monster:earthTarunruVariant,name:'短足はかわいい',difficulty:3,icon:'tarunru',
+    targets:[earthTarunruVariant.name+'1体'],clearCondition:earthTarunruVariant.name+'1体の討伐',
+    attacks:Object.values(starfallMoves).map(move=>move.label).join('、'),
+    advice:['魔弾や波動は横へ。星牢落としは光る継ぎ目を壊して脱出し、着地後の衝撃波にも備えよう。'],
+  },
+  {
+    monster:earthKabaWaves,name:'カバすぎる',difficulty:3,icon:'kabamagia',companionIcon:'kabamagia',thirdIcon:'kabamagia',
+    targets:['カバマジア6体'],clearCondition:'1体、2体、3体の3ウェーブで計6体を討伐',
+    attacks:'重量突進、大口噛みつき、重圧ボディプレス、泥弾吐き、横転圧殺、泥魔散布、泥魔大崩壊',
+    advice:['1体、2体、3体の順に出現。ウェーブ間の回復はない。泥に足を取られないように立ち回ろう。'],
+  },
+  {
+    monster:earthUtsumania,name:'暗い空',difficulty:2,icon:'utsumania',
+    targets:['ウツマニア1体'],clearCondition:'ウツマニア1体の討伐',
+    attacks:Object.values(curseMoves).map(move=>move.label).join('、'),
+    advice:['呪縛の糸が人形につながると、ウツマニアの攻撃力が一時的に上がる。つながる前に人形を壊そう。'],
+  },
+  {
+    monster:earthGaldhand,name:'魔の手が迫る',difficulty:2,icon:'galdhand',
+    targets:['ガルドハンド1体'],clearCondition:'ガルドハンド1体の討伐',
+    attacks:Object.values(galdhandMoves).map(move=>move.label).join('、'),
+    advice:['紫の攻撃を2回ガードしてダウンを取ったら手首の紫晶を狙おう。赤い握り潰しは横へ。'],
+  },
+  {
+    monster:darkFlare,name:'封印の先の黒い炎',difficulty:4,icon:'dark-flare',
+    targets:['闇堕ちフレアと召喚モンスター6体'],clearCondition:'闇堕ちフレアと召喚モンスター6体の討伐',
+    attacks:Object.values(darkFlareMoves).map(move=>move.label).join('、'),
+    advice:['75％・50％・25％で2体ずつ召喚。両方倒すとバリアが解ける。25％で怒り状態になる。'],
+  },
   {
     monster: sabottenanbon, name: 'サボッテンアンボン（通常）', difficulty: 1, icon: 'sabottenanbon',
     attacks: '三連棘、正面ブレス、回転ブレスと棘の一斉爆発',
@@ -242,7 +303,7 @@ export const quests: readonly HuntQuest[] = [
     monster:wraith, name:'閉園後の三つの影', difficulty:2, event:true, icon:'wraith',
     targets:[wraith.name], species:'幽霊種 · 毒霧', englishName:'Wraith',
     clearCondition:'1体討伐（ランキングなし）',
-    briefing:'毒霧を見た係員が客を避難させ、シネマワールドは昼のうちに臨時閉園した。見回りが残したのは「三つ目の影が戻ったら、白い切れ目を探せ」という無線だけだ。毒霧が園外へ流れ出す前に、幽霧鬼を討伐してくれ。',
+    briefing:'毒霧を見た係員が客を避難させ、シネマワールドは昼のうちに臨時閉園した。見回りが残したのは「三つ目の影が戻ったら、白い切れ目を探せ」という無線だけだ。毒霧が園外へ流れ出す前に、オチメガネを討伐してくれ。',
     attacks:Object.values(wraithMoves).map(move=>move.label).join('、'),
     advice:[
       '紫の霧は歩いて離れよう。霧抜きと霧爪突きは予告線の横へ。裏渡りは左右どちらからも来るので、光った着地点を見よう。',
@@ -254,7 +315,7 @@ export const quests: readonly HuntQuest[] = [
   {
     monster:galdhand, name:'道頓堀の黒爪', difficulty:2, event:true, icon:'galdhand',
     targets:[galdhand.name], species:'巨掌獣', englishName:'Galdhand', clearCondition:'1体討伐（ランキングなし）',
-    briefing:'浪速道頓堀の戎橋で、川面から浮かび上がった巨掌が通行を塞いでいる。黒爪は速く、転がって避けた足元に紫の呪印が残る。掌が紫に光ったら構えろ。衝撃を返せば、手首の紫晶が割れるはずだ。',
+    briefing:'街中の川に架かる戎橋で、川面から浮かび上がった巨掌が通行を塞いでいる。黒爪は速く、転がって避けた足元に紫の呪印が残る。掌が紫に光ったら構えろ。衝撃を返せば、手首の紫晶が割れるはずだ。',
     attacks:Object.values(galdhandMoves).map(move=>move.label).join('、'),
     advice:[
       '紫の攻撃をガードすると手首にひびが入る。2回でダウンするので、光る紫晶に反撃しよう。',
@@ -266,7 +327,7 @@ export const quests: readonly HuntQuest[] = [
     monster: tarunruVariant, name:'星降る檻', difficulty:3, event:true, icon:'tarunru-variant',
     targets:[tarunruVariant.name],
     clearCondition:'1体討伐（ランキングなし）',
-    briefing:'東京スクランブルからの緊急依頼だ。車が途切れた交差点に光る檻が現れ、その直後に空から石が落ちた。住民は避難済みだが、大通りにタルンルソルクの亜種が居座っている。次の落下が起こる前に討伐してくれ。',
+    briefing:'大都会の真ん中からの緊急依頼だ。車が途切れた交差点に光る檻が現れ、その直後に空から石が落ちた。住民は避難済みだが、大通りにタルンルソルクの亜種が居座っている。次の落下が起こる前に討伐してくれ。',
     attacks:Object.values(starfallMoves).map(move=>move.label).join('、'),
     advice:[
       '魔弾と光線の直撃で波動拘束。最初の2秒は移動速度が80％落ちて回避不可。その後の8秒は移動速度が35％落ちるが、回避は使える。',

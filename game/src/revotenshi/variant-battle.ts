@@ -69,7 +69,7 @@ export class VariantBattle extends Battle {
     const aim=yawTo(this.m,this.p)
     const angle=wrap(aim-this.bossYaw)
     const distance=flatDistance(this.m,this.p)
-    if (!this.rage && this.bossHp<=this.monster.data.hp*.5) {
+    if (this.mayStartAttack && !this.rage && this.bossHp<=this.monster.data.hp*.5) {
       this.rage=true
       this.monster.setEnraged(true)
       this.setBoss('rage')
@@ -91,7 +91,7 @@ export class VariantBattle extends Battle {
     if (distance>=4.8 && distance<=10 && this.elapsed-this.lastLeap>4) choices.push(['leap',1.2+(distance-4.8)*.4])
     const score=([id,value]:[Move,number])=>value-(id===this.previous ? .8 : 0)
     choices.sort((a,b)=>score(b)-score(a))
-    if (choices.length && this.bt>.28) { this.begin(choices[0][0],angle); return }
+    if (this.mayStartAttack && choices.length && this.bt>.28) { this.begin(choices[0][0],angle); return }
     this.bossYaw+=clamp(angle,-dt*2.4,dt*2.4)
     this.monster.root.rotation.y=this.bossYaw
     if (distance>2.5 && bearing<1) this.moveEntity(this.m,forward(this.bossYaw,this.heading),dt*this.monster.data.speed,this.monster.data.radius,this.p,.44)

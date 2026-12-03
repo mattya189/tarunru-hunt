@@ -1,4 +1,5 @@
 import { tidebeast, type MonsterData } from '../config'
+import type { HunterId } from '../rankings'
 
 export const tarunruVariant: MonsterData = {
   ...tidebeast,
@@ -6,6 +7,13 @@ export const tarunruVariant: MonsterData = {
   hp: 3550, speed: 3.85,
   ai: { ...tidebeast.ai, stagger: 320, topple: 970, enabledAttacks: [] },
 }
+
+export const earthTarunruVariant: MonsterData = {...tarunruVariant,id:'earth-tarunru-variant',hp:2200}
+export const earthStarfellTuning={
+  targetClearSeconds:65,
+  hunterDamage:{greatsword:1.25,flare:.88,reaper:1.25,prankster:1.18,mimic:1.56,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+}
+export const isTarunruVariant=(data:MonsterData)=>data.id===tarunruVariant.id||data.id===earthTarunruVariant.id
 
 export const moves = {
   volley: { label: '魔弾三連', hint: '横移動かガード', windup: .35, recovery: .23, cooldown: 2.7, damage: 13 },

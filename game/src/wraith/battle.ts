@@ -1,8 +1,8 @@
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { smooth } from '../math'
-import { hover, mist, moves, wraith, type WraithMove } from './config'
-import { distance, facing, insideBurst, insideLane, insideSector, turn } from './geometry'
+import { earthWraith, earthWraithTuning, hover, mist, moves, wraith, type WraithMove } from './config'
+import { distance, facing, finish, insideBurst, insideLane, insideSector, turn } from './geometry'
 import { wraithBeat, wraithPose, type WraithPose } from './motion'
 import { mistColor, red, safeColor, threat, violet, WraithVisuals } from './visuals'
 
@@ -37,8 +37,21 @@ export class WraithBattle extends Battle {
 
   constructor(...args:ConstructorParameters<typeof Battle>) {
     super(...args)
-    this.visuals=new WraithVisuals(this.monster.root)
+    this.visuals=new WraithVisuals(this.monster.root,this.finishRadius)
     this.reset()
+  }
+
+  private get storyVariant() { return this.monster.data.id===earthWraith.id }
+  private get narrowRange() { return this.storyVariant?earthWraithTuning.narrowRange:1 }
+  private get wideRange() { return this.storyVariant?earthWraithTuning.wideRange:1 }
+  private get sweepReach() { return sweepReach*this.wideRange }
+  private get dropRadius() { return dropRadius*this.narrowRange }
+  private get finishRadius() { return finish.radius*this.wideRange }
+
+  protected override bossPartDamage(_part:Battle['monster']['parts'][number],damage:number) {
+    if(!this.storyVariant) return damage
+    const scale=earthWraithTuning.hunterDamage
+    return Math.round(damage*(this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
   }
 
   override reset() {
@@ -160,14 +173,14 @@ export class WraithBattle extends Battle {
         run.goal=this.point(origin,dir.clone().negate(),3.8)
         run.dir=facing(origin,run.goal)
         run.impact=moves.trail.windup
-        this.warn(0,lane(origin,run.dir,distance(origin,run.goal),mist.radius*2),violet)
+        this.warn(0,lane(origin,run.dir,distance(origin,run.goal),mist.radius*2*this.narrowRange),violet)
         break
       case 'pull': {
         run.fog=this.fog.reduce<Fog|undefined>((a,b)=>!a || b && b.until>a.until ? b : a,undefined)
         if(!run.fog) { this.active=undefined; this.nextAt=this.elapsed+.1; return }
         const from=run.fog.center
         run.impact=moves.pull.windup
-        run.lanes=[lane(from,facing(from,origin),Math.max(1.2,distance(from,origin)),1.9)]
+        run.lanes=[lane(from,facing(from,origin),Math.max(1.2,distance(from,origin))*this.wideRange,1.9*this.narrowRange)]
         this.warn(0,run.lanes[0],violet)
         break
       }
@@ -175,13 +188,13 @@ export class WraithBattle extends Battle {
         run.goal=target
         run.impact=moves.drop.windup
         run.teleportAt=.32
-        this.visuals.landing.circle(target,dropRadius,red)
+        this.visuals.landing.circle(target,this.dropRadius,red)
         this.callout='影落とし · ガード不可'
         break
       case 'thrust':
         this.nextThrust=this.elapsed+(this.rage?5.5:7)
         run.impact=moves.thrust.windup
-        run.lanes=[lane(origin,dir,moves.thrust.reach,moves.thrust.width)]
+        run.lanes=[lane(origin,dir,moves.thrust.reach*this.wideRange,moves.thrust.width*this.narrowRange)]
         this.warn(0,run.lanes[0],threat)
         break
       case 'ambush':
@@ -191,7 +204,7 @@ export class WraithBattle extends Battle {
         run.impact=moves.ambush.windup
         run.teleportAt=.24
         this.visuals.landing.circle(run.goal,.81,safeColor)
-        this.visuals.sweep(run.goal,run.dir,sweepReach)
+        this.visuals.sweep(run.goal,run.dir,this.sweepReach)
         break
       case 'claws':
         run.impact=moves.claws.windup
@@ -206,7 +219,7 @@ export class WraithBattle extends Battle {
         run.anchor=this.place(target.clone(),4.7)
         if(run.anchor.distanceToSquared(target)>.25) run.escape=facing(run.anchor,new Vector3())
         run.goal=this.point(run.anchor,turn(run.escape,-1.62),3.45)
-        this.visuals.charge.circle(target,2.65,violet)
+        this.visuals.charge.circle(target,2.65*this.narrowRange,violet)
         for(let i=0;i<3;i++) this.visuals.counters[i].circle(
           this.place(run.anchor.clone().addScaledVector(turn(run.escape,1.57),(i-1)*.64).addScaledVector(run.escape,-1.3)),.25,violet)
         this.callout='三界封霧 · 霧の輪から離れろ'
@@ -252,7 +265,7 @@ export class WraithBattle extends Battle {
         const end=this.m.clone()
         const length=distance(run.origin,end)
         const center=run.origin.clone().lerp(end,.5)
-        this.addMist(center,length>.1 ? lane(run.origin,facing(run.origin,end),length,mist.radius*2) : undefined)
+        this.addMist(center,length>.1 ? lane(run.origin,facing(run.origin,end),length,mist.radius*2*this.narrowRange) : undefined)
         this.fx.sound('vortex',center,.60)
         break
       }
@@ -268,7 +281,7 @@ export class WraithBattle extends Battle {
         if(!run.phase && !this.outcome) {
           run.phase=1; run.at=this.elapsed; run.impact=moves.claws.second
           run.dir=facing(run.origin,this.p); this.face(run.dir)
-          this.visuals.sweep(run.origin,run.dir,sweepReach)
+          this.visuals.sweep(run.origin,run.dir,this.sweepReach)
           this.fx.sound('air-pressure',run.origin,.75)
           return
         }
@@ -278,11 +291,11 @@ export class WraithBattle extends Battle {
         this.fire(run.lanes,moves.pull.damage,moves.pull.label,violet)
         break
       case 'drop':
-        this.fx.ring(run.anchor,.3,dropRadius,.37,red)
+        this.fx.ring(run.anchor,.3,this.dropRadius,.37,red)
         this.fx.sound('earth-slam',run.anchor,.92)
         this.fx.burst(run.anchor,red,true,1.02)
         this.impactShake(run.anchor,.26,12)
-        if(distance(this.p,run.anchor)<=dropRadius)
+        if(distance(this.p,run.anchor)<=this.dropRadius)
           this.hit(moves.drop.damage,run.anchor,moves.drop.label,true)
         break
     }
@@ -316,10 +329,10 @@ export class WraithBattle extends Battle {
     const ult=moves.ultimate
     if(run.phase===0) {
       this.visuals.charge.hide()
-      this.addMist(run.seed,undefined,2.65,3.4)
+      this.addMist(run.seed,undefined,2.65*this.narrowRange,3.4)
       run.phase=1; run.at=this.elapsed; run.impact=ult.sweep
       run.dir=facing(run.goal!,this.p); run.teleportAt=.12
-      this.visuals.sweep(run.goal!,run.dir,sweepReach)
+      this.visuals.sweep(run.goal!,run.dir,this.sweepReach)
       this.callout='三界封霧 1/3 · 横薙ぎ'
     } else if(run.phase===1) {
       this.sweep(run.goal!,run.dir,ult.sweepDamage,ult.label+'・横薙ぎ')
@@ -331,11 +344,11 @@ export class WraithBattle extends Battle {
       run.dir=facing(run.goal,this.p)
       // Centre lane locks to the hunter once. Wings converge on the flanks without tracking.
       const target=this.p.clone(), wing=turn(run.dir,Math.PI/2)
-      run.lanes=[lane(run.goal,run.dir,13,1.08)]
+      run.lanes=[lane(run.goal,run.dir,13*this.wideRange,1.08*this.narrowRange)]
       for(const sign of [-1,1]) {
         const from=this.point(run.goal,wing.clone().multiplyScalar(sign),2.95)
         const aim=target.clone().addScaledVector(wing,sign*1.95)
-        run.lanes.push(lane(from,facing(from,aim),13,1.0))
+        run.lanes.push(lane(from,facing(from,aim),13*this.wideRange,1.0*this.narrowRange))
       }
       for(const [i,l] of run.lanes.entries()) this.warn(i,l,i===0?threat:violet)
       for(let i=0;i<2;i++) {
@@ -360,7 +373,7 @@ export class WraithBattle extends Battle {
       this.fx.sound('shockwave',run.anchor,.98)
       this.visuals.erupt(run.anchor,run.escape,this.elapsed)
       this.impactShake(run.anchor,.38,23)
-      if(insideBurst(this.p,run.anchor,run.escape)) this.hit(ult.burstDamage,run.anchor,ult.label+'・霧爆発')
+      if(insideBurst(this.p,run.anchor,run.escape,this.finishRadius)) this.hit(ult.burstDamage,run.anchor,ult.label+'・霧爆発')
       this.recover(run,ult.recovery)
       if(!this.outcome) this.callout='三界封霧 · 反撃の好機'
     }
@@ -376,10 +389,10 @@ export class WraithBattle extends Battle {
 
   private sweep(origin:Vector3,dir:Vector3,damage:number,label:string) {
     this.fx.sound('beast-swipe',origin,.88)
-    this.visuals.slash(origin,dir,this.elapsed,this.active?.id==='claws'&&this.active.phase===1)
+    this.visuals.slash(origin,dir,this.elapsed,this.active?.id==='claws'&&this.active.phase===1,this.wideRange)
     this.impactShake(origin,.11,9)
-    this.fx.ring(origin,1.9,sweepReach,.21,threat,.28)
-    if(insideSector(this.p,origin,dir,sweepReach,sweepAngle)) this.hit(damage,origin,label)
+    this.fx.ring(origin,1.9,this.sweepReach,.21,threat,.28)
+    if(insideSector(this.p,origin,dir,this.sweepReach,sweepAngle)) this.hit(damage,origin,label)
   }
 
   private fire(lanes:Lane[],damage:number,label:string,color:number) {
@@ -400,7 +413,7 @@ export class WraithBattle extends Battle {
     this.resolvePlayerDamage({damage,knockdown:false,unblockable,lightReaction:{stun:.21,immunity:.30}},source,1,1,undefined,label)
   }
 
-  private addMist(center:Vector3,trail?:Lane,radius:number=mist.radius,duration:number=mist.duration) {
+  private addMist(center:Vector3,trail?:Lane,radius:number=mist.radius*this.narrowRange,duration:number=mist.duration) {
     let i=this.fog.findIndex(x=>!x)
     if(i<0) i=this.fog[0]!.until<=this.fog[1]!.until ? 0 : 1
     this.removeMist(i)

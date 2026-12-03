@@ -1,0 +1,80 @@
+import assert from 'node:assert/strict'
+const {chromium}=await import(process.env.HUNT_PLAYWRIGHT??'playwright')
+const browser=await chromium.launch({executablePath:process.env.HUNT_CHROMIUM??'/usr/bin/chromium',args:['--no-sandbox']})
+try{
+  const page=await browser.newPage()
+  await page.route('**/sniper-qa',r=>r.fulfill({contentType:'text/html',body:'<main id="numbers"></main>'}))
+  await page.goto((process.env.HUNT_URL??'http://127.0.0.1:5173')+'/sniper-qa')
+  const checks=await page.evaluate(async()=>{
+    const [{Battle},{MultiBattle},{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword,tidebeast},{sniper,sniperShot,sniperDistanceScale}]=await Promise.all(
+      ['battle','multi-battle','monster-model','hunter','world','fields','effects','config','sniper/combat'].map(n=>import('/src/'+n+'.ts')))
+    const field=new Arena(fieldFor()), fx=new Effects(), hunter=new HunterModel()
+    const [a,b]=await Promise.all([MonsterModel.load(tidebeast),MonsterModel.load(tidebeast)])
+    const boss=new Battle(a,hunter,field,fx,greatsword)
+    const enemy=new Battle(b,hunter,field,fx,greatsword)
+    const all=new MultiBattle([boss,enemy],tidebeast,[[0,-3],[3,-3]],hunter,field,fx,greatsword)
+    const result={}
+    const keys=new Set()
+    let pressed=false,cancel=false
+    const input={movement:v=>{v.x=v.y=0},has:k=>keys.has(k),held:k=>k==='charge'&&pressed,take:k=>keys.delete(k),
+      clearCombatBuffer:()=>keys.clear(),takeChargeCancel:()=>{const value=cancel;cancel=false;return value},
+      takeChargeRelease:()=>false,updateGestures:()=>{},cancelGestures:()=>{}}
+    const advance=(battle,frames)=>{for(let i=0;i<frames;i++) battle.update(1/60,input,0)}
+    const begin=battle=>{keys.add('charge');pressed=true;advance(battle,1)}
+    const fire=battle=>{pressed=false;advance(battle,1)}
+    const reset=battle=>{
+      battle.selectHunter(undefined,undefined,false,undefined,true);battle.reset()
+      a.root.position.set(0,0,0);a.animate('idle',0);b.root.position.set(0,0,0);b.animate('idle',0)
+      battle.p.set(0,0,7);battle.selectLockTarget(a);pressed=cancel=false;keys.clear()
+    }
+    boss.updateBoss=enemy.updateBoss=()=>{}
+    reset(boss)
+    Math.random=()=>.999
+    begin(boss);advance(boss,Math.ceil(sniper.fullTime*60))
+    result.full= boss.sniperCharge===1
+    fire(boss)
+    result.damage=a.data.hp-boss.bossHp
+    result.reload=boss.sniperReload>=5.49
+    advance(boss,44);keys.add('charge');advance(boss,1)
+    result.manualReloadStarts=boss.sniperReloading&&boss.sniperNeedsReload
+    advance(boss,42)
+    keys.add('charge');pressed=true;advance(boss,1)
+    result.reloadBlocksCharge=boss.playerState==='free'&&!boss.sniperNeedsReload
+    reset(boss)
+    begin(boss);advance(boss,60);fire(boss)
+    result.miss=boss.bossHp===a.data.hp && document.querySelector('#numbers').textContent.includes('MISS')
+    reset(boss)
+    Math.random=()=>.001
+    begin(boss);advance(boss,60);fire(boss)
+    result.partialDamage=a.data.hp-boss.bossHp
+    reset(boss)
+    begin(boss);advance(boss,110);keys.add('skill');advance(boss,1)
+    result.capped=boss.playerState==='skill'&&Math.abs(boss.sniperCharge-.5)<1e-6
+    advance(boss,Math.ceil(sniper.stepDuration*60)+1)
+    result.resumed=boss.playerState==='charge'&&boss.sniperCharge>=.5&&boss.sniperCharge<.54&&boss.skillCooldown>9.5
+    keys.add('dodge');advance(boss,1)
+    result.ordinaryDodgeCancels=boss.playerState==='dodge'&&boss.sniperCharge===0
+    reset(boss)
+    begin(boss);advance(boss,110);keys.add('skill');advance(boss,1);pressed=false;cancel=true
+    advance(boss,Math.ceil(sniper.stepDuration*60)+1)
+    result.cancelDuringStep=boss.bossHp===a.data.hp&&boss.playerState==='free'
+    reset(all)
+    // Same depth but different targets. A fully charged shot can damage only the selected slot.
+    a.root.position.set(-2,0,0);a.animate('idle',0)
+    b.root.position.set(2,0,0);b.animate('idle',0)
+    all.selectLockTarget(b)
+    Math.random=()=>.999
+    begin(all);advance(all,Math.ceil(sniper.fullTime*60));fire(all)
+    result.lockedTargetOnly=boss.bossHp===a.data.hp&&enemy.bossHp===b.data.hp-1000
+    result.falloff=sniperDistanceScale(1)<.25&&sniperDistanceScale(12)===.65&&sniperDistanceScale(19)===.35
+    result.curve=Array.from({length:101},(_,i)=>sniperShot(i/100)).every((x,i,arr)=>!i || x.damage>arr[i-1].damage&&x.chance>arr[i-1].chance)
+    all.selectHunter()
+    result.switchBack=!all.sniper&&hunter.weapon.children.some(child=>child.isMesh&&child.visible)
+    return result
+  })
+  console.log(checks)
+  const {damage,partialDamage,...flags}=checks
+  assert.equal(damage,1000)
+  assert.ok(partialDamage>0&&partialDamage<1000)
+  for(const [label,value] of Object.entries(flags)) assert.equal(value,true,label)
+}finally{await browser.close()}

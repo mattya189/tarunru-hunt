@@ -67,11 +67,11 @@ export class Effects {
     this.trail.material.color.setHex(color)
     this.trailLife=.118
   }
-  pellet(start:Vector3,end:Vector3,heavy:boolean) {
+  pellet(start:Vector3,end:Vector3,heavy:boolean,color=heavy?0xffb539:0xfcebba) {
     const span=this.shotDirection.subVectors(end,start)
     this.shotLife=.13
     this.shot.visible=true
-    this.shot.material.color.setHex(heavy?0xffb539:0xfcebba)
+    this.shot.material.color.setHex(color)
     this.shot.material.opacity=.78
     this.shot.position.copy(start).lerp(end,.5)
     const radius=heavy ? .053 : .027
@@ -104,6 +104,10 @@ export class Effects {
     this.shake = Math.max(this.shake,heavy ? .32 : .14)
     this.hitstop = Math.max(this.hitstop,heavy ? .082 : .042)
   }
+
+  damageTick(position:Vector3,value:number,label:string) { this.showNumber(position,String(value),label,'',.42) }
+
+  miss(position:Vector3,label:string) { this.showNumber(position,'MISS',label,'',.4) }
 
   heal(position:Vector3,value:number) {
     this.ring(position,.45,1.55,.55,0x81f0a6)

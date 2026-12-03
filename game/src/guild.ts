@@ -1,22 +1,23 @@
 import type { HunterId } from './rankings'
 import { quests } from './quests'
 
-type Rank = 1 | 2 | 3
+type Rank = number
 export type GuildQuest = {
   id: string
   rank: Rank
   hunt: (typeof quests)[number]
   title: string
   brief: readonly string[]
-  recommended: HunterId
+  recommended?: HunterId
   note: string
   emergency?: true
+  extraAfter?: string
   promotion?: Rank
   report?: string
 }
 
-function request(rank:Rank, boss:string, title:string, brief:readonly string[], recommended:HunterId, note:string,
-  options:Pick<GuildQuest,'emergency'|'promotion'|'report'> & {savedId?:string}={}):GuildQuest {
+function request(rank:Rank, boss:string, title:string, brief:readonly string[], recommended:HunterId|undefined, note:string,
+  options:Pick<GuildQuest,'emergency'|'extraAfter'|'promotion'|'report'> & {savedId?:string}={}):GuildQuest {
   const hunt=quests.find(quest=>quest.monster.id===boss && !quest.event)
   if(!hunt) throw new Error(`Unknown guild hunt: ${boss}`)
   const {savedId, ...progression}=options
@@ -119,8 +120,10 @@ const guildQuests: readonly GuildQuest[] = [
 export type GuildStory = {
   id:string
   title:string
-  cover:string
+  cover?:string
   synopsis:string
+  requiredNormalClears?:number
+  promoteOnEmergency?:true
   quests:readonly GuildQuest[]
 }
 
@@ -130,40 +133,112 @@ export const guildStories:readonly GuildStory[] = [{
   cover:'stories/emperor-rule.webp',
   synopsis:'皇帝の命令で、村の畑も舟も兵に取り上げられた。石浜にまで押し寄せた獣を討伐するうち、ギルドは帝国の荷に共通する印を見つける。各地の依頼を解決し、命令を出した皇帝までの道を開け。',
   quests:guildQuests,
+},{
+  id:'earth-invasion',
+  title:'地球侵略編',
+  requiredNormalClears:4,
+  promoteOnEmergency:true,
+  synopsis:'何者かが、怪物を封じていたメガネの封印を解いた。怪物たちが地上へあふれ出し、封印が解けた影響で、かつて怪物と戦った一族の末裔である主人公は先祖の力に目覚める。主人公は世界を救うために立ち上がる。',
+  quests:[
+    request(1,'earth-tarunru-duo','かわいいプロレス',[
+      'ゆるキャラっぽいキャラ同士がプロレスしてるとの情報を耳にした',
+      'このままだと、うるさいので倒す',
+    ],undefined,'2体の動きを見ながら、片方ずつ削ろう。',{savedId:'earth_invasion_001'}),
+    request(1,'earth-dos-pou','危ない機械',[
+      'パイナップルみたいな機械が暴れているとの情報を耳にした',
+      'パイナップルは好きだ。でも、暴れるものは嫌いだ',
+    ],undefined,'必殺技では電気玉が輪の両側を同時に回る。円の外へ出るか、手下を転ばせてパスを止めよう。',{savedId:'earth_invasion_002'}),
+    request(1,'earth-wraith','落ちたメガネ',[
+      '落ち武者的なものが暴れているとの情報を耳にした',
+      'なんか臭いから倒しに行く',
+    ],undefined,'影落としはガード不可。広がった赤い円の外へ。三界封霧の最後は白い切れ目に入ろう。',{savedId:'earth_invasion_003'}),
+    request(1,'earth-ganmel-trio','憎いハンマー達',[
+      'ハンマーの怪物が沢山暴れているとの情報を耳にした',
+      '鈍器は危ない。怖いよ。けど、頑張る',
+    ],undefined,'ガンベルは3体とも通常個体。突進の予告線を見て、囲まれないように動こう。',{savedId:'earth_invasion_004'}),
+    request(1,'earth-tarunru-variant','短足はかわいい',[
+      '紫のゆるキャラ的なものが暴れているとの情報を耳にした',
+      '短足にしてきて普通に害悪なので倒しに行きます',
+    ],undefined,'波動に当たると足が遅くなる。星牢落としは光る継ぎ目を壊して脱出しよう。',{savedId:'earth_invasion_005'}),
+    request(1,'earth-kaba-waves','カバすぎる',[
+      '街中の川で、肌色のかばが大量発生してるそうだ。これはカバすぎる、対応に行きます',
+    ],undefined,'1体→2体→3体の順で出現。次の群れが来てもHPや回復薬は戻らない。',{savedId:'earth_invasion_006'}),
+    request(1,'earth-utsumania','暗い空',[
+      'なんか街が鬱気味との情報を耳にした。',
+      '行ってみるとやっぱり怪物がいた',
+    ],undefined,'呪縛の糸が人形につながると攻撃力が上がる。先に人形を壊そう。',{savedId:'earth_invasion_007'}),
+    request(1,'earth-galdhand','魔の手が迫る',[
+      'いつもより強大な反応を検知した',
+      'このままだととても恐ろしいことが起きそうから倒しに行きます',
+    ],undefined,'紫の攻撃はガードして紫晶にひびを入れよう。',{savedId:'earth_invasion_008',emergency:true}),
+    request(2,'earth-dark-flare','封印の先の黒い炎',[
+      'ガルドハンドの奥で、フレアに似た魔力を検知した。だが炎の色が違う。',
+      '呼び出された怪物が残っている間は本体に攻撃が通らない。召喚獣から倒してくれ。',
+    ],undefined,'バリア中もフレアの攻撃は止まらない。召喚獣2体を倒してから本体を狙おう。',{savedId:'earth_invasion_009',extraAfter:'earth_invasion_008'}),
+  ],
 }]
 
 const storageKey='megane-hunt-guild-v1'
-const keysRequired=2
+const defaultKeysRequired=2
 
 export type GuildProgress = { rank: number; cleared: readonly string[] }
 
-export function readGuildProgress(): GuildProgress {
+function progressKey(story:GuildStory) {
+  return story.id===guildStories[0].id?storageKey:`${storageKey}:${story.id}`
+}
+
+export function promotionRank(quest:GuildQuest,story:GuildStory) {
+  return quest.promotion??(quest.emergency&&story.promoteOnEmergency?quest.rank+1:undefined)
+}
+
+export function guildRanks(story:GuildStory) {
+  const max=Math.max(1,...story.quests.map(q=>Math.max(q.rank,promotionRank(q,story)??1)))
+  return Array.from({length:max},(_,i)=>i+1)
+}
+
+export function readGuildProgress(story=guildStories[0]): GuildProgress {
   try {
-    const saved=JSON.parse(localStorage.getItem(storageKey)??'null')
+    const saved=JSON.parse(localStorage.getItem(progressKey(story))??'null')
     if (saved && Number.isSafeInteger(saved.rank) && saved.rank>=1 && Array.isArray(saved.cleared)) {
-      return {rank:Math.min(3,saved.rank),cleared:saved.cleared.filter((id:unknown)=>typeof id==='string')}
+      const cleared: string[]=saved.cleared.filter((id:unknown)=>typeof id==='string')
+      const promotions=story.quests.filter(quest=>cleared.includes(quest.id)).map(quest=>promotionRank(quest,story)??1)
+      return {rank:Math.max(Math.min(guildRanks(story).length,saved.rank),...promotions),cleared}
     }
   } catch { /* Start at MR1 when the save is unavailable. */ }
   return {rank:1,cleared:[]}
 }
 
-export function keyCompletion(rank:number, progress:GuildProgress) {
-  const cleared=guildQuests.filter(quest=>quest.rank===rank && !quest.emergency && progress.cleared.includes(quest.id)).length
+export function keyCompletion(rank:number, progress:GuildProgress, story=guildStories[0]) {
+  const keysRequired=story.requiredNormalClears??defaultKeysRequired
+  const cleared=story.quests.filter(quest=>quest.rank===rank && !quest.emergency && !quest.extraAfter && progress.cleared.includes(quest.id)).length
   return {cleared:Math.min(cleared,keysRequired),total:keysRequired,complete:cleared>=keysRequired}
 }
 
-export function guildQuestAvailable(quest:GuildQuest, progress:GuildProgress) {
-  return quest.rank<=progress.rank && (!quest.emergency || keyCompletion(quest.rank,progress).complete)
+export function guildQuestAvailable(quest:GuildQuest, progress:GuildProgress, story=guildStories[0]) {
+  return quest.rank<=progress.rank && (!quest.extraAfter || progress.cleared.includes(quest.extraAfter)) && (!quest.emergency || progress.cleared.includes(quest.id) || keyCompletion(quest.rank,progress,story).complete)
 }
 
-export function clearGuildQuest(quest:GuildQuest, progress:GuildProgress) {
-  const saved=readGuildProgress()
+export function clearGuildQuest(quest:GuildQuest, progress:GuildProgress, story=guildStories[0]) {
+  const saved=readGuildProgress(story)
   const updated={
-    rank:Math.max(saved.rank,progress.rank,quest.promotion??1),
+    rank:Math.max(saved.rank,progress.rank,promotionRank(quest,story)??1),
     cleared:[...new Set([...saved.cleared,...progress.cleared,quest.id])],
   }
-  try { localStorage.setItem(storageKey,JSON.stringify(updated)) } catch { /* Keep progress for this session. */ }
+  try { localStorage.setItem(progressKey(story),JSON.stringify(updated)) } catch { /* Keep progress for this session. */ }
   return updated
+}
+
+export type StoryProgress = { emperor:GuildProgress; earth:GuildProgress }
+
+export function storyProgress(current?:GuildStory,progress?:GuildProgress):StoryProgress {
+  const [emperor,earth]=guildStories
+  const forStory=(story:GuildStory)=>current?.id===story.id && progress?progress:readGuildProgress(story)
+  return {emperor:forStory(emperor),earth:forStory(earth)}
+}
+
+export function storyEmergencyAppeared(story:GuildStory,progress:GuildProgress) {
+  return story.quests.some(quest=>quest.emergency &&
+    (progress.cleared.includes(quest.id) || guildQuestAvailable(quest,progress,story)))
 }
 
 export function rankTwoKeyCompletion(progress:GuildProgress) {

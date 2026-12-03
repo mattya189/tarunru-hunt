@@ -8,5 +8,15 @@
       "type": "event_quest",
       "questId": "cactus-revenge"
     }
+  },
+  {
+    "id": "dark-flare",
+    "name": "闇堕ちフレア",
+    "hunterId": "flare",
+    "model": "palette:dark-flare",
+    "unlock": {
+      "type": "guild_extra",
+      "questId": "earth-dark-flare"
+    }
   }
 ]

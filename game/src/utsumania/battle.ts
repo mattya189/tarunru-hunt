@@ -5,7 +5,7 @@ import type { MonsterModel } from '../monster-model'
 import { distance,facing,insideLane,insideSector } from '../wraith/geometry'
 import { FootPlants } from './feet'
 import { voiceCues } from './voices'
-import { clips,dollFieldRadius,dollProjectile,moves,type Move } from './config'
+import { clips,dollFieldRadius,dollProjectile,earthCurseTuning,earthUtsumania,moves,type Move } from './config'
 import { CurseVisuals,red,teal,violet } from './visuals'
 
 type Doll={model:MonsterModel,hp:number,end:number,shot:number}
@@ -23,6 +23,7 @@ export class UtsumaniaBattle extends Battle {
   private next=1
   private surgeAt=30
   private openUntil=0
+  private threadBuffUntil=0
   private staggerUntil=0
   private illUntil=0
   private immuneUntil=0
@@ -49,7 +50,10 @@ export class UtsumaniaBattle extends Battle {
   override get rageLabel(){return '感情崩壊'}
   override get movementPenalty(){return this.illness ? .75 : 1}
   override get staminaRecoveryScale(){return this.illness ? .5 : 1}
-  override get attackDamageMultiplier(){return this.rage?1.15:1}
+  private get storyVariant(){return this.monster.data.id===earthUtsumania.id}
+  private get threadBuffSeconds(){return Math.max(0,this.threadBuffUntil-this.elapsed)}
+  override get statusNotice(){return this.threadBuffSeconds>0?`ウツマニア攻撃力アップ · ${Math.ceil(this.threadBuffSeconds)}秒`:''}
+  override get attackDamageMultiplier(){return (this.rage?1.15:1)*(this.threadBuffSeconds>0?earthCurseTuning.threadBuff.damage:1)}
   override get reticleTargets(){return this.targets}
   override get fieldDarkness(){return this.active?.id==='surge' && !this.active.opened ? .22 : 0}
   attach(models:MonsterModel[]){
@@ -62,6 +66,7 @@ export class UtsumaniaBattle extends Battle {
     super.reset()
     if(!this.visuals)return
     this.active=this.pull=this.last=undefined
+    this.threadBuffUntil=0
     this.openUntil=this.staggerUntil=this.illUntil=this.immuneUntil=this.pollution=this.stacks=this.repeats=0
     this.closeTime=this.attackHabit=this.dodgeHabit=this.guardHabit=0
     this.hitAt=this.shotAt=-Infinity;this.lastSigh=-10
@@ -86,7 +91,9 @@ export class UtsumaniaBattle extends Battle {
   protected override magicPartBonus(part:MonsterModel['parts'][number]){return part.config.multiplier}
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number){
     const guard=this.active?.id==='leave'?.2:this.elapsed<this.openUntil?1:.65
-    return Math.max(1,Math.round(damage*guard*(this.illness ? .8 : 1)))
+    const scales=earthCurseTuning.hunterDamage
+    const id=this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    return Math.max(1,Math.round(damage*guard*(this.illness ? .8 : 1)*(this.storyVariant?scales[id]:1)))
   }
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,targets?:Set<object>,spell?:string,context?:SecondaryStrike){
     let total=0
@@ -210,7 +217,7 @@ export class UtsumaniaBattle extends Battle {
       p.x+=Math.sin(s.angle)*travel;p.z+=Math.cos(s.angle)*travel
       const vanished=this.elapsed>s.end||this.arena.blocksGround(p.x,p.z,.22)||protectedArea&&this.safe.some(q=>distance(q,p)<2.5)
       const contact=!diary&&distance(p,this.p)<.65
-      if(contact&&!vanished)this.damagePlayer({damage:dollProjectile.damage,knockdown:false},p)
+      if(contact&&!vanished)this.damagePlayer({damage:dollProjectile.damage,knockdown:false},p,this.rage?1.15:1)
       if(contact||vanished){s.owner=undefined;s.mesh.visible=false}
     }
     if(this.pull){
@@ -316,7 +323,14 @@ export class UtsumaniaBattle extends Battle {
     if(phase<0||active){
       this.telegraph(a,progress,phase*(def.active/span))
       if(active){
-        if(!a.fired){this.setBoss('attack');a.fired=true;this.fx.sound(a.id==='doll'?'summon':a.id==='diary'?'paper-final':special(a.id)?'shockwave':'metal-swipe',this.m)}
+        if(!a.fired){
+          this.setBoss('attack');a.fired=true
+          this.fx.sound(a.id==='doll'?'summon':a.id==='diary'?'paper-final':special(a.id)?'shockwave':'metal-swipe',this.m)
+          if(this.storyVariant&&a.id==='thread'&&a.doll?.hp){
+            this.threadBuffUntil=this.elapsed+earthCurseTuning.threadBuff.duration
+            this.fx.ring(this.m,.45,2.8,.65,red)
+          }
+        }
         this.impact(a,phase*(def.active/span),dt*(def.active/span))
       }
     }else{

@@ -1,10 +1,17 @@
-import { AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Quaternion, QuaternionKeyframeTrack, Vector3, type AnimationAction, type Object3D } from 'three'
+import { Color, Mesh, MeshStandardMaterial, AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Quaternion, QuaternionKeyframeTrack, Vector3, type AnimationAction, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { gunzip } from 'three/addons/libs/fflate.module.js'
 import { createPotionBottle, healingPotion, posePotion, potionSip } from '../potion'
 
 const modelParts=9
+export function darkFlareMaterial(original:MeshStandardMaterial){
+  const m=original.clone()
+  m.color.multiply(new Color(0x7471a0))
+  m.emissive.setHex(0x330b65)
+  m.emissiveIntensity=.48
+  return m
+}
 
 export class FlareModel {
   readonly root = new Group()
@@ -17,8 +24,11 @@ export class FlareModel {
   private potionMouth = new Vector3()
   private wrist: Object3D
   private mouth: Object3D
+  private skinMaterials: {mesh:Mesh;normal:Mesh['material'];dark?:Mesh['material']}[]=[]
 
-  static async load() {
+  static async load() { return new FlareModel(await this.loadAsset()) }
+
+  static async loadAsset() {
     const base=import.meta.env.BASE_URL+'models/flare/'
     const parts=await Promise.all(Array.from({length:modelParts},async (_,i)=>{
       const file=await fetch(base+'v12.gz.'+String(i).padStart(2,'0'))
@@ -38,13 +48,14 @@ export class FlareModel {
       })
     })
     const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-    return new FlareModel(await loader.parseAsync(buffer,base))
+    return loader.parseAsync(buffer,base)
   }
 
   private constructor(asset: Awaited<ReturnType<GLTFLoader['loadAsync']>>) {
     const bounds=new Box3().setFromObject(asset.scene)
     const height=bounds.max.y-bounds.min.y
     this.root.add(asset.scene)
+    asset.scene.traverse(mesh=>{if(mesh instanceof Mesh)this.skinMaterials.push({mesh,normal:mesh.material})})
     this.root.scale.setScalar(2.1/height)
     asset.scene.position.y=-bounds.min.y
     this.hand=asset.scene.getObjectByName('hand1') ?? asset.scene
@@ -74,6 +85,14 @@ export class FlareModel {
       node.name+'.quaternion',times,[...node.quaternion.toArray(),...raised.toArray(),...raised.toArray(),...node.quaternion.toArray()],
     )
     return new AnimationClip('Drink',duration,[track(arm,armUp),track(forearm,elbowUp),track(this.wrist,wristUp),track(head,headUp)])
+  }
+
+  setDarkSkin(active:boolean){
+    const tint=(m:import('three').Material)=>m instanceof MeshStandardMaterial?darkFlareMaterial(m):m
+    for(const entry of this.skinMaterials){
+      if(active&&!entry.dark)entry.dark=Array.isArray(entry.normal)?entry.normal.map(tint):tint(entry.normal)
+      entry.mesh.material=active?entry.dark!:entry.normal
+    }
   }
 
   reset() {

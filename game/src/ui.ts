@@ -1,7 +1,8 @@
+import { sniper as sniperConfig, sniperDistanceScale, sniperShot } from './sniper/combat'
 import { huntMovies } from './movies/catalog'
 import { mimicMaxPoints } from './mimic/combat'
 import { megane } from './mimic/meganesama'
-import { guildQuestAvailable, guildStories, keyCompletion, type GuildProgress, type GuildQuest, type GuildStory } from './guild'
+import { guildQuestAvailable, guildRanks, guildStories, keyCompletion, promotionRank, storyProgress, type GuildProgress, type GuildQuest, type GuildStory } from './guild'
 import { fieldFor } from './fields'
 import type { MonsterData } from './config'
 import type { Battle } from './battle'
@@ -15,15 +16,15 @@ import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
 import { mountControlsGuide } from './controls-guide'
 import { difficultyInfo, onslaughtQuests, quests, questIcons } from './quests'
-import { listScores, monsterPlayerCounts, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
+import { listScores, monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie'
-export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
+export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:boolean;extraHunt?:boolean;extraWon?:boolean}
-const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック'}
+type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:boolean;extraHunt?:boolean;extraWon?:boolean}
+const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
 const clock = (seconds: number) => {
@@ -148,8 +149,17 @@ export class Interface {
     const reaper=!!battle?.reaper && (!screen || screen==='paused' || watching)
     const mimic=!!battle?.mimic && (!screen || screen==='paused' || watching)
     const prankster=!!battle?.prankster && (!screen || screen==='paused' || watching)
-    this.flareStatus.hidden=!flare && !reaper && !mimic
-    this.energy.setAttribute('aria-label',mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
+    const sniper=!!battle?.sniper && (!screen || screen==='paused' || watching)
+    const tama=!!battle?.naganotama && (!screen || screen==='paused' || watching)
+    this.flareStatus.hidden=!flare && !reaper && !mimic && !sniper && !tama
+    this.flareStatus.classList.toggle('tama-status',tama)
+    this.specialButton.hidden=tama
+    this.write(this.dodgeButton,'回避')
+    this.dodgeButton.removeAttribute('aria-label')
+    this.dodgeButton.removeAttribute('aria-disabled')
+    this.skillButton.classList.toggle('tama-button',tama)
+    this.flareStatus.classList.toggle('sniper-status',sniper)
+    this.energy.setAttribute('aria-label',tama?'劇毒フィールド':sniper?'射撃チャージ':mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
     this.skillButton.hidden=reaper
     this.markButton.hidden=!reaper
@@ -158,24 +168,26 @@ export class Interface {
     this.markButton.classList.remove('mark-active','mark-full')
     this.write(this.markStatus,'HP 7%消費')
     this.specialButton.classList.toggle('reaper-button',reaper)
+    this.specialButton.classList.toggle('sniper-button',sniper)
+    delete this.specialButton.dataset.sniperLabel
     this.specialButton.classList.remove('soul-full','blood-active')
     this.specialButton.style.removeProperty('--soul')
     this.specialButton.removeAttribute('aria-label')
-    this.skillLabel.textContent=mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
-    this.skillButton.setAttribute('aria-label',mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
+    this.skillLabel.textContent=tama?'劇毒':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
+    this.skillButton.setAttribute('aria-label',tama?'劇毒フィールド、長押し':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
     this.write(this.skillTimer,'')
     this.skillButton.removeAttribute('aria-disabled')
-    this.attackButton.innerHTML=mimic?'噛みつき':reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
+    this.attackButton.innerHTML=tama?'眼鏡光線<small>長押し</small>':sniper?'速射':mimic?'噛みつき':reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
     if(reaper) this.attackButton.setAttribute('aria-label','大鎌。長押しで魂啜り')
     else this.attackButton.removeAttribute('aria-label')
-    this.specialButton.innerHTML=mimic?'大噛みつき<small>長押し</small>':reaper?'血装<small>HP 10%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
+    this.specialButton.innerHTML=sniper?'<span>見極め<br>ショット</span><small>長押し</small>':mimic?'大噛みつき<small>長押し</small>':reaper?'血装<small>HP 10%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
     this.skillButton.classList.remove('firecracker-armed','firecracker-ready')
     this.skillButton.classList.toggle('mimic-return',mimic)
     delete this.skillButton.dataset.technique
-    this.keyHint.textContent=mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.keyHint.textContent=tama?'WASD 移動　 J 眼鏡光線（長押し）　 E 劇毒フィールド（長押し）　 Space 回避／毒噴き　 L ガード　 H 回復薬　 Q 照準':sniper?'WASD 移動　 J 速射　 K 見極めショット（発射後はタップで装填）　 E 仕切り直し　 Space 回避　 L ガード　 H 回復薬　 Q 照準':mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout' || screen==='intro' || watching) return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -230,14 +242,23 @@ export class Interface {
         </button>`).join('')}
       </div>
       <div class="menu-actions">${button('quest-menu','戻る')}</div>`
-    if (screen==='stories') this.panel.innerHTML=`
+    if (screen==='stories') {
+      const index=state.storyIndex??0
+      const story=guildStories[index]
+      this.panel.innerHTML=`
       <div class="story-header"><h2>ストーリー選択</h2>${button('quest-menu','戻る')}</div>
-      <div class="story-list" aria-label="ストーリー一覧">
-        ${guildStories.map(story=>`<button class="secondary story-card" data-story="${story.id}" aria-labelledby="story-${story.id}">
-          <img src="${import.meta.env.BASE_URL+story.cover}" alt="" width="585" height="640">
-          <span class="story-card-copy"><strong id="story-${story.id}">${story.title}</strong><span>${story.synopsis}</span></span>
-        </button>`).join('')}
-      </div>`
+      <div class="story-picker">
+        <button class="secondary story-arrow" data-cmd="story-prev" aria-label="前のストーリー">&lt;</button>
+        <div class="story-list" aria-live="polite">
+          <button class="secondary story-card ${story.cover?'':'story-card-no-cover'}" data-story="${story.id}" aria-labelledby="story-${story.id}">
+            ${story.cover?`<img src="${import.meta.env.BASE_URL+story.cover}" alt="" width="585" height="640">`:''}
+            <span class="story-card-copy"><strong id="story-${story.id}">${story.title}</strong><span>${story.synopsis}</span></span>
+          </button>
+        </div>
+        <button class="secondary story-arrow" data-cmd="story-next" aria-label="次のストーリー">&gt;</button>
+      </div>
+      <small class="story-count">${index+1} / ${guildStories.length}</small>`
+    }
     if (screen==='skins') {
       const option=(id:string,name:string,available:boolean)=>{
         const equipped=id===(state.equippedSkin??'default')
@@ -276,7 +297,7 @@ export class Interface {
           return value?[`[${attr}="${value}"]`]:[]
         })[0] : undefined
       this.panel.innerHTML=hunterSelection({
-        hunter:preview,progress,questName:state.guildQuest?.title??selected.name,
+        hunter:preview,progress:storyProgress(state.guildStory,progress),questName:state.guildQuest?.title??selected.name,
         equippedSkin:state.equippedSkin,changingSkin:state.changingSkin,skinMessage:state.skinMessage,
       })
       this.panel.querySelector('.hunter-roster')!.scrollTop=rosterScroll
@@ -289,18 +310,23 @@ export class Interface {
       const rank=state.guildRank??progress.rank
       const scrollKey=`${story.id}/${rank}`
       const targets=(quest:GuildQuest)=>(quest.hunt.targets??[quest.hunt.name]).join('・')
-      const available=story.quests.filter(quest=>quest.rank===rank && guildQuestAvailable(quest,progress))
+      const available=story.quests.filter(quest=>quest.rank===rank && guildQuestAvailable(quest,progress,story))
       const quest=state.guildQuest
-      const keys=keyCompletion(rank,progress)
+      const keys=keyCompletion(rank,progress,story)
+      const earth=story.id==='earth-invasion'
+      const hasEmergency=story.quests.some(item=>item.rank===rank&&item.emergency)
       const emergency=available.find(quest=>quest.emergency)
       const emergencyCleared=emergency && progress.cleared.includes(emergency.id)
       const rewardText=(quest:GuildQuest)=>{
-        if(quest.promotion) return `MR${quest.promotion}昇格（初回）`
-        if(quest.emergency) return '監視塔への道を確保（初回）'
+        if(quest.extraAfter) return '闇堕ちフレアのスキン'
+        const promotion=promotionRank(quest,story)
+        if(promotion) return `MR${promotion}昇格（初回）`
+        if(quest.emergency) return earth?'ストーリー進行':'監視塔への道を確保（初回）'
+        if(earth) return hasEmergency?'緊急解放に必要':'—'
         return quest.rank===1?'MR1全クリアでキャラ解放':quest.rank===2?'キー2件でミミック解放':'緊急解放に必要'
       }
       const personalBest=(id:string)=>{
-        const best=rankedHunters.reduce<{time:number; hunter:HunterId}|undefined>((best,idForHunter)=>{
+        const best=playableHunters.reduce<{time:number; hunter:HunterId}|undefined>((best,idForHunter)=>{
           const time=bestClearTime(id,idForHunter)
           return time!==undefined && (!best || time<best.time)?{time,hunter:idForHunter}:best
         },undefined)
@@ -309,15 +335,15 @@ export class Interface {
       this.panel.innerHTML=`
         <div class="guild-header">
           <h2>${story.title}</h2>
-          <nav class="guild-tabs" aria-label="マッチランク">${[1,2,3].map(level=>`<button class="secondary" data-guild-rank="${level}" aria-pressed="${rank===level}" ${level>progress.rank?'disabled':''}>MR${level}</button>`).join('')}</nav>
+          <nav class="guild-tabs" aria-label="マッチランク">${guildRanks(story).map(level=>`<button class="secondary" data-guild-rank="${level}" aria-pressed="${rank===level}" ${level>progress.rank?'disabled':''}>MR${level}</button>`).join('')}</nav>
           ${button('normal-entry','戻る')}
         </div>
-        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':`キー ${keys.cleared}/${keys.total} · どれか2件で緊急解放`}${rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
+        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · どれか${keys.total}件で緊急解放`:'次の緊急クエストは未追加'}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
         <div class="guild-board">
           <div class="guild-list" data-scroll-key="${scrollKey}" role="group" aria-label="クエスト一覧">
             ${available.map(item=>`<button class="secondary guild-row" data-guild-quest="${item.id}" data-boss="${item.hunt.monster.id}" aria-pressed="${item===quest}">
               <span class="guild-row-heading"><strong>${item.title}</strong><span>${targets(item)}</span>
-                <small>${item.emergency?'緊急':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small></span>
+                <small>${item.extraAfter?'エクストラ':item.emergency?'緊急':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small></span>
               ${icon(item.hunt)}
               <span class="guild-row-record"><span>報酬 ${rewardText(item)}</span><span>自己最速 ${personalBest(item.hunt.monster.id)}</span></span>
             </button>`).join('')}
@@ -332,14 +358,14 @@ export class Interface {
                 <dl id="guild-info" data-guild-content="info">
                     <div><dt>フィールド</dt><dd>${fieldFor(quest.hunt.monster.fieldId).name}</dd></div>
                     <div><dt>クリア条件</dt><dd>${targets(quest)}を討伐</dd></div>
-                    <div><dt>おすすめ</dt><dd>${hunterLabels[quest.recommended]}</dd></div>
+                    <div><dt>おすすめ</dt><dd>${quest.recommended?hunterLabels[quest.recommended]:'全操作キャラ'}</dd></div>
                     <div><dt>注意</dt><dd>${quest.note}</dd></div>
                   </dl>
                   <div id="guild-brief" data-guild-content="brief" hidden>
                     ${quest.brief.map(paragraph=>`<p>${paragraph}</p>`).join('')}
                   </div>
               </div>
-              <div class="guild-actions">${button('boss-rankings','世界ランキング')}${button('start','キャラ選択へ',true)}</div>`
+              <div class="guild-actions">${earth?'':button('boss-rankings','世界ランキング')}${button('start','キャラ選択へ',true)}</div>`
               :'<div class="guild-detail-copy"><p>クエストを選ぶと依頼詳細を表示</p></div>'}
           </section>
         </div>`
@@ -353,7 +379,7 @@ export class Interface {
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
           ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
-            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(quest=>!quest.event),...onslaughtQuests].map(quest=>
+            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(quest=>!quest.event&&!quest.monster.id.startsWith('earth-')),...onslaughtQuests].map(quest=>
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
           <span class="player-count-note">${count(selected.monster.id)} · 自分を除く</span>
         </div>
@@ -446,10 +472,10 @@ export class Interface {
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}
         ${extra && !victory?'<p class="result-record">歴戦のレボテンシは去った。MR1緊急クエストをクリアして再出現を待とう。</p>':''}
         ${victory && !extra && state.guildQuest?.report?`<p class="result-record">${state.guildQuest.report}</p>`:''}
-        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):onslaught?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&!event&&!extra?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
-        ${victory&&!event&&!extra?'<div id="ranking-result"></div>':''}`
+        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):onslaught?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&!event&&!extra&&hunter!=='sniper'&&hunter!=='naganotama'&&state.guildStory?.id!=='earth-invasion'?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
+        ${victory&&!event&&!extra&&hunter!=='sniper'&&hunter!=='naganotama'&&state.guildStory?.id!=='earth-invasion'?'<div id="ranking-result"></div>':''}`
     }
-    if (screen==='victory' && !event && !extra) void this.showRankingResult(select('ranking-result'),run,result)
+    if (screen==='victory' && !event && !extra && hunter!=='sniper'&&hunter!=='naganotama' && state.guildStory?.id!=='earth-invasion') void this.showRankingResult(select('ranking-result'),run,result)
     if (screen==='error') {
       this.panel.innerHTML=`<div class="eyebrow">読み込みエラー</div><h2>狩場を開けない</h2><p id="error-detail"></p><div class="menu-actions">${button('refresh','再読み込み',true)}</div>`
       select('error-detail').textContent=error??'読み込みに失敗した。'
@@ -591,6 +617,38 @@ export class Interface {
       this.write(this.energyValue,`${energy} / ${maxEnergy}`)
       this.write(this.specialButton,spell?.name??'フレア')
       this.specialButton.setAttribute('aria-disabled',String(!spell))
+    } else if(b.naganotama && this.current!=='layout') {
+      const left=b.tamaFieldSeconds
+      const next=b.tamaFieldCooldown
+      const fatigue=b.tamaFatigue
+      const hold=b.tamaFieldCharge
+      this.gauge(this.energy,left?left:hold?hold*5:b.chargeValue*5,5)
+      this.write(this.energyValue,fatigue?`行動不可 · ${fatigue.toFixed(1)}秒`:
+        left?`${b.tamaFieldFollowing?'追従':'固定'} · 爆発まで ${left.toFixed(1)}秒`:
+        hold?'劇毒を溜めている':b.chargeValue?`眼鏡光線 ${Math.round(b.chargeValue*100)}%`:next?`劇毒の再使用まで ${next.toFixed(1)}秒`:'劇毒 使用可能')
+    } else if(b.sniper && this.current!=='layout') {
+      const ratio=b.sniperCharge
+      const distance=b.sniperDistance
+      const scale=sniperDistanceScale(distance)
+      const range=scale>=1?'適正距離':'威力 '+Math.round(scale*100)+'%'
+      const reloading=b.sniperReloading
+      const empty=b.sniperNeedsReload
+      const wait=b.sniperReload
+      const accuracy=ratio>=1?'必中':b.sniperBracing?'静止で最大':'命中 '+Math.floor(sniperShot(ratio).chance*100)+'%'
+      const settling=wait>0?` · 次弾まで ${wait.toFixed(1)}秒`:''
+      this.gauge(this.energy,reloading?b.sniperReloadProgress:ratio,1)
+      this.write(this.energyValue,reloading?`装填中 · 行動不可${settling}`:
+        empty?`弾切れ · タップで装填${settling}`:
+        b.playerState==='charge'||ratio>0?`溜め ${Math.floor(ratio*100)}% · ${accuracy} · ${range}`:
+        wait?`装填済み${settling} · ${range}`:`${distance.toFixed(1)}m · ${range}`)
+      const label=reloading?'loading':empty?'empty':'shot'
+      if(this.specialButton.dataset.sniperLabel!==label || !this.specialButton.firstElementChild) {
+        this.specialButton.dataset.sniperLabel=label
+        this.specialButton.innerHTML=reloading?'<span>装填中</span><small>行動不可</small>':
+          empty?'<span>装填</span><small>タップ</small>':'<span>見極め<br>ショット</span><small>長押し</small>'
+      }
+      this.specialButton.setAttribute('aria-disabled',String(reloading || !empty && wait>0 || !!b.outcome))
+      this.specialButton.setAttribute('aria-label',reloading?'装填中、行動不可':empty?'見極めショット、タップで装填':`見極めショット。適正距離 ${sniperConfig.idealMin}〜${sniperConfig.idealMax}m`)
     } else if(b.reaper && this.current!=='layout') {
       const reaper=b.reaper
       const ratio=b.hp/b.weapon.hp
@@ -629,9 +687,10 @@ export class Interface {
       }
       this.skillButton.classList.toggle('firecracker-armed',!!bomb)
       this.skillButton.classList.toggle('firecracker-ready',!!mimic?.canSummon(b.elapsed) || perfect && !bomb)
-      this.write(this.skillTimer,b.mimic?mimicLabel:bomb? `${bomb.quickCharge?'強化':'設置中'} ${Math.ceil(bomb.expires-b.elapsed)}秒` :
+      this.write(this.skillTimer,b.naganotama?b.tamaFieldSeconds?`${b.tamaFieldSeconds.toFixed(1)}秒`:b.tamaFieldCooldown?`${Math.ceil(b.tamaFieldCooldown)}秒`:'長押し':b.mimic?mimicLabel:bomb? `${bomb.quickCharge?'強化':'設置中'} ${Math.ceil(bomb.expires-b.elapsed)}秒` :
         cooldown?cooldown+'秒':perfect?'強化':'')
       this.skillButton.setAttribute('aria-disabled',String(!!bomb || cooldown>0 || !!b.outcome ||
+        b.naganotama && !b.tamaFieldFollowing && (!!b.tamaFieldCooldown || !!b.tamaFatigue) ||
         !!mimic && !mimic.canSummon(b.elapsed)))
       if(b.mimic && this.skillButton.dataset.technique!==mimicLabel) {
         this.skillButton.dataset.technique=mimicLabel
@@ -681,8 +740,10 @@ export class Interface {
       this.gauge(this.thirdBossHp,third.hp,third.max)
     }
     const bindingTime=this.current==='layout'?0:Math.ceil(b.dodgeLockSeconds)
-    this.write(this.dodgeButton,bindingTime?`封じ ${bindingTime}秒`:'回避')
-    this.dodgeButton.setAttribute('aria-disabled',String(bindingTime>0))
+    const tamaStep=b.naganotama && b.tamaFieldFollowing
+    this.write(this.dodgeButton,bindingTime?`封じ ${bindingTime}秒`:tamaStep?b.tamaCanStep?'毒噴き':'使用済':'回避')
+    this.dodgeButton.setAttribute('aria-disabled',String(bindingTime>0 || !!b.tamaFatigue || tamaStep && !b.tamaCanStep))
+    this.dodgeButton.setAttribute('aria-label',tamaStep?'毒噴きステップ':'回避')
     const binding=bindingTime?`波動拘束 ${bindingTime}秒`:''
     const broken=this.current!=='layout' && b.guardBroken
     const notice=b.callout || (lock?'ロックオン中':'')

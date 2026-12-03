@@ -1,22 +1,26 @@
 import { huntMovies } from './movies/catalog'
 import { loadMovie, type MovieReplay } from './movies/replay'
 import { DosPouBattle } from './dos-pou/battle'
-import { dosPou } from './dos-pou/config'
+import { DarkFlareBattle, DarkFlareBoss, SummonedPouBattle } from './dark-flare/battle'
+import { darkFlare, darkFlareSummons } from './dark-flare/config'
+import { isDosPou } from './dos-pou/config'
+import { MultiBattle } from './multi-battle'
 import { voiceCues as curseVoices } from './utsumania/voices'
 import { UtsumaniaBattle } from './utsumania/battle'
-import { utsumania, dollData } from './utsumania/config'
+import { utsumania, dollData, isUtsumania } from './utsumania/config'
 import { WraithBattle } from './wraith/battle'
-import { wraith } from './wraith/config'
+import { isWraith } from './wraith/config'
 import { GaldhandBattle } from './galdhand/battle'
-import { galdhand } from './galdhand/config'
+import { isGaldhand } from './galdhand/config'
 import { GanmelBattle } from './ganmel/battle'
 import { ManbunwaldoBattle } from './manbunwaldo/battle'
 import { manbunwaldo } from './manbunwaldo/config'
 import { KabamagiaBattle } from './kabamagia/battle'
+import { earthKabaWaves, earthKabaMembers, EarthKabaWavesBattle } from './kabamagia/earth-waves'
 import { kabamagia } from './kabamagia/config'
 import { ganmel, ganmelVoices } from './ganmel/config'
 import ganmelIntroTimeline from './ganmel/intro-timeline.json'
-import { ACESFilmicToneMapping, PCFShadowMap, Scene, SRGBColorSpace, WebGLRenderer } from 'three'
+import { ACESFilmicToneMapping, PCFShadowMap, Scene, Group, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
 import { BattleAudio, battleTrack } from './battle-audio'
 import { HuntCamera } from './camera'
@@ -32,8 +36,9 @@ import { summitKabamagia, summitShikouki, summitTrio, summitWanda } from './summ
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { defaultFieldId, fieldFor, type FieldId } from './fields'
-import { onslaughtQuests, quests } from './quests'
-import { tarunruVariant } from './starfell/config'
+import { earthGanmelTrio, onslaughtQuests, quests } from './quests'
+import { earthTarunruDuo, earthTarunruMember, EarthTarunruDuoBattle } from './earth-tarunru-duo'
+import { isTarunruVariant } from './starfell/config'
 import { StarfellBattle } from './starfell/battle'
 import { EmperorBattle } from './emperor/battle'
 import { emperor, emperorMoves } from './emperor/config'
@@ -48,7 +53,7 @@ import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { maxTargetSlots, TargetControls } from './target-controls'
-import { clearGuildQuest, guildQuestAvailable, guildStories, rankOneCompletion, rankTwoKeyCompletion, readGuildProgress, type GuildQuest, type GuildStory } from './guild'
+import { clearGuildQuest, guildQuestAvailable, guildStories, readGuildProgress, storyProgress, type GuildQuest, type GuildStory } from './guild'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
 import { sabottenanbon, sabotProfiles } from './sabottenanbon/config'
@@ -115,6 +120,8 @@ let selectedMonster=tidebeast
 let guildProgress=readGuildProgress()
 let guildRank=guildProgress.rank
 let guildStory:GuildStory|undefined
+let storyIndex=0
+const earthStory=()=>guildStory?.id==='earth-invasion'
 let guildQuest:GuildQuest|undefined
 let guildResult=''
 let extraOffer:string|undefined
@@ -123,6 +130,7 @@ const selectedOnslaught=()=>onslaughtQuests.some(quest=>quest.monster.id===selec
 let handledEventVictory=false
 const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
 let equippedSkin=savedSkin()
+let equippedFlareSkin=savedSkin('flare')
 let changingSkin=false
 let skinMessage=''
 let selectedHunter:HunterId='greatsword'
@@ -206,9 +214,12 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) for(const model of battle.sceneModels) model.root.visible=next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings'
+  if(battle) battle.setSceneModelsVisible(next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings')
   joystickEditor.close()
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,next==='rankings' && rankingFrom==='title'?'greatsword':selectedHunter,clearResult,{equippedSkin:equippedSkin?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,previewHunter,guildResult,extraOffered:!!extraOffer,extraHunt,extraWon:extraQuestWon()})
+  const rankingMenu=next==='rankings'||next==='boss-rankings'
+  const titleRanking=next==='rankings'&&rankingFrom==='title'
+  const shownHunter=rankingMenu&&(titleRanking||selectedHunter==='sniper'||selectedHunter==='naganotama')?'greatsword':selectedHunter
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,extraOffered:!!extraOffer,extraHunt,extraWon:extraQuestWon()})
   if (next==='layout') {
     targeting.renderPreview()
     controlsLayout.open()
@@ -291,8 +302,55 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     battles.set(key,encounter)
     return encounter
   }
-  if(data.id===dosPou.id) {
-    const [pack]=await Promise.all([MonsterModel.loadPouPack(),fieldReady])
+  if(data.id===earthTarunruDuo.id) {
+    const [first,second]=await Promise.all([MonsterModel.load(earthTarunruMember),MonsterModel.load(earthTarunruMember),fieldReady])
+    const encounter=new EarthTarunruDuoBattle(
+      [new Battle(first,hunter,field,fx,greatsword),new Battle(second,hunter,field,fx,greatsword)],hunter,field,fx,greatsword)
+    battles.set(key,encounter)
+    return encounter
+  }
+  if(data.id===darkFlare.id) {
+    const [models]=await Promise.all([Promise.all([darkFlare,...darkFlareSummons].map(config=>MonsterModel.load(config))),fieldReady])
+    const [core,hippo,pou,wing,bird,variantBeast,beast]=models
+    const args=[hunter,field,fx,greatsword] as const
+    const mage=new DarkFlareBoss(core,...args)
+    const mud=new KabamagiaBattle(hippo,...args)
+    const escort=new SummonedPouBattle(pou,...args)
+    const flying=new VariantBattle(wing,...args)
+    const fire=new KouenchoBattle(bird,...args)
+    const purple=new StarfellBattle(variantBeast,...args)
+    const tarunru=new Battle(beast,...args)
+    const effects=[mage.effects,mud.visuals.root,escort.effects,flying.warning,fire.visuals.root,purple.warning,new Group()]
+    const encounter=new DarkFlareBattle(mage,[mud,escort,flying,fire,purple,tarunru],effects,...args)
+    scene.add(...effects)
+    battles.set(key,encounter)
+    return encounter
+  }
+  if(data.id===earthKabaWaves.id) {
+    const [models]=await Promise.all([Promise.all(earthKabaMembers.map(member=>MonsterModel.load(member))),fieldReady])
+    const opponents=models.map(model=>new KabamagiaBattle(model,hunter,field,fx,greatsword))
+    const encounter=new EarthKabaWavesBattle(opponents,hunter,field,fx,greatsword)
+    scene.add(...opponents.map(boss=>boss.visuals.root))
+    battles.set(key,encounter)
+    return encounter
+  }
+  if(data.id===earthGanmelTrio.id) {
+    const [first,second,third]=await Promise.all([
+      MonsterModel.load(ganmel),MonsterModel.load(ganmel),MonsterModel.load(ganmel),fieldReady,
+    ])
+    const opponents=[first,second,third].map(model=>new GanmelBattle(model,hunter,field,fx,greatsword))
+    const encounter=new class extends MultiBattle {
+      override get secondaryBossHealth() { return this.opponents[1].primaryBossHealth }
+      override get tertiaryBossHealth() { return this.opponents[2].primaryBossHealth }
+      // All three keep their own unmodified Ganmel behavior and attack timings.
+      protected override allowAttack() { return true }
+    }(opponents,earthGanmelTrio,[[0,-5],[-5,-2.5],[5,-2.5]],hunter,field,fx,greatsword)
+    scene.add(...opponents.map(boss=>boss.warnings.root))
+    battles.set(key,encounter)
+    return encounter
+  }
+  if(isDosPou(data)) {
+    const [pack]=await Promise.all([MonsterModel.loadPouPack(data),fieldReady])
     const encounter=new DosPouBattle(pack.boss,hunter,field,fx,greatsword,pack.escorts)
     scene.add(encounter.effects)
     battles.set(key,encounter)
@@ -306,7 +364,7 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new SabotBattle(monster,hunter,field,fx,greatsword)
     encounter.attachRuntime(runtime)
     next=encounter
-  } else if(data.id===tarunruVariant.id) {
+  } else if(isTarunruVariant(data)) {
     const encounter=new StarfellBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.warning)
     next=encounter
@@ -331,16 +389,16 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
-  } else if(data.id===utsumania.id) {
+  } else if(isUtsumania(data)) {
     const encounter=new UtsumaniaBattle(monster,hunter,field,fx,greatsword)
     encounter.attach(await Promise.all([MonsterModel.load(dollData),MonsterModel.load(dollData)]))
     scene.add(encounter.visuals.root)
     next=encounter
-  } else if(data.id===wraith.id) {
+  } else if(isWraith(data)) {
     const encounter=new WraithBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
-  } else if(data.id===galdhand.id) {
+  } else if(isGaldhand(data)) {
     const encounter=new GaldhandBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.effects)
     next=encounter
@@ -422,6 +480,7 @@ function chooseGuildStory(id:string) {
   const story=guildStories.find(candidate=>candidate.id===id)
   if(!story) return
   guildStory=story
+  guildProgress=readGuildProgress(story)
   guildRank=guildProgress.rank
   switchTo('guild')
 }
@@ -434,7 +493,7 @@ function chooseGuildRank(rank:number) {
 function chooseGuildQuest(id:string) {
   if(screen!=='guild') return
   const quest=guildStory?.quests.find(quest=>quest.id===id && quest.rank===guildRank)
-  if(!quest || !guildQuestAvailable(quest,guildProgress)) return
+  if(!quest || !guildQuestAvailable(quest,guildProgress,guildStory)) return
   guildQuest=quest
   ui.selectMonster(quest.hunt.monster)
   switchTo('guild')
@@ -443,9 +502,16 @@ async function chooseSkin(id:string) {
   const skinScreen=screen
   if((skinScreen!=='skins' && skinScreen!=='hunters') || changingSkin || !landscape.matches) return
   const target=skinScreen==='skins'?'greatsword':previewHunter
-  if(target!=='greatsword') return
+  if(target!=='greatsword'&&target!=='flare') return
   const skin=hunterSkins.find(candidate=>candidate.id===id && candidate.hunterId===target)
   if(id!=='default' && (!skin || !skinUnlocked(skin))) return
+  if(target==='flare'){
+    equippedFlareSkin=skin
+    saveSkin(skin,'flare')
+    flareModel?.setDarkSkin(!!skin)
+    skinMessage=skin?`${skin.name}を装備した`:'標準の見た目に戻した'
+    switchTo(skinScreen);return
+  }
   if(skinScreen==='hunters' && skin===equippedSkin) return
   changingSkin=true
   skinMessage=''
@@ -519,7 +585,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     mode==='start' ? screen!=='hunters' || changingSkin :
     extraHunt || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
-  if(hunterUnlockHint(hunterId,guildProgress)) return
+  if(hunterUnlockHint(hunterId,storyProgress(guildStory,guildProgress))) return
   const pendingExtra=mode==='extra'?guildQuest:undefined
   if(!guildQuest && selectedOnslaught() && !extraQuestWon()) return
   if(pendingExtra) {
@@ -527,7 +593,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     ui.selectMonster(veteran)
     guildResult=''
   } else if(guildQuest) {
-    if(!guildQuestAvailable(guildQuest,guildProgress)) return
+    if(!guildQuestAvailable(guildQuest,guildProgress,guildStory)) return
     selectedMonster=guildQuest.hunt.monster
     guildResult=''
   }
@@ -545,14 +611,14 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     const field=arenaFor(selectedMonster.fieldId)
     const fieldReady=field.prepare()
     const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
-    if(selectedMonster.id===utsumania.id)voiceCues.push(...Object.values(curseVoices))
+    if(isUtsumania(selectedMonster))voiceCues.push(...Object.values(curseVoices))
     if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
     if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
     if(selectedMonster.id===revotenshi.id || selectedMonster.id===veteran.id) voiceCues.push(...Object.values(revotenshiVoices))
     if(selectedMonster.id===kouencho.id) voiceCues.push(...Object.values(kouenchoVoices))
-    if(selectedMonster.id===ganmel.id) voiceCues.push(...Object.values(ganmelVoices))
+    if(selectedMonster.id===ganmel.id || selectedMonster.id===earthGanmelTrio.id) voiceCues.push(...Object.values(ganmelVoices))
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
       selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
@@ -561,11 +627,12 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       selectedHunter==='reaper'?reaperModel ?? ReaperModel.load():undefined,
       selectedHunter==='mimic'?loadMeganesama():undefined,
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
+      selectedHunter==='sniper'?hunter.prepareSniper():undefined,
       audio.ready(voiceCues),
       audio.prepareAmbiance(field.data.ambiance),
     ])
     if(!isLoading()) return
-    if(model) flareModel=model
+    if(model){flareModel=model;model.setDarkSkin(!!equippedFlareSkin)}
     if(reaper) reaperModel=reaper
     if(pendingExtra && offer && !await acceptExtraQuest(offer)) {
       selectedMonster=pendingExtra.hunt.monster
@@ -591,7 +658,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       battle=next
       scene.add(...battle.sceneModels.map(model=>model.root))
     }
-    battle.selectHunter(model,reaper,selectedHunter==='prankster',meganeModels)
+    battle.selectHunter(model,reaper,selectedHunter==='prankster',meganeModels,selectedHunter==='sniper',selectedHunter==='naganotama')
     updateArena()
     battle.reset(); camera.reset(battle)
     if(fieldLoaded && typeof field.data.landscape==='object') {
@@ -603,7 +670,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=selectedEvent()||extraHunt?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=selectedHunter==='sniper'||selectedHunter==='naganotama'||selectedEvent()||extraHunt||earthStory()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
@@ -729,6 +796,7 @@ function command(action: Command) {
     case 'title':
       leaveExtra()
       guildStory=undefined
+      guildProgress=readGuildProgress()
       guildQuest=undefined
       huntStarted=undefined; startCuePending=false
       void audio.prepareAmbiance()
@@ -753,9 +821,17 @@ function command(action: Command) {
         switchTo('quest-menu')
       }
       break
+    case 'story-prev':
+    case 'story-next':
+      if(screen==='stories') {
+        storyIndex=(storyIndex+(action==='story-next'?1:-1)+guildStories.length)%guildStories.length
+        switchTo('stories')
+      }
+      break
     case 'normal-entry':
       if(screen==='quest-menu' || screen==='guild') {
         guildStory=undefined
+        guildProgress=readGuildProgress()
         guildQuest=undefined
         switchTo('stories')
       }
@@ -791,15 +867,15 @@ function command(action: Command) {
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
-      if(screen==='title' || screen==='guild' && guildQuest || screen==='quest' && selectedOnslaught() ||
-        screen==='victory' && !selectedEvent() && !extraHunt) {
+      if(screen==='title' || screen==='guild' && guildQuest && !earthStory() || screen==='quest' && selectedOnslaught() ||
+        screen==='victory' && !selectedEvent() && !extraHunt && !earthStory()) {
         rankingFrom=screen
         switchTo(action)
       }
       break
     case 'ranking-back': switchTo(rankingFrom); break
     case 'start':
-      if((screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress)) ||
+      if((screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress,guildStory)) ||
         (screen==='quest' && (selectedEvent() || selectedOnslaught() && extraQuestWon()))) openHunterSelection()
       break
     case 'deploy': void startHunt(); break
@@ -917,7 +993,7 @@ function frame(now: number) {
     else if(screen==='paused') switchTo(null)
   }
   if(screen===null) {
-    const lookX=battle.drinking?0:input.lookX
+    const lookX=battle.drinking||battle.sniperReloading||battle.tamaFatigue?0:input.lookX
     input.lookX=0
     audio.setListener(battle.p,camera.yaw)
     accumulator+=dt
@@ -939,14 +1015,17 @@ function frame(now: number) {
     }
     if(battle.outcome==='victory' && guildQuest && !extraHunt && !guildResult) {
       const rank=guildProgress.rank
-      const alreadyUnlocked=rankOneCompletion(guildProgress).complete
-      const mimicUnlocked=rankTwoKeyCompletion(guildProgress).complete
-      guildProgress=clearGuildQuest(guildQuest,guildProgress)
-      if(guildQuest.rank===1 && guildQuest.emergency) extraOffer=rollExtraQuest()
+      const before=storyProgress(guildStory,guildProgress)
+      guildProgress=clearGuildQuest(guildQuest,guildProgress,guildStory)
+      const darkSkinEarned=earthStory()&&guildQuest.id==='earth_invasion_009'&&clearEvent(darkFlare.id)
+      if(!earthStory() && guildQuest.rank===1 && guildQuest.emergency) extraOffer=rollExtraQuest()
       guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
       guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
-      if(!alreadyUnlocked && rankOneCompletion(guildProgress).complete) guildResult+=' · スケベなガキ解放'
-      if(!mimicUnlocked && rankTwoKeyCompletion(guildProgress).complete) guildResult+=' · ミミック解放'
+      if(darkSkinEarned)guildResult+=' · 闇堕ちフレアのスキン獲得'
+      const after=storyProgress(guildStory,guildProgress)
+      for(const [id,label] of [['prankster','スケベなガキ'],['mimic','ミミック'],['sniper','スナイパー'],['naganotama','長野玉']] as const) {
+        if(hunterUnlockHint(id,before) && !hunterUnlockHint(id,after)) guildResult+=` · ${label}解放`
+      }
     }
     if(battle.outcome==='victory' && huntStarted!==undefined) {
       const boss=battle.questData.id
@@ -958,7 +1037,7 @@ function frame(now: number) {
     if(battle.outcome==='victory' && rankingRun && !rankingResult) {
       rankingResult=finishRun(rankingRun).catch(()=>null)
     }
-    camera.update(dt,battle,battle.drinking?0:lookX,fx.shake)
+    camera.update(dt,battle,battle.drinking||battle.sniperReloading||battle.tamaFatigue?0:lookX,fx.shake)
     fx.update(dt,p=>p.project(camera.camera))
     targeting.render(battle)
     uiTimer+=dt
@@ -996,12 +1075,13 @@ function frame(now: number) {
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
     hunterShadow.follow(battle.p,.64)
     for(const [index,shadow] of partnerShadows.entries()) {
-      const partner=battle.sceneModels[index+1]
+      const partner=battle.shadowModels[index+1]
       shadow.mesh.visible=!!partner && partner.root.visible
       if(partner) shadow.follow(partner.root.position,battle instanceof DosPouBattle ? .49 : .72)
     }
-    bossShadow.mesh.visible=battle.monster.root.visible
-    bossShadow.follow(battle.m,battle instanceof ShikoukiBattle ? 1.18 : battle.bossState==='attack' && battle.callout==='跳躍プレス'?.46:.72)
+    const shadowBoss=battle.shadowModels[0]??battle.monster
+    bossShadow.mesh.visible=shadowBoss.root.visible
+    bossShadow.follow(shadowBoss.root.position,battle instanceof ShikoukiBattle ? 1.18 : battle.bossState==='attack' && battle.callout==='跳躍プレス'?.46:.72)
     if (quality!=='low'||frameCount++%2===0||dirty) renderer.shadowMap.needsUpdate=true
     const runtimes=battle instanceof CactusRevengeBattle ? battle.attackRuntimes :
       battle instanceof SabotBattle ? [battle.attacksRuntime] : []

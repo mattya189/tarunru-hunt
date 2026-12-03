@@ -44,7 +44,7 @@ export class HuntCamera {
   }
   update(dt: number, battle: Battle, lookX: number, shake: number, snap = false, showcase = 0) {
     const camera=this.camera, portrait=camera.aspect<1
-    const fieldCamera=this.arena.data.camera
+    const fieldCamera=battle.cameraProfile??this.arena.data.camera
     const victory=battle.outcome==='victory'
     const orbit=showcase>0
     if (orbit) {

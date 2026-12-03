@@ -25,6 +25,6 @@ export function insideSector(p:Vector3,o:Vector3,d:Vector3,radius:number,halfAng
 }
 
 export const finish = {radius:12,halfGap:.43,inner:.68}
-export function insideBurst(p:Vector3,o:Vector3,safe:Vector3) {
-  return distance(p,o)>=finish.inner && distance(p,o)<=finish.radius && !insideSector(p,o,safe,finish.radius,finish.halfGap)
+export function insideBurst(p:Vector3,o:Vector3,safe:Vector3,radius=finish.radius) {
+  return distance(p,o)>=finish.inner && distance(p,o)<=radius && !insideSector(p,o,safe,radius,finish.halfGap)
 }

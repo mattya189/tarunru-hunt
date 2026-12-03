@@ -122,7 +122,7 @@ const fields = {
   },
   FIELD_007: {
     // The roads and crossings fill the battle circle. The closest buildings start beyond it.
-    name: '東京スクランブル', radius: 33, playerSpawn: [0, 10], monsterSpawn: [0, -5],
+    name: '大都会の真ん中', radius: 33, playerSpawn: [0, 10], monsterSpawn: [0, -5],
     background: '#abd6f8', fog: { color: '#b5d5ef', density: .0042 },
     lighting: {
       sky: 0xe4f3ff, ground: 0x888080, fill: 1.7,
@@ -132,7 +132,7 @@ const fields = {
   },
   FIELD_008: {
     // The bridge deck and its approaches give a continuous level floor inside this square.
-    name: '浪速道頓堀', radius: 21.8, boundary: 'square', playerSpawn: [0, 7.5], monsterSpawn: [0, -3],
+    name: '街中の川', radius: 21.8, boundary: 'square', playerSpawn: [0, 7.5], monsterSpawn: [0, -3],
     background: '#abd5f2', fog: { color: '#b8d8ed', density: .005 },
     lighting: {
       sky: 0xe4f4ff, ground: 0x90908c, fill: 1.72,

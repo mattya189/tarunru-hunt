@@ -2,7 +2,7 @@ import { Vector3 } from 'three'
 import { Battle, type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import { clamp, flatDistance, forward, pointSegmentSquared, wrap, yawTo } from '../math'
-import { amber, beamLength, cageRadius, impactRadius, moves, pale, rushLength, shockwave, spinRadius, violet, type Move } from './config'
+import { amber, beamLength, cageRadius, earthStarfellTuning, earthTarunruVariant, impactRadius, moves, pale, rushLength, shockwave, spinRadius, violet, type Move } from './config'
 import { cageOpening, StarfellVisuals } from './visuals'
 
 const volleyTimes = [0,.26,.72]
@@ -71,6 +71,12 @@ export class StarfellBattle extends Battle {
   }
   protected override canInterruptBoss() { return !this.activeMove }
 
+  protected override bossPartDamage(_part:Battle['monster']['parts'][number],damage:number) {
+    if(this.monster.data.id!==earthTarunruVariant.id) return damage
+    const scale=earthStarfellTuning.hunterDamage
+    return Math.round(damage*(this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
+  }
+
   override update(...args: Parameters<Battle['update']>) {
     super.update(...args)
     if(this.outcome) this.clearVisuals()
@@ -91,7 +97,7 @@ export class StarfellBattle extends Battle {
       this.rage=true
       this.fx.ring(this.m,.6,3.4,.55,violet)
     }
-    if(this.bossHp<=this.monster.data.hp*.55 && this.ready('meteor') &&
+    if(this.mayStartAttack && this.bossHp<=this.monster.data.hp*.55 && this.ready('meteor') &&
       !this.dodgeLockSeconds && !this.bolts.some(bolt=>bolt.life>0)) {
       this.beginMove('meteor')
       return
@@ -103,7 +109,7 @@ export class StarfellBattle extends Battle {
       distance<=7.5 ? ['beam','rush','volley'] :
       distance<=11.5 ? ['rush','volley','beam'] : ['volley','beam']
     const next=order.find(id=>id!==this.lastMove && this.ready(id)) ?? order.find(id=>this.ready(id))
-    if(this.elapsed>=this.nextAttack && next && distance<=beamLength && Math.abs(wrap(face-this.bossYaw))<.85) {
+    if(this.mayStartAttack && this.elapsed>=this.nextAttack && next && distance<=beamLength && Math.abs(wrap(face-this.bossYaw))<.85) {
       this.beginMove(next)
     } else if(distance>2.45) {
       this.moveEntity(this.m,forward(this.bossYaw,this.attackDirection),this.monster.data.speed*dt,this.monster.data.radius,this.p,playerRadius)

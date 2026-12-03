@@ -11,7 +11,7 @@ import type { MonsterData, WeaponData } from './config'
 const threatening=(opponent:Battle) => !opponent.outcome &&
   (opponent.bossState==='windup'||opponent.bossState==='attack'||opponent.bossState==='rage')
 
-export class MultiBattle extends Battle {
+export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
   private readonly zero=new Vector3()
   private readonly range=new Vector3()
   private readonly before=new Vector3()
@@ -21,7 +21,7 @@ export class MultiBattle extends Battle {
   private readonly models:readonly MonsterModel[]
   private lastDefeated?:Battle
 
-  constructor(protected readonly opponents:readonly Battle[], private readonly data:MonsterData,
+  constructor(protected readonly opponents:readonly Opponent[], private readonly data:MonsterData,
     private readonly spawns:readonly (readonly [number,number])[],
     hunter:HunterModel,arena:Arena,fx:Effects,weapon:WeaponData) {
     super(opponents[0].monster,hunter,arena,fx,weapon)
@@ -66,8 +66,17 @@ export class MultiBattle extends Battle {
     return nearest
   }
 
+  protected get activeOpponents() { return this.opponents }
+  protected setActiveTargets(opponents:readonly Battle[]) {
+    this.living.splice(0,this.living.length,...opponents.filter(b=>!b.outcome).map(b=>b.monster))
+  }
+  protected finishGroup() {
+    this.outcome='victory'
+    this.callout=`${this.opponents.length}体討伐完了`
+  }
+
   protected allowAttack(boss:Battle) {
-    const other=this.opponents.find(opponent=>opponent!==boss)
+    const other=this.activeOpponents.find(opponent=>opponent!==boss)
     return !other || !!other.outcome ||
       (!threatening(other) && (this.lastAttacker!==boss || this.elapsed>=this.passedAt+1.4))
   }
@@ -77,35 +86,35 @@ export class MultiBattle extends Battle {
     const finished=this.outcome!==null
     super.update(...args)
     if(this.outcome && (finished||this.outcome==='failure')) {
-      for(const boss of this.opponents) boss.stepAsOpponent(this,dt,false)
+      for(const boss of this.activeOpponents) boss.stepAsOpponent(this,dt,false)
     }
   }
 
   protected override updateBoss(dt:number) {
-    for(const boss of this.opponents) {
+    for(const boss of this.activeOpponents) {
       const wasThreatening=threatening(boss)
       boss.stepAsOpponent(this,dt,this.allowAttack(boss))
       if(!wasThreatening && threatening(boss)) this.lastAttacker=boss
       if(wasThreatening && !threatening(boss)) this.passedAt=this.elapsed
     }
     this.keepOpponentsApart()
-    const display=this.opponents.find(threatening)??this.opponents.find(boss=>!boss.outcome && boss.callout)
+    const display=this.activeOpponents.find(threatening)??this.activeOpponents.find(boss=>!boss.outcome && boss.callout)
     this.bossState=display?.bossState??'idle'
-    this.rage=this.opponents.some(boss=>!boss.outcome&&boss.rage)
+    this.rage=this.activeOpponents.some(boss=>!boss.outcome&&boss.rage)
     if(!this.outcome) this.callout=display ? display.monster.data.name+' · '+display.callout : ''
     this.syncBossHealth()
   }
 
   override acceptsFirecracker(target:MonsterModel) {
-    return this.opponents.find(boss=>boss.monster===target)?.acceptsFirecracker(target) ?? false
+    return this.activeOpponents.find(boss=>boss.monster===target)?.acceptsFirecracker(target) ?? false
   }
 
   protected override targetingPointFor(model:MonsterModel) {
-    return this.opponents.find(boss=>boss.monster===model)?.targetingPoint??super.targetingPointFor(model)
+    return this.activeOpponents.find(boss=>boss.monster===model)?.targetingPoint??super.targetingPointFor(model)
   }
 
   protected override findStrike(model:MonsterModel,volume?:HitVolume) {
-    const boss=this.opponents.find(boss=>boss.monster===model)
+    const boss=this.activeOpponents.find(boss=>boss.monster===model)
     return boss?.targetableOpponent?boss.opponentHurtbox(volume,p=>this.strikeDistanceSquared(p)):undefined
   }
 
@@ -113,14 +122,14 @@ export class MultiBattle extends Battle {
     const advancingSlash=hitTargets!==undefined
     let total=0
     let nearest: {boss:Battle; part:MonsterModel['parts'][number]; score:number} | undefined
-    for(const boss of this.opponents) {
+    for(const boss of this.activeOpponents) {
       const model=boss.monster
       if(boss.outcome || hitTargets?.has(model) || (context?.target && context.target!==model)) continue
       const part=this.findStrike(model,volume)
       if(!part) continue
       if(area) {
         hitTargets?.add(model)
-        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined))
+        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined),context?.precision,context?.periodic)
         if(dealt>0) context?.onDamage(model,part.center,dealt)
         total+=dealt
         continue
@@ -138,21 +147,20 @@ export class MultiBattle extends Battle {
       return
     }
     super.moveEntity(pos,motion,speed,radius,target,0)
-    for(const opponent of this.opponents) {
+    for(const opponent of this.activeOpponents) {
       const obstacle=opponent.opponentGroundRadius
       if(!opponent.outcome && obstacle>0) super.moveEntity(pos,this.zero,0,radius,opponent.m,obstacle)
     }
   }
 
-  private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string) {
-    const dealt=boss.hitOpponent(part,damage,magic,label)
+  private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string,precision=false,periodic=false) {
+    const dealt=boss.hitOpponent(part,damage,magic,label,precision,periodic)
     if(boss.outcome==='victory') {
       this.lastDefeated=boss
       const index=this.living.indexOf(boss.monster)
       if(index>=0) this.living.splice(index,1)
       if(!this.living.length) {
-        this.outcome='victory'
-        this.callout=`${this.opponents.length}体討伐完了`
+        this.finishGroup()
       } else this.callout=`${boss.monster.data.name} 討伐 · 残り${this.living.length}体`
     }
     this.syncBossHealth()
@@ -162,10 +170,10 @@ export class MultiBattle extends Battle {
   protected syncBossHealth() { this.bossHp=this.opponents[0].bossHp }
 
   private keepOpponentsApart() {
-    for(const [index,first] of this.opponents.entries()) {
+    for(const [index,first] of this.activeOpponents.entries()) {
       if(first.outcome) continue
-      for(let next=index+1;next<this.opponents.length;next++) {
-        const second=this.opponents[next]
+      for(let next=index+1;next<this.activeOpponents.length;next++) {
+        const second=this.activeOpponents[next]
         if(!second.outcome) this.separate(first,second)
       }
     }

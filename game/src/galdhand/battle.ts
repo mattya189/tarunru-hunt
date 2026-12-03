@@ -2,7 +2,7 @@ import { ConeGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { Battle, dodgeTiming } from '../battle'
 import { GanmelWarnings } from '../ganmel/warnings'
 import { clamp, flatDistance, forward, smooth, wrap, yawTo } from '../math'
-import { moves, trap, type MoveId } from './config'
+import { earthGaldhand, earthGaldhandTuning, moves, trap, type MoveId } from './config'
 
 const purple = 0xc67bff
 const red = 0xff5544
@@ -87,7 +87,12 @@ export class GaldhandBattle extends Battle {
   protected override canInterruptBoss() { return false }
 
   protected override bossPartDamage(part: Battle['monster']['parts'][number], damage: number) {
-    return this.elapsed < this.downAt+downTime && part.config.bone === 'GaldhandCrystal' ? Math.round(damage*1.4) : damage
+    const weak=this.elapsed<this.downAt+downTime&&part.config.bone==='GaldhandCrystal'?1.4:1
+    if(this.monster.data.id!==earthGaldhand.id) return weak===1?damage:Math.round(damage*weak)
+    const id=this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const adjusted=Math.round(damage*weak*earthGaldhandTuning.hunterDamage[id])
+    // Keep the strongest shot below full boss HP while compensating for this fight's short openings.
+    return this.sniper?Math.min(adjusted,earthGaldhandTuning.sniperHitCap):adjusted
   }
 
   protected override onDodge() {

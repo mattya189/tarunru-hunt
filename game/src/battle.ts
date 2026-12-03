@@ -1,3 +1,7 @@
+import type { FieldCamera } from './fields'
+import { naganotama as tama, naganotamaWeapon } from './naganotama/combat'
+import { NaganotamaField } from './naganotama/visuals'
+import { sniper, sniperChargeRatio, sniperChargeTime, sniperDistanceScale, sniperReloadTime, sniperShot, sniperWeapon } from './sniper/combat'
 import { firecrackerDamage, firecrackerDash, heavyPellet, pelletDamageScale, PranksterCombat, pranksterRecovery, pranksterWeapon, quickHeavyPellet } from './prankster/combat'
 import { biteVolume, MimicCombat, mimicCastDuration, mimicCharge, mimicColor, mimicGuardWindow, mimicWeapon } from './mimic/combat'
 import { megane, meganeHealing, meganePoison, type MeganeModels } from './mimic/meganesama'
@@ -17,10 +21,12 @@ import type { ReaperModel } from './reaper/model'
 
 export type SecondaryStrike = {
   target?: MonsterModel
+  precision?: boolean
+  periodic?: boolean
   onDamage: (target:MonsterModel, position:Vector3, dealt:number) => void
 }
 
-type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'guardBreak' | 'down' | 'rise' | 'drink'
+type FighterState = 'free' | 'skill' | 'cast' | 'swing' | 'charge' | 'dodge' | 'hit' | 'guardBreak' | 'down' | 'rise' | 'drink' | 'reload'
 export type BattleInput=Pick<Controls,'movement'|'has'|'held'|'take'|'clearCombatBuffer'|'updateGestures'|'cancelGestures'|'takeChargeCancel'|'takeChargeRelease'>
 export const battleStep = 1/60
 export const dodgeTiming = { duration: .59, invincibleFrom: .016, invincibleFor: .275, slowdown: .66 }
@@ -102,6 +108,39 @@ export class Battle {
   reaper?:ReaperCombat
   prankster?:PranksterCombat
   mimic?:MimicCombat
+  naganotama=false
+  private tamaVisual?:NaganotamaField
+  private tamaZone?:{center:Vector3; start:number; tick:number; follows:boolean; usedStep:boolean}
+  private tamaHold=0
+  private tamaStepLeft=0
+  private tamaReadyAt=0
+  private tamaSpentUntil=0
+  private tamaPressReady=true
+  private tamaBeam?:{ratio:number; end:Vector3}
+  private readonly tamaHeading=new Vector3()
+  private readonly tamaOrigin=new Vector3()
+  get tamaFieldSeconds(){ return this.tamaZone ? Math.max(0,tama.duration+this.tamaZone.start-this.elapsed) : 0 }
+  get tamaFieldFollowing(){ return !!this.tamaZone?.follows }
+  get tamaCanStep(){ return !!this.tamaZone?.follows && !this.tamaZone.usedStep }
+  get tamaFieldCooldown(){ return Math.max(0,this.tamaReadyAt-this.elapsed) }
+  get tamaFieldCharge(){ return clamp(this.tamaHold/tama.hold,0,1) }
+  get tamaFatigue(){ return Math.max(0,this.tamaSpentUntil-this.elapsed) }
+  sniper = false
+  private sniperRetained = 0
+  private sniperQuick = false
+  private sniperReadyAt = 0
+  private sniperChamberEmpty = false
+  private sniperReloadQueued = false
+  get sniperNeedsReload() { return this.sniper && this.sniperChamberEmpty }
+  get sniperReloading() { return this.playerState==='reload' }
+  get sniperReloadProgress() { return this.sniperReloading ? clamp(this.pt/sniper.manualReloadTime,0,1) : 0 }
+  get sniperBracing() { return this.sniper && this.playerState==='charge' && this.pt+1e-9>=sniper.fullTime-sniper.braceTime && this.chargeValue<1 }
+  get sniperReload() { return Math.max(0,this.sniperReadyAt-this.elapsed) }
+  private sniperPending?: {target:MonsterModel; charge:number; quick:boolean}
+  private readonly sniperStart = new Vector3()
+  private readonly sniperEnd = new Vector3()
+  get sniperCharge() { return this.sniper && this.playerState==='skill' ? sniperChargeRatio(this.sniperRetained) : this.chargeValue }
+  get sniperDistance() { return flatDistance(this.p,this.lockTarget) }
   private perfectDodgeAwarded=false
   private skillReadyAt = 0
   private skillDirection = new Vector3()
@@ -122,13 +161,24 @@ export class Battle {
   get skillCooldown() { return this.mimic?.cooldown(this.elapsed)??Math.max(0,this.skillReadyAt-this.elapsed) }
   get drinking() { return this.playerState==='drink' }
   get canDrinkPotion() {
-    return !this.outcome && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
+    return !this.outcome && !this.tamaFatigue && !this.tamaFieldFollowing && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
   }
   get flare() { return this.flareModel ? this.magic : undefined }
-  get weapon() { return this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
+  get weapon() { return this.naganotama ? naganotamaWeapon : this.sniper ? sniperWeapon : this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
   private get activeSkill() { return this.flare ? emberHop : this.prankster ? firecrackerDash : advancingSlash }
 
-  selectHunter(model?:FlareModel,reaper?:ReaperModel,prankster=false,meganeModels?:MeganeModels) {
+  selectHunter(model?:FlareModel,reaper?:ReaperModel,prankster=false,meganeModels?:MeganeModels,sniper=false,naganotama=false) {
+    this.naganotama=naganotama
+    this.resetTama()
+    if(naganotama && !this.tamaVisual) {
+      this.tamaVisual=new NaganotamaField()
+      this.fx.root.add(this.tamaVisual.root)
+    }
+    if(!naganotama && this.tamaVisual){ this.tamaVisual.dispose();this.tamaVisual=undefined }
+    this.hunter.equipNaganotama(naganotama)
+    this.sniper=sniper
+    this.sniperChamberEmpty=this.sniperReloadQueued=false
+    this.sniperPending=undefined
     this.mimic?.clear()
     this.mimic=meganeModels?new MimicCombat(meganeModels,this.fx.root):undefined
     this.hunter.equipMimic(!!meganeModels)
@@ -145,7 +195,8 @@ export class Battle {
       this.magic ??= new FlareCombat()
       this.magic.attach(this.fx.root)
     }
-    this.hunter.showSword(!model && !meganeModels)
+    this.hunter.equipSniper(sniper)
+    this.hunter.showSword(!model && !meganeModels && !naganotama)
   }
 
   constructor(readonly monster: MonsterModel, readonly hunter: HunterModel, protected arena: Arena, protected fx: Effects, private readonly baseWeapon: WeaponData) {
@@ -175,6 +226,9 @@ export class Battle {
     this.skillReadyAt=0
     this.skillTargets.clear()
     this.spellAfterBoss=undefined
+    this.sniperPending=undefined; this.sniperRetained=0; this.sniperQuick=false; this.sniperReadyAt=0
+    this.sniperChamberEmpty=this.sniperReloadQueued=false
+    this.resetTama()
     this.magic?.reset(); this.flareModel?.reset()
     this.reaper?.reset()
     this.prankster?.reset()
@@ -185,11 +239,14 @@ export class Battle {
     this.fx.clear(); this.setPlayer('free'); this.setBoss('idle')
     this.walkVisual=undefined
     this.hunter.root.rotation.y=this.playerYaw; this.hunter.pose('idle',0,0,0,0)
+    if(this.naganotama) this.hunter.poseNaganotama(0,'float',0,0)
     this.monster.root.rotation.y=this.bossYaw; this.monster.setEnraged(false); this.monster.animate('idle',0)
   }
   update(dt: number, input: BattleInput, viewYaw: number) {
     this.controls=input
     if (this.outcome) {
+      this.tamaVisual?.hide()
+      if(this.naganotama) this.hunter.poseNaganotama(dt,this.outcome==='failure'?'spent':'float',0,0)
       if (this.drinking) this.setPlayer('free')
       input.clearCombatBuffer()
       this.outcomeTime += dt
@@ -213,7 +270,7 @@ export class Battle {
       this.remainingPotions--
       this.setPlayer('drink')
     }
-    if (input.take('lock') && !this.drinking) this.lockedMonster = this.lockedMonster ? undefined : this.defaultLockTarget()
+    if (input.take('lock') && !this.drinking && !this.sniperReloading && !this.tamaFatigue) this.lockedMonster = this.lockedMonster ? undefined : this.defaultLockTarget()
     this.immune=Math.max(0,this.immune-dt)
     this.staminaDelay=Math.max(0,this.staminaDelay-dt)
     this.recentlyStaggered=Math.max(0,this.recentlyStaggered-dt)
@@ -240,6 +297,8 @@ export class Battle {
       else this.firePellet(this.prankster)
       this.prankster.update(this.elapsed,this.reticleTargets)
     } else if(this.mimic) this.updateMimic(this.mimic,dt)
+    else if(this.sniper) this.fireSniper()
+    else if(this.naganotama) this.updateTamaDamage()
     else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
     else this.strikeMonster()
     if (this.lockedMonster && !this.reticleTargets.includes(this.lockedMonster)) {
@@ -275,10 +334,11 @@ export class Battle {
     }
   }
 
-  hitOpponent(part:MonsterModel['parts'][number], damage:number, magic:boolean, label?:string) {
+  hitOpponent(part:MonsterModel['parts'][number], damage:number, magic:boolean, label?:string, precision=false, periodic=false) {
     if(this.outcome || !this.acceptBossDamage()) return 0
-    const dealt=magic
-      ? this.applyMonsterHit(part,this.magicBossDamage(damage)*this.magicPartBonus(part),label??'エネルギーショット',label?0xff9537:0xffb070,.40)
+    const dealt=precision
+      ? this.applyMonsterHit(part,damage,label,periodic?tama.color:sniper.color,periodic?0:.22,1000,periodic)
+      : magic ? this.applyMonsterHit(part,this.magicBossDamage(damage)*this.magicPartBonus(part),label??'エネルギーショット',label?0xff9537:0xffb070,.40)
       : this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label)
     if(this.outcome) this.afterOpponentStep()
     return dealt
@@ -291,7 +351,12 @@ export class Battle {
 
   get questData() { return this.monster.data }
   get cameraMonster() { return this.monster }
+  get cameraProfile():FieldCamera|undefined { return undefined }
   get sceneModels():readonly MonsterModel[] { return [this.monster] }
+  get shadowModels() { return this.sceneModels }
+  setSceneModelsVisible(visible:boolean) {
+    for(const model of this.sceneModels) model.root.visible=visible
+  }
   get primaryBossHealth() { return {name:this.monster.data.name,hp:this.bossHp,max:this.monster.data.hp} }
   get secondaryBossHealth(): {name:string; hp:number; max:number} | undefined { return undefined }
   get tertiaryBossHealth(): Battle['secondaryBossHealth'] { return undefined }
@@ -329,7 +394,7 @@ export class Battle {
   }
 
   selectLockTarget(monster: MonsterModel, toggle = false) {
-    if (this.outcome || this.drinking || !this.reticleTargets.includes(monster)) return
+    if (this.outcome || this.drinking || this.sniperReloading || this.tamaFatigue || !this.reticleTargets.includes(monster)) return
     this.lockedMonster = toggle && this.lockedMonster===monster ? undefined : monster
   }
 
@@ -365,13 +430,19 @@ export class Battle {
 
   protected get playerEvadeDelay():number {
     if(this.playerHost) return this.playerHost.playerEvadeDelay
+    if(this.naganotama) {
+      if(this.tamaFatigue) return this.tamaFatigue
+      if(this.tamaFieldFollowing) return .2
+      if(this.playerState==='swing') return Math.max(0,tama.beamRecovery-this.pt)
+    }
     switch (this.playerState) {
-      case 'swing': return Math.max(0,this.swingDodgeAfter-this.pt)
+      case 'swing': return Math.max(0,(this.naganotama ? tama.beamRecovery : this.sniper ? this.sniperRecovery : this.swingDodgeAfter)-this.pt)
       case 'cast': {
         const cast=this.flare?.cast
         return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay)-this.pt):0
       }
-      case 'skill': return Math.max(0,(this.mimic?mimicCastDuration:(this.flare?emberHop.duration:this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter))-this.pt)
+      case 'skill': return Math.max(0,(this.sniper?sniper.stepDuration:this.mimic?mimicCastDuration:(this.flare?emberHop.duration:this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter))-this.pt)
+      case 'reload': return Math.max(0,sniper.manualReloadTime-this.pt)
       case 'drink': return Math.max(0,healingPotion.duration-this.pt)
       case 'dodge': return Math.max(0,dodgeTiming.duration-this.pt)
       case 'hit': return Math.max(0,this.playerHitDuration-this.pt)
@@ -390,6 +461,7 @@ export class Battle {
   protected get attackDamageMultiplier() { return this.monster.data.power*(this.rage?1.1:1) }
 
   private setPlayer(state: FighterState) {
+    if(state!=='free' && state!=='swing') this.sniperReloadQueued=false
     if(this.drinking) {
       this.hunter.hidePotion()
       this.flareModel?.hidePotion()
@@ -426,7 +498,7 @@ export class Battle {
     const reaper=this.reaper
     if(reaper) this.hunter.reaperBlood=reaper.bloodActive(this.elapsed)
     const chargeCancelled=input.takeChargeCancel()
-    const releasedCharge=input.takeChargeRelease() && this.playerState==='charge' && !chargeCancelled
+    const releasedCharge=input.takeChargeRelease() && !chargeCancelled
     if (chargeCancelled && this.playerState==='charge') this.setPlayer('free')
     const magnitude=Math.hypot(this.move.x,this.move.y)
     const dir=this.direction.set(-Math.cos(viewYaw)*this.move.x-Math.sin(viewYaw)*this.move.y,0,Math.sin(viewYaw)*this.move.x-Math.cos(viewYaw)*this.move.y)
@@ -442,6 +514,13 @@ export class Battle {
     // A fresh press implies the old one was released, even between simulation steps.
     else if(!wasGuarding || !guardHeld || guardPressed || this.playerState!=='free') this.missJustGuard()
     this.chargeValue=0
+    if(this.naganotama && this.updateTamaChannel(dt,input,dir,magnitude,angle)) return
+    if(this.sniperReloading) {
+      this.updateSniperReload(dt,input)
+      return
+    }
+    if(this.sniperNeedsReload && this.playerState==='swing' && input.take('charge')) this.sniperReloadQueued=true
+    if(this.sniper && !this.sniperNeedsReload && this.sniperReload>0) input.take('charge')
     if (this.drinking) {
       input.clearCombatBuffer()
       if(reaper) input.cancelGestures()
@@ -456,21 +535,30 @@ export class Battle {
       else this.hunter.pose('drink',this.pt/healingPotion.duration,dt,0,0)
       return
     }
-    const requestedSkill=input.take('skill')
+    const requestedSkill=input.take('skill') && !this.naganotama
     const mimic=this.mimic
-    if(this.playerState==='skill' && this.pt+1e-9>=(mimic?mimicCastDuration:this.activeSkill.duration)) {
-      this.setPlayer('free')
+    if(this.sniper && this.playerState==='skill' && chargeCancelled) this.sniperRetained=0
+    if(this.playerState==='skill' && this.pt+1e-9>=(this.sniper?sniper.stepDuration:mimic?mimicCastDuration:this.activeSkill.duration)) {
+      const retained=this.sniperRetained
+      this.sniperRetained=0
+      if(this.sniper && retained>0) {
+        if(input.held('charge')) {
+          this.setPlayer('charge')
+          this.pt=retained
+        } else this.queueSniperShot(sniperChargeRatio(retained),false)
+      } else this.setPlayer('free')
     }
     const canDodge = this.playerState==='free' || this.playerState==='charge' ||
-      (this.playerState==='swing' && this.pt > this.swingDodgeAfter) ||
+      (this.playerState==='swing' && this.pt > (this.naganotama ? tama.beamRecovery : this.sniper ? this.sniperRecovery : this.swingDodgeAfter)) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
-      (this.playerState==='skill' && !magic && this.pt+1e-9>=(mimic?mimicCastDuration:(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
+      (this.playerState==='skill' && !magic && !this.sniper && this.pt+1e-9>=(mimic?mimicCastDuration:(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
     if (this.guardBroken) input.clearCombatBuffer()
     if (this.dodgeLockSeconds>0) input.take('dodge')
     else if (canDodge && input.take('dodge') && this.useStamina(20)) {
       input.clearCombatBuffer()
       this.startDodge(dir,magnitude)
     }
+    if(this.sniper && this.playerState==='charge' && requestedSkill && !this.skillCooldown) this.beginSniperStep(dir,magnitude)
     if(reaper && this.playerState==='dodge' && this.pt>=dodgeTiming.duration-.14 && input.has('attack')) {
       this.startShadowReap(input)
     }
@@ -479,6 +567,12 @@ export class Battle {
       this.guard=(guardHeld || guardPressed) && this.stamina>0
       if (this.guard && guardPressed && this.elapsed+1e-9>=this.justGuardReadyAt) {
         this.justGuardUntil=this.elapsed+(mimic?mimicGuardWindow:justGuard.window)
+      }
+      if(!this.guard && this.sniperNeedsReload && (input.take('charge') || this.sniperReloadQueued)) {
+        this.setPlayer('reload')
+        this.fx.sound('guard-raise',this.p)
+        this.updateSniperReload(dt,input)
+        return
       }
       if (this.guard && !wasGuarding) {
         this.fx.sound('guard-raise',this.p)
@@ -493,14 +587,15 @@ export class Battle {
             this.fx.sound('magic-shot',summoned.position)
             this.fx.burst(summoned.position,megane[summoned.color].color,false,.4)
           }
-        } else this.beginSkill(dir,magnitude)
+        } else if(this.sniper) this.beginSniperStep(dir,magnitude)
+        else this.beginSkill(dir,magnitude)
       } else {
         if (magnitude>0 || this.lock) {
           const aim=this.lock ? angle : Math.atan2(dir.x,dir.z)
           this.playerYaw += wrap(aim-this.playerYaw)*Math.min(1,dt*16)
         }
         const shot = input.has('attack') || !!magic && input.held('attack')
-        const charge = input.has('charge')
+        const charge = input.has('charge') && (!this.sniper || (!this.sniperNeedsReload && !this.sniperReload))
         if (!this.guard && extraTarget && (shot || charge)) this.playerYaw=yawTo(this.p,extraTarget)
         const aimed = !!extraTarget || this.lock || Math.abs(wrap(angle-this.playerYaw))<.60
         if (!this.guard && reaper && this.beginReaperAction(input)) {
@@ -514,13 +609,19 @@ export class Battle {
             this.fx.sound('magic-charge',this.p)
             this.fx.ring(this.p,radius,radius,release,color,.47)
           }
-        } else if (!this.guard && !magic && !reaper && shot && this.useStamina(5)) {
+        } else if (!this.guard && this.naganotama && shot && this.useStamina(tama.beamCost)) {
           input.clearCombatBuffer()
-          this.beginSwing(0,false)
-        } else if (!this.guard && !magic && !reaper && charge && this.useStamina(12)) {
+          if(aimed) this.playerYaw=angle
+          this.setPlayer('charge')
+          this.fx.sound('beam-charge',this.p)
+        } else if (!this.guard && !this.naganotama && !magic && !reaper && shot && this.useStamina(5)) {
+          input.clearCombatBuffer()
+          if(this.sniper) this.queueSniperShot(0,true)
+          else this.beginSwing(0,false)
+        } else if (!this.guard && !this.naganotama && !magic && !reaper && charge && this.useStamina(this.sniper?sniper.chargeCost:12)) {
           input.clearCombatBuffer()
           this.setPlayer('charge')
-          this.fx.sound(this.prankster?'magic-charge':'sword-charge',this.p)
+          this.fx.sound(this.prankster || this.sniper?'magic-charge':'sword-charge',this.p)
         } else {
           pose=this.guard?'guard':magnitude>0?'run':'idle'
           this.moveEntity(this.p,dir,(this.guard?1.7:this.weapon.walk*this.walkingScale)*this.movementPenalty*dt,.44,this.m,this.bossGroundRadius)
@@ -528,7 +629,12 @@ export class Battle {
       }
     }
     if(!this.guard) this.missJustGuard()
-    if(this.playerState==='skill' && mimic) {
+    if(this.playerState==='skill' && this.sniper) {
+      const travel=Math.min(dt,Math.max(0,sniper.stepDuration-this.pt+dt))
+      this.moveEntity(this.p,this.skillDirection,travel*sniper.stepDistance/sniper.stepDuration*this.movementPenalty,.44,this.m,this.bossGroundRadius)
+      this.playerYaw=angle
+      pose='run'; phase=0
+    } else if(this.playerState==='skill' && mimic) {
       pose='swing'
       phase=3*clamp(this.pt/mimicCastDuration,0,1)
     } else if (this.playerState==='skill') {
@@ -541,7 +647,29 @@ export class Battle {
         if(this.pt>=windup && this.pt-dt<windup) this.fx.sound('sword-light',this.p)
       }
     }
-    if (this.playerState==='charge') {
+    if(this.playerState==='charge' && this.naganotama) {
+      this.playerYaw+=(this.lock?wrap(angle-this.playerYaw):0)*Math.min(1,14*dt)
+      this.chargeValue=clamp(this.pt/tama.beamTime,0,1)
+      this.moveEntity(this.p,dir,this.weapon.walk*.55*this.walkingScale*this.movementPenalty*dt,.44,this.m,this.bossGroundRadius)
+      pose='charge'
+      if(!input.held('attack') || this.pt>=tama.beamTime+.7) {
+        const start=this.tamaOrigin.copy(this.p); start.y+=1.37
+        const direction=this.tamaHeading
+        if(this.lock || extraTarget) {
+          const aim=extraTarget??this.targetingPointFor(this.aimedMonster)
+          direction.subVectors(aim,start).normalize()
+        } else forward(this.playerYaw,direction)
+        this.tamaBeam={ratio:this.chargeValue,end:new Vector3().copy(start).addScaledVector(direction,tama.beamRange)}
+        this.setPlayer('swing')
+      }
+    } else if(this.playerState==='charge' && this.sniper) {
+      if(magnitude>0) this.pt=Math.min(this.pt,sniper.fullTime-sniper.braceTime)
+      this.chargeValue=sniperChargeRatio(this.pt)
+      this.playerYaw=angle
+      this.moveEntity(this.p,dir,dt*sniper.chargeWalk*this.walkingScale*this.movementPenalty,.44,this.m,this.bossGroundRadius)
+      pose='charge'; phase=this.chargeValue
+      if (releasedCharge || !input.held('charge') || this.pt>=sniper.autoReleaseTime) this.queueSniperShot(this.chargeValue,false)
+    } else if (this.playerState==='charge') {
       const charge=mimic?mimicCharge:this.prankster ? (this.prankster.mark?.quickCharge?quickHeavyPellet:heavyPellet) : greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
       this.playerYaw += wrap(angle-this.playerYaw)*dt*(this.lock?10:2.5)
@@ -553,7 +681,13 @@ export class Battle {
         this.beginSwing(3,true)
       }
     }
-    if (this.playerState==='swing') {
+    if(this.playerState==='swing' && this.naganotama) {
+      pose='swing'
+      if(this.pt>=tama.beamRecovery) {this.setPlayer('free');pose='idle'}
+    } else if(this.playerState==='swing' && this.sniper) {
+      pose='swing'; phase=1+Math.min(2,this.pt/this.sniperRecovery*2)
+      if(this.pt>=this.sniperRecovery) { this.setPlayer('free'); pose='idle' }
+    } else if (this.playerState==='swing') {
       pose='swing'
       const s=this.strike, duration=s.windup+s.active+s.recovery
       if (this.pt >= s.windup && this.pt - dt < s.windup) {
@@ -602,6 +736,11 @@ export class Battle {
       if (phase>=1) this.setPlayer(pose==='down'?'rise':'free')
     }
     this.orientPlayerModel(pose,dir,dt)
+    if(this.naganotama) {
+      this.hunter.poseNaganotama(dt,pose==='charge'||pose==='swing'?'beam':pose==='hit'||pose==='down'?'hurt':'float',
+        pose==='swing'?Math.max(0,.65-this.pt*2.4):this.chargeValue,magnitude)
+      return
+    }
     if(magic) {
       const hopProgress=clamp(this.pt/emberHop.moveDuration,0,1)
       this.flareModel!.root.position.y=this.playerState==='skill' ? .32*Math.sin(Math.PI*hopProgress) : 0
@@ -640,8 +779,8 @@ export class Battle {
       }
       return
     }
-    if (this.hunter.pose(pose,phase,dt,this.combo,magnitude,this.dodgeBack,this.playerState==='skill')) this.fx.sound('footstep',this.p,.75+.25*magnitude)
-    if(mimic) return
+    if (this.hunter.pose(pose,phase,dt,this.combo,this.sniper && this.playerState==='skill'?1:magnitude,this.dodgeBack,this.playerState==='skill')) this.fx.sound('footstep',this.p,.75+.25*magnitude)
+    if(mimic || this.sniper) return
     this.previousA.copy(this.bladeA); this.previousB.copy(this.bladeB)
     this.hunter.blade(this.bladeA,this.bladeB)
     if (!this.prankster && pose==='swing' && phase>.98 && phase<1.99) {
@@ -734,6 +873,181 @@ export class Battle {
 
   acceptsFirecracker(target:MonsterModel) {
     return target!==this.monster || this.acceptBossDamage()
+  }
+
+  private resetTama() {
+    this.tamaZone=undefined
+    this.tamaBeam=undefined
+    this.tamaHold=this.tamaStepLeft=this.tamaSpentUntil=this.tamaReadyAt=0
+    this.tamaPressReady=true
+    this.tamaVisual?.hide()
+  }
+
+  private updateTamaChannel(dt:number,input:BattleInput,dir:Vector3,magnitude:number,angle:number) {
+    if(this.tamaFatigue>1e-8) {
+      input.clearCombatBuffer()
+      input.take('guard'); input.take('skill'); input.take('potion')
+      this.hunter.poseNaganotama(dt,'spent',0,0)
+      return true
+    }
+    const held=input.held('skill')
+    if(!held) {this.tamaPressReady=true;this.tamaHold=0}
+    if(this.tamaZone?.follows && (!held || this.playerState!=='free')) {
+      this.tamaZone.follows=false
+      this.tamaStepLeft=0
+      input.clearCombatBuffer()
+    }
+    if(held && this.tamaPressReady && !this.tamaZone && !this.tamaFieldCooldown && this.playerState==='free' && !input.held('guard')) {
+      this.tamaHold+=dt
+      if(this.tamaHold+1e-8>=tama.hold && this.useStamina(tama.fieldCost)) {
+        this.tamaZone={center:this.p.clone(),start:this.elapsed,tick:this.elapsed+tama.tick,follows:true,usedStep:false}
+        this.tamaPressReady=false
+        this.tamaHold=0
+        this.tamaReadyAt=this.elapsed+tama.cooldown
+        this.fx.sound('magic-charge',this.p)
+      }
+    } else this.tamaHold=0
+    const field=this.tamaZone
+    if(!field?.follows) return false
+    if(input.take('dodge') && !this.dodgeLockSeconds && !field.usedStep && this.useStamina(tama.stepCost)) {
+      field.usedStep=true
+      this.tamaStepLeft=tama.stepDuration
+      if(magnitude>.15) this.tamaHeading.copy(dir).normalize()
+      else forward(this.playerYaw,this.tamaHeading)
+      this.fx.ring(this.p,.25,1.4,.28,tama.color)
+      this.fx.burst(this.p,tama.color,false,.55)
+    }
+    input.clearCombatBuffer()
+    input.take('guard'); input.take('skill')
+    if(this.tamaStepLeft>0) {
+      const step=Math.min(dt,this.tamaStepLeft)
+      this.moveEntity(this.p,this.tamaHeading,step*tama.stepDistance/tama.stepDuration*this.movementPenalty,.44,this.m,this.bossGroundRadius)
+      this.tamaStepLeft-=step
+    } else this.moveEntity(this.p,dir,this.weapon.walk*tama.walkScale*this.walkingScale*this.movementPenalty*dt,.44,this.m,this.bossGroundRadius)
+    if(this.lock || magnitude>0) this.playerYaw+=wrap((this.lock?angle:Math.atan2(dir.x,dir.z))-this.playerYaw)*Math.min(1,dt*16)
+    this.hunter.root.rotation.y=this.playerYaw
+    this.hunter.poseNaganotama(dt,'field',0,magnitude)
+    field.center.copy(this.p)
+    return true
+  }
+
+  private updateTamaDamage(){
+    const beam=this.tamaBeam
+    this.tamaBeam=undefined
+    if(this.outcome) { this.tamaVisual?.hide(); return }
+    if(beam){
+      const start=this.tamaOrigin
+      this.fx.pellet(start,beam.end,beam.ratio>=.65,tama.blastColor)
+      this.fx.sound('beam-release',start)
+      const volume:HitVolume=(center,r)=>pointSegmentSquared(center,start,beam.end)/(r+(beam.ratio>=.65?.24:.10))**2
+      this.tamaStrike(volume,Math.round(tama.beamMin+(tama.beamMax-tama.beamMin)*beam.ratio**1.25),'眼鏡光線',tama.blastColor)
+    }
+    const field=this.tamaZone
+    if(!field || this.outcome) { this.tamaVisual?.hide(); return }
+    if(field.follows && this.playerState!=='free') {
+      field.follows=false
+      this.tamaStepLeft=0
+    }
+    const left=this.tamaFieldSeconds
+    const radius=tama.finalRadius+(tama.radius-tama.finalRadius)*clamp(left/tama.duration,0,1)
+    const area=(size:number):HitVolume=> center=> flatDistance(center,field.center)**2/(size*size)
+    if(left<=1e-8) {
+      this.tamaVisual?.hide()
+      this.tamaZone=undefined
+      this.tamaHold=this.tamaStepLeft=0
+      this.tamaSpentUntil=this.elapsed+tama.fatigue
+      this.guard=false
+      this.missJustGuard()
+      this.controls?.clearCombatBuffer()
+      if(['free','swing','charge','dodge','drink'].includes(this.playerState)) this.setPlayer('free')
+      this.hunter.poseNaganotama(1/60,'spent',0,0)
+      this.fx.ring(field.center,.32,tama.blastRadius,.47,tama.blastColor)
+      this.fx.ring(field.center,tama.blastRadius,tama.blastRadius,.30,tama.color)
+      this.fx.burst(field.center,tama.blastColor,true,1.7)
+      this.fx.sound('beam-release',field.center,1)
+      this.tamaStrike(area(tama.blastRadius),tama.blastDamage,'劇毒爆発',tama.blastColor,false,field.center,tama.blastRadius)
+    } else {
+      this.tamaVisual?.show(field.center,radius,left)
+      if(this.elapsed+1e-8>=field.tick) {
+        field.tick+=tama.tick
+        this.tamaStrike(area(radius),tama.poisonDamage,'劇毒',tama.color,true,field.center,radius)
+      }
+    }
+  }
+
+  private tamaStrike(volume:HitVolume,damage:number,label:string,color:number,periodic=false,center?:Vector3,radius=0){
+    if(this.outcome) return
+    const hits=new Set<object>()
+    for(const target of this.reticleTargets) {
+      if(this.outcome || center && flatDistance(center,target.root.position)>radius) continue
+      const test:HitVolume=center?()=>0:volume
+      if(target===this.monster && this.usesPrimaryHurtbox) {
+        const part=center?target.parts[0]:this.findStrike(target,test)
+        if(part && this.acceptBossDamage()) this.applyMonsterHit(part,damage,label,color,periodic?0:.24,Infinity,periodic)
+      } else this.strikeSecondary(damage,test,true,hits,label,{target,precision:true,periodic,onDamage:()=>{}})
+    }
+  }
+
+  private get sniperRecovery() { return this.sniperQuick ? sniper.quickRecovery : sniper.recovery }
+
+  private beginSniperStep(dir:Vector3,magnitude:number) {
+    if(!this.useStamina(sniper.stepCost)) return
+    this.sniperRetained=this.playerState==='charge'?Math.min(this.pt,sniperChargeTime(sniper.retained)):0
+    this.skillReadyAt=this.elapsed+sniper.stepCooldown
+    if(magnitude>0) this.skillDirection.copy(dir).normalize()
+    else forward(yawTo(this.p,this.lockTarget),this.skillDirection).negate()
+    this.setPlayer('skill')
+    this.fx.sound('dodge',this.p)
+    this.fx.ring(this.p,.28,1.55,.48,sniper.color)
+  }
+
+  private updateSniperReload(dt:number,input:BattleInput) {
+    input.clearCombatBuffer()
+    input.take('skill')
+    this.hunter.pose('idle',this.sniperReloadProgress,dt,0,0,false,false,true)
+    if(this.pt+1e-9<sniper.manualReloadTime) return
+    this.sniperChamberEmpty=false
+    this.fx.sound('metal-swipe',this.p,.65)
+    this.setPlayer('free')
+  }
+
+  private queueSniperShot(charge:number,quick:boolean) {
+    this.sniperPending={target:this.aimedMonster,charge,quick}
+    this.sniperQuick=quick
+    if(!quick) {
+      this.sniperChamberEmpty=true
+      this.sniperReadyAt=this.elapsed+sniperReloadTime(charge)
+    }
+    this.playerYaw=yawTo(this.p,this.lockTarget)
+    this.setPlayer('swing')
+  }
+
+  private fireSniper() {
+    const shot=this.sniperPending
+    this.sniperPending=undefined
+    if(!shot || this.outcome || !this.reticleTargets.includes(shot.target)) return
+    const start=this.hunter.sniperMuzzle(this.sniperStart)
+    const aim=this.targetingPointFor(shot.target)
+    const {chance,damage}=sniperShot(shot.charge)
+    const hit=shot.quick || shot.charge>=1 || Math.random()<chance
+    const end=this.sniperEnd.copy(aim)
+    if(!hit) end.addScaledVector(forward(this.playerYaw+Math.PI*.5,this.delta),3.1).y+=1.1
+    this.fx.pellet(start,end,shot.charge>=.75,sniper.color)
+    this.fx.sound(shot.charge>=.75?'metal-swipe':'magic-shot',start)
+    this.fx.burst(start,sniper.color,false,.28)
+    const label=shot.quick?'速射':'見極めショット'
+    if(!hit) { this.fx.miss(aim,label); return }
+    const volume:HitVolume=(center,radius)=>center.distanceToSquared(aim)/Math.max(.05,radius)**2
+    const part=this.findStrike(shot.target,volume)
+    if(!part || !this.acceptsFirecracker(shot.target)) return
+    const scaled=Math.round((shot.quick?sniper.quickDamage:damage)*sniperDistanceScale(flatDistance(this.p,shot.target.root.position)))
+    if(shot.target===this.monster && this.usesPrimaryHurtbox) {
+      this.applyMonsterHit(part,scaled,label,sniper.color,.22,1000)
+    } else {
+      const multi=!this.usesPrimaryHurtbox
+      this.strikeSecondary(multi?scaled:scaled/part.config.multiplier,volume,true,new Set(),label,
+        {target:shot.target,precision:multi,onDamage:()=>{}})
+    }
   }
 
   private firePellet(prankster:PranksterCombat) {
@@ -1051,22 +1365,23 @@ export class Battle {
     this.applyMonsterHit(best,damage)
   }
 
-  private applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1) {
-    damage=this.preserveBossHealth(this.bossPartDamage(best,damage))
+  private applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1,maxDamage=Infinity,periodic=false) {
+    damage=this.preserveBossHealth(Math.min(maxDamage,this.bossPartDamage(best,damage)))
     if(damage<=0) return 0
     const dealt=Math.min(this.bossHp,damage)
     this.bossHp=Math.max(0,this.bossHp-damage)
     const stagger=damage*best.config.stagger*staggerScale
     this.poise+=stagger
     if (best.config.bone===this.monster.data.rig?.leftLeg || best.config.bone===this.monster.data.rig?.rightLeg) this.legDamage+=stagger
-    this.fx.hit(best.center,damage,name,color,damage>=88,false,
+    if(periodic) this.fx.damageTick(best.center,damage,name)
+    else this.fx.hit(best.center,damage,name,color,damage>=88,false,
       staggerScale < 1 ? 'magic-hit' : this.monster.data.metallic ? 'hit-armor' : 'hit-flesh')
     this.onBossHit(staggerScale<1,dealt,best)
     if (this.bossHp===0) {
       this.controls?.clearCombatBuffer()
       this.setBoss('defeat'); this.outcome='victory'; this.callout='討伐完了'; return dealt
     }
-    if (!this.canInterruptBoss() || this.bossState==='fall' || this.bossState==='stagger' || this.bossState==='rage') return dealt
+    if (periodic || !this.canInterruptBoss() || this.bossState==='fall' || this.bossState==='stagger' || this.bossState==='rage') return dealt
     if (this.recentlyStaggered<=0 && (this.legDamage>=this.monster.data.ai.topple || this.poise>=this.monster.data.ai.topple*1.4)) {
       this.legDamage=this.poise=0; this.recentlyStaggered=4.5
       this.setBoss('fall'); this.callout='転倒 · 大きな隙'
@@ -1162,7 +1477,7 @@ export class Battle {
       case 'turn':
       case 'approach': {
         this.callout=''
-        const next=this.chooseAttack(dist,offset)
+        const next=this.mayStartAttack?this.chooseAttack(dist,offset):undefined
         if (next) { this.beginAttack(next); break }
         turn(data.ai.turnSpeed*tempo)
         if (offset>.52) {
@@ -1355,6 +1670,7 @@ export class Battle {
     const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
     const damage=statusExpiry?a.damage:precise?Math.max(1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     this.hp=Math.max(0,this.hp-damage)
+    if(damage>0 && this.sniperReloading && a.lightReaction?.stun===0) this.setPlayer('free')
     if(!statusExpiry || a.lightReaction?.immunity!==0)
       this.immune=guarded?.28:a.knockdown?1.27:(a.lightReaction?.immunity??.56)
     if(guardBreak || !guarded && a.lightReaction?.stun!==0) {
