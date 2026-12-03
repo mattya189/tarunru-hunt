@@ -463,7 +463,9 @@ export class Interface {
         this.panel.innerHTML=`<div class="result-heading"><p class="eyebrow">緊急報告 · エクストラクエスト ★4</p>
           <h2>${dark?'闇堕ちフレア出現':'歴戦のレボテンシ出現'}</h2><p class="result-record">${state.guildResult??''}</p></div>
           <p>${dark?'街中の川':'夕凪の石浜'}に出撃。体力・スタミナ・回復薬は全快。<br>出現1回につき挑戦は一度。${dark?'見送った場合や敗北後は「魔の手が迫る」を再クリアして出現を待とう。':'敗北や途中離脱後は、MR1緊急クエストをクリアして再出現を待とう。'}</p>
-          <div class="menu-actions compact-actions">${button('extra-accept','今すぐ挑戦',true)}${button('extra-decline','見送る')}</div>`
+          <div class="menu-actions compact-actions">${button('extra-accept','今すぐ挑戦',true)}${button('extra-decline','見送る')}</div>
+          ${ranked?'<div id="ranking-result"></div>':''}`
+        if(ranked) void this.showRankingResult(select('ranking-result'),run,result)
         return
       }
       const difference=clear?.previousBest===undefined?undefined:clear.time-clear.previousBest
