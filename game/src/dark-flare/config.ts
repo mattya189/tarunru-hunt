@@ -17,6 +17,10 @@ export const darkFlare:MonsterData={
   ai:{wake:55,turnSpeed:6,stagger:Infinity,topple:Infinity,enabledAttacks:[]},
   rage:{hpRatio:.25,speed:1.12,tempo:1.16,chainDelay:0},
 }
+export const darkFlareOnslaught:MonsterData={...darkFlare,id:'dark-flare-onslaught'}
+export const isDarkFlare=(data:MonsterData)=>data.id===darkFlare.id||data.id===darkFlareOnslaught.id
+export const darkFlareExtraChance=.40
+export const rollDarkFlareExtra=(random=Math.random)=>random()<darkFlareExtraChance
 export const darkFlareSummons=[kabamagia,pou,variant,kouencho,tarunruVariant,tidebeast].map((base,i)=>({
   ...base,hp:[660,280,550,460,620,520][i],
   ...(base.id===pou.id?{scale:.60,radius:.54,parts:base.parts.map(part=>({...part,radius:part.radius*1.45}))}:{}),

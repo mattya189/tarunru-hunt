@@ -11,13 +11,12 @@ export type GuildQuest = {
   recommended?: HunterId
   note: string
   emergency?: true
-  extraAfter?: string
   promotion?: Rank
   report?: string
 }
 
 function request(rank:Rank, boss:string, title:string, brief:readonly string[], recommended:HunterId|undefined, note:string,
-  options:Pick<GuildQuest,'emergency'|'extraAfter'|'promotion'|'report'> & {savedId?:string}={}):GuildQuest {
+  options:Pick<GuildQuest,'emergency'|'promotion'|'report'> & {savedId?:string}={}):GuildQuest {
   const hunt=quests.find(quest=>quest.monster.id===boss && !quest.event)
   if(!hunt) throw new Error(`Unknown guild hunt: ${boss}`)
   const {savedId, ...progression}=options
@@ -171,10 +170,6 @@ export const guildStories:readonly GuildStory[] = [{
       'いつもより強大な反応を検知した',
       'このままだととても恐ろしいことが起きそうから倒しに行きます',
     ],undefined,'紫の攻撃はガードして紫晶にひびを入れよう。',{savedId:'earth_invasion_008',emergency:true}),
-    request(2,'earth-dark-flare','封印の先の黒い炎',[
-      'ガルドハンドの奥で、フレアに似た魔力を検知した。だが炎の色が違う。',
-      '呼び出された怪物が残っている間は本体に攻撃が通らない。召喚獣から倒してくれ。',
-    ],undefined,'バリア中もフレアの攻撃は止まらない。召喚獣2体を倒してから本体を狙おう。',{savedId:'earth_invasion_009',extraAfter:'earth_invasion_008'}),
   ],
 }]
 
@@ -210,12 +205,12 @@ export function readGuildProgress(story=guildStories[0]): GuildProgress {
 
 export function keyCompletion(rank:number, progress:GuildProgress, story=guildStories[0]) {
   const keysRequired=story.requiredNormalClears??defaultKeysRequired
-  const cleared=story.quests.filter(quest=>quest.rank===rank && !quest.emergency && !quest.extraAfter && progress.cleared.includes(quest.id)).length
+  const cleared=story.quests.filter(quest=>quest.rank===rank && !quest.emergency && progress.cleared.includes(quest.id)).length
   return {cleared:Math.min(cleared,keysRequired),total:keysRequired,complete:cleared>=keysRequired}
 }
 
 export function guildQuestAvailable(quest:GuildQuest, progress:GuildProgress, story=guildStories[0]) {
-  return quest.rank<=progress.rank && (!quest.extraAfter || progress.cleared.includes(quest.extraAfter)) && (!quest.emergency || progress.cleared.includes(quest.id) || keyCompletion(quest.rank,progress,story).complete)
+  return quest.rank<=progress.rank && (!quest.emergency || progress.cleared.includes(quest.id) || keyCompletion(quest.rank,progress,story).complete)
 }
 
 export function clearGuildQuest(quest:GuildQuest, progress:GuildProgress, story=guildStories[0]) {

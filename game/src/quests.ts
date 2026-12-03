@@ -1,4 +1,4 @@
-import { darkFlare, darkFlareMoves } from './dark-flare/config'
+import { darkFlare, darkFlareMoves, darkFlareOnslaught } from './dark-flare/config'
 import { earthKabaWaves } from './kabamagia/earth-waves'
 import { summitTrio } from './summit-trio/config'
 import { dosPou, earthDosPou, pouMoves } from './dos-pou/config'
@@ -39,6 +39,7 @@ interface HuntQuest {
   name: string
   difficulty: Difficulty
   event?: true
+  extraOnly?: true
   clearCondition?: string
   eventModifier?: string
   briefing?: string
@@ -70,7 +71,20 @@ export const summitTrioQuest:HuntQuest={
     '走る先に泥弾が落ちる。泥を避け、泥力を溜め始めたらカバマジアへの攻撃で削ろう。',
   ],
 }
-export const onslaughtQuests: readonly HuntQuest[] = [veteranQuest,summitTrioQuest]
+export const darkFlareExtraQuest:HuntQuest={
+  monster:darkFlare,name:'封印の先の黒い炎',difficulty:4,icon:'dark-flare',extraOnly:true,
+  targets:['闇堕ちフレアと召喚モンスター6体'],clearCondition:'闇堕ちフレアと召喚モンスター6体の討伐',
+  attacks:Object.values(darkFlareMoves).map(move=>move.label).join('、'),
+  advice:['75％・50％・25％で2体ずつ召喚。両方倒すとバリアが解ける。25％で怒り状態になる。'],
+}
+export const darkFlareOnslaughtQuest:HuntQuest={
+  ...darkFlareExtraQuest,monster:darkFlareOnslaught,name:'闇堕ちフレア',extraOnly:undefined,
+}
+export const onslaughtQuests: readonly HuntQuest[] = [veteranQuest,summitTrioQuest,darkFlareOnslaughtQuest]
+export const isRankedQuest=(quest:HuntQuest)=>!quest.event&&!quest.extraOnly
+export const onslaughtUnlocked=(quest:HuntQuest,veteranWon:boolean,darkFlareWon:boolean)=>
+  quest===darkFlareOnslaughtQuest?darkFlareWon:veteranWon
+
 
 export const earthGanmelTrio:MonsterData={
   ...ganmel,id:'earth-ganmel-trio',fieldId:'FIELD_007',
@@ -125,12 +139,7 @@ export const quests: readonly HuntQuest[] = [
     attacks:Object.values(galdhandMoves).map(move=>move.label).join('、'),
     advice:['紫の攻撃を2回ガードしてダウンを取ったら手首の紫晶を狙おう。赤い握り潰しは横へ。'],
   },
-  {
-    monster:darkFlare,name:'封印の先の黒い炎',difficulty:4,icon:'dark-flare',
-    targets:['闇堕ちフレアと召喚モンスター6体'],clearCondition:'闇堕ちフレアと召喚モンスター6体の討伐',
-    attacks:Object.values(darkFlareMoves).map(move=>move.label).join('、'),
-    advice:['75％・50％・25％で2体ずつ召喚。両方倒すとバリアが解ける。25％で怒り状態になる。'],
-  },
+
   {
     monster: sabottenanbon, name: 'サボッテンアンボン（通常）', difficulty: 1, icon: 'sabottenanbon',
     attacks: '三連棘、正面ブレス、回転ブレスと棘の一斉爆発',
@@ -366,5 +375,6 @@ export function questIcons(quest:HuntQuest) {
 
 export function monsterIcon(monster: MonsterData) {
   if (monster.id === veteran.id) return iconUrl(veteranQuest.icon)
+  if (monster.id === darkFlare.id || monster.id === darkFlareOnslaught.id) return iconUrl(darkFlareExtraQuest.icon)
   return iconUrl(quests.find(quest => quest.monster.id === monster.id)?.icon ?? monster.id)
 }

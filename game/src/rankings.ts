@@ -4,8 +4,8 @@ const apiKey='sb_publishable_DFU6z0RkXapoX8w_K_UnaQ_dPIDQTze'
 const playerKey='shiosai-ranking-player'
 let player:string|undefined
 
-export const rankedHunters = ['greatsword','flare','reaper','mimic','prankster'] as const
-export const playableHunters = [...rankedHunters,'sniper','naganotama'] as const
+export const rankedHunters = ['greatsword','flare','reaper','mimic','prankster','sniper','naganotama'] as const
+export const playableHunters = rankedHunters
 export type HunterId = typeof playableHunters[number]
 
 export interface RankingEntry {nickname:string; time_ms:number}

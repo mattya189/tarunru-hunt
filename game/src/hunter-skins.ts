@@ -20,6 +20,7 @@ function readClears():string[] {
 }
 
 const clears=new Set(readClears())
+export const darkFlareWon=()=>clears.has('earth-dark-flare')
 export const skinReward=(questId:string)=>hunterSkins.find(skin=>skin.unlock.questId===questId)
 export const skinUnlocked=(skin:HunterSkin)=>!!skin.unlock.questId && clears.has(skin.unlock.questId)
 

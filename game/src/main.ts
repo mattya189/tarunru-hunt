@@ -2,7 +2,7 @@ import { huntMovies } from './movies/catalog'
 import { loadMovie, type MovieReplay } from './movies/replay'
 import { DosPouBattle } from './dos-pou/battle'
 import { DarkFlareBattle, DarkFlareBoss, SummonedPouBattle } from './dark-flare/battle'
-import { darkFlare, darkFlareSummons } from './dark-flare/config'
+import { darkFlare, darkFlareSummons, isDarkFlare, rollDarkFlareExtra } from './dark-flare/config'
 import { isDosPou } from './dos-pou/config'
 import { MultiBattle } from './multi-battle'
 import { voiceCues as curseVoices } from './utsumania/voices'
@@ -36,7 +36,7 @@ import { summitKabamagia, summitShikouki, summitTrio, summitWanda } from './summ
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { defaultFieldId, fieldFor, type FieldId } from './fields'
-import { earthGanmelTrio, onslaughtQuests, quests } from './quests'
+import { earthGanmelTrio, onslaughtQuests, onslaughtUnlocked, quests } from './quests'
 import { earthTarunruDuo, earthTarunruMember, EarthTarunruDuoBattle } from './earth-tarunru-duo'
 import { isTarunruVariant } from './starfell/config'
 import { StarfellBattle } from './starfell/battle'
@@ -47,7 +47,7 @@ import { loadMeganesama } from './mimic/meganesama'
 import { ReaperModel } from './reaper/model'
 import { HunterModel } from './hunter'
 import { hunterUnlockHint, isHunterId } from './hunter-selection'
-import { clearEvent, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
+import { clearEvent, darkFlareWon, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
 import { Controls } from './input'
 import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
@@ -124,9 +124,14 @@ let storyIndex=0
 const earthStory=()=>guildStory?.id==='earth-invasion'
 let guildQuest:GuildQuest|undefined
 let guildResult=''
-let extraOffer:string|undefined
-let extraHunt=false
-const selectedOnslaught=()=>onslaughtQuests.some(quest=>quest.monster.id===selectedMonster.id)
+type ExtraOffer={kind:'veteran';token:string}|{kind:'dark-flare'}
+let extraOffer:ExtraOffer|undefined
+let extraHunt:ExtraOffer['kind']|undefined
+const selectedOnslaught=()=>onslaughtQuests.find(quest=>quest.monster.id===selectedMonster.id)
+const onslaughtReady=()=>{
+  const quest=selectedOnslaught()
+  return !!quest && onslaughtUnlocked(quest,extraQuestWon(),darkFlareWon())
+}
 let handledEventVictory=false
 const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
 let equippedSkin=savedSkin()
@@ -216,10 +221,9 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   targeting.clear()
   if(battle) battle.setSceneModelsVisible(next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings')
   joystickEditor.close()
-  const rankingMenu=next==='rankings'||next==='boss-rankings'
   const titleRanking=next==='rankings'&&rankingFrom==='title'
-  const shownHunter=rankingMenu&&(titleRanking||selectedHunter==='sniper'||selectedHunter==='naganotama')?'greatsword':selectedHunter
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,extraOffered:!!extraOffer,extraHunt,extraWon:extraQuestWon()})
+  const shownHunter=titleRanking?'greatsword':selectedHunter
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon()})
   if (next==='layout') {
     targeting.renderPreview()
     controlsLayout.open()
@@ -309,8 +313,8 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     battles.set(key,encounter)
     return encounter
   }
-  if(data.id===darkFlare.id) {
-    const [models]=await Promise.all([Promise.all([darkFlare,...darkFlareSummons].map(config=>MonsterModel.load(config))),fieldReady])
+  if(isDarkFlare(data)) {
+    const [models]=await Promise.all([Promise.all([data,...darkFlareSummons].map(config=>MonsterModel.load(config))),fieldReady])
     const [core,hippo,pou,wing,bird,variantBeast,beast]=models
     const args=[hunter,field,fx,greatsword] as const
     const mage=new DarkFlareBoss(core,...args)
@@ -466,7 +470,7 @@ function chooseHunter(value:string) {
 }
 function chooseSpecialQuest(id:string) {
   if(!landscape.matches) return
-  const available=screen==='onslaughts' && extraQuestWon()?onslaughtQuests:
+  const available=screen==='onslaughts'?onslaughtQuests.filter(q=>onslaughtUnlocked(q,extraQuestWon(),darkFlareWon())):
     screen==='events'?quests.filter(quest=>quest.event):[]
   const quest=available.find(candidate=>candidate.monster.id===id)
   if(!quest) return
@@ -586,11 +590,11 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     extraHunt || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
   if(hunterUnlockHint(hunterId,storyProgress(guildStory,guildProgress))) return
-  const pendingExtra=mode==='extra'?guildQuest:undefined
-  if(!guildQuest && selectedOnslaught() && !extraQuestWon()) return
+  const pendingExtra=mode==='extra'?offer:undefined
+  if(!guildQuest && selectedOnslaught() && !onslaughtReady()) return
   if(pendingExtra) {
-    selectedMonster=veteran
-    ui.selectMonster(veteran)
+    selectedMonster=pendingExtra.kind==='dark-flare'?darkFlare:veteran
+    ui.selectMonster(selectedMonster)
     guildResult=''
   } else if(guildQuest) {
     if(!guildQuestAvailable(guildQuest,guildProgress,guildStory)) return
@@ -634,15 +638,15 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(!isLoading()) return
     if(model){flareModel=model;model.setDarkSkin(!!equippedFlareSkin)}
     if(reaper) reaperModel=reaper
-    if(pendingExtra && offer && !await acceptExtraQuest(offer)) {
-      selectedMonster=pendingExtra.hunt.monster
+    if(pendingExtra?.kind==='veteran' && !await acceptExtraQuest(pendingExtra.token)) {
+      selectedMonster=guildQuest!.hunt.monster
       ui.selectMonster(selectedMonster)
       guildResult='挑戦権を確認できなかった'
       switchTo('victory')
       return
     }
     if(!isLoading()) return
-    extraHunt=!!pendingExtra
+    extraHunt=pendingExtra?.kind
     if(battle!==next) {
       battle.reset()
       battle.selectHunter()
@@ -670,7 +674,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
-    rankingRun=selectedHunter==='sniper'||selectedHunter==='naganotama'||selectedEvent()||extraHunt||earthStory()?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+    rankingRun=selectedEvent()||extraHunt?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
@@ -778,7 +782,7 @@ function leaveExtra() {
     selectedMonster=guildQuest.hunt.monster
     ui.selectMonster(selectedMonster)
   }
-  extraHunt=false
+  extraHunt=undefined
   extraOffer=undefined
 }
 
@@ -867,8 +871,8 @@ function command(action: Command) {
     case 'quest-guide': if(screen==='quest') switchTo('quest-guide'); break
     case 'rankings':
     case 'boss-rankings':
-      if(screen==='title' || screen==='guild' && guildQuest && !earthStory() || screen==='quest' && selectedOnslaught() ||
-        screen==='victory' && !selectedEvent() && !extraHunt && !earthStory()) {
+      if(screen==='title' || screen==='guild' && guildQuest || screen==='quest' && onslaughtReady() ||
+        screen==='victory' && !selectedEvent() && !extraHunt && !extraOffer) {
         rankingFrom=screen
         switchTo(action)
       }
@@ -876,7 +880,7 @@ function command(action: Command) {
     case 'ranking-back': switchTo(rankingFrom); break
     case 'start':
       if((screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress,guildStory)) ||
-        (screen==='quest' && (selectedEvent() || selectedOnslaught() && extraQuestWon()))) openHunterSelection()
+        (screen==='quest' && (selectedEvent() || onslaughtReady()))) openHunterSelection()
       break
     case 'deploy': void startHunt(); break
     case 'retry': void startHunt('retry'); break
@@ -1008,20 +1012,29 @@ function frame(now: number) {
       handledEventVictory=true
     }
     if(battle.outcome==='victory' && extraHunt && !guildResult) {
-      const firstClear=!extraQuestWon()
-      guildResult=rewardExtraQuest()
-        ?firstClear?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'クエストクリア'
-        :'討伐完了 · 称号を保存できなかった'
+      if(extraHunt==='dark-flare') {
+        guildResult=clearEvent(darkFlare.id)
+          ?'討伐成功 · 闇堕ちフレアのスキン獲得 · 絶望襲来 解放'
+          :'クエストクリア'
+      } else {
+        const firstClear=!extraQuestWon()
+        guildResult=rewardExtraQuest()
+          ?firstClear?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'クエストクリア'
+          :'討伐完了 · 称号を保存できなかった'
+      }
     }
     if(battle.outcome==='victory' && guildQuest && !extraHunt && !guildResult) {
       const rank=guildProgress.rank
       const before=storyProgress(guildStory,guildProgress)
       guildProgress=clearGuildQuest(guildQuest,guildProgress,guildStory)
-      const darkSkinEarned=earthStory()&&guildQuest.id==='earth_invasion_009'&&clearEvent(darkFlare.id)
-      if(!earthStory() && guildQuest.rank===1 && guildQuest.emergency) extraOffer=rollExtraQuest()
+      if(earthStory() && guildQuest.id==='earth_invasion_008') {
+        if(rollDarkFlareExtra()) extraOffer={kind:'dark-flare'}
+      } else if(!earthStory() && guildQuest.rank===1 && guildQuest.emergency) {
+        const token=rollExtraQuest()
+        if(token) extraOffer={kind:'veteran',token}
+      }
       guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
       guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
-      if(darkSkinEarned)guildResult+=' · 闇堕ちフレアのスキン獲得'
       const after=storyProgress(guildStory,guildProgress)
       for(const [id,label] of [['prankster','スケベなガキ'],['mimic','ミミック'],['sniper','スナイパー'],['naganotama','長野玉']] as const) {
         if(hunterUnlockHint(id,before) && !hunterUnlockHint(id,after)) guildResult+=` · ${label}解放`

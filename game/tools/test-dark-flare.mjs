@@ -32,9 +32,9 @@ try {
     const load=name=>server.ssrLoadModule('/src/'+name+'.ts')
     const [{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword,greatswordCharge},{Battle},
       D,C,{KabamagiaBattle},{VariantBattle},{KouenchoBattle},{StarfellBattle},{FlareModel},{ReaperModel},{loadMeganesama},
-      {sniper,sniperChargeTime},{naganotama},{playableHunters},{guildStories,guildQuestAvailable},{Group}]=await Promise.all([
+      {sniper,sniperChargeTime},{naganotama},{playableHunters},{Group}]=await Promise.all([
       ...['monster-model','hunter','world','fields','effects','config','battle','dark-flare/battle','dark-flare/config','kabamagia/battle',
-        'revotenshi/variant-battle','kouencho/battle','starfell/battle','flare/model','reaper/model','mimic/meganesama','sniper/combat','naganotama/combat','rankings','guild'].map(load),import('three')])
+        'revotenshi/variant-battle','kouencho/battle','starfell/battle','flare/model','reaper/model','mimic/meganesama','sniper/combat','naganotama/combat','rankings'].map(load),import('three')])
     const arena=new Arena(fieldFor(C.darkFlare.fieldId))
     await arena.prepare()
     const models=await Promise.all([C.darkFlare,...C.darkFlareSummons].map(config=>MonsterModel.load(config)))
@@ -47,9 +47,6 @@ try {
     const b=new D.DarkFlareBattle(core,foes,effects,...args)
     const quiet={take:()=>false,has:()=>false,held:()=>false,updateGestures(){},cancelGestures(){},clearCombatBuffer(){},movement:v=>{v.x=v.y=0},takeChargeCancel:()=>false,takeChargeRelease:()=>false}
     const hit=(m,damage)=>b.strikeWithMagic(p=>p.distanceToSquared(m.parts[0].center)*100,damage)
-    const story=guildStories[1],extra=story.quests.find(q=>q.id==='earth_invasion_009')
-    assert.equal(guildQuestAvailable(extra,{rank:1,cleared:[]},story),false)
-    assert.equal(guildQuestAvailable(extra,{rank:2,cleared:['earth_invasion_008']},story),true)
     for(let phase=1;phase<=3;phase++){
       hit(core.monster,10000)
       assert.equal(core.bossHp,C.darkFlare.hp*(1-phase*.25))

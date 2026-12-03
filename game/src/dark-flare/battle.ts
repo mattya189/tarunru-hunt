@@ -5,7 +5,7 @@ import { GanmelWarnings } from '../ganmel/warnings'
 import { flatDistance,forward,pointSegmentSquared,wrap,yawTo } from '../math'
 import { MultiBattle } from '../multi-battle'
 import { insideLane } from '../wraith/geometry'
-import { darkFlare,darkFlareMoves as moves,darkFlareTuning } from './config'
+import { darkFlareMoves as moves,darkFlareTuning } from './config'
 
 const violet=0xc86aff, scarlet=0xff526e
 type Move=keyof typeof moves
@@ -186,7 +186,7 @@ export class DarkFlareBattle extends MultiBattle {
   private visible=true
   private rosters?: readonly (readonly Battle[])[]
   constructor(boss:DarkFlareBoss,summons:readonly Battle[],private readonly summonEffects:readonly Group[],...context:Context){
-    super([boss,...summons],darkFlare,[[0,-1],[-7,-5],[7,-5],[-7,-5],[7,-5],[-7,-5],[7,-5]],...context)
+    super([boss,...summons],boss.monster.data,[[0,-1],[-7,-5],[7,-5],[-7,-5],[7,-5],[-7,-5],[7,-5]],...context)
     this.rosters=[[boss],[boss,...summons.slice(0,2)],[boss,...summons.slice(2,4)],[boss,...summons.slice(4,6)]]
     this.reset()
   }

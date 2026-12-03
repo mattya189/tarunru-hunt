@@ -1,3 +1,4 @@
+import { isDarkFlare } from './dark-flare/config'
 import { FlareModel, darkFlareMaterial } from './flare/model'
 import { dosPou, isDosPou, pou } from './dos-pou/config'
 import { PouRig, type PouBeat } from './dos-pou/rig'
@@ -86,7 +87,7 @@ export class MonsterModel {
   private contact = new Vector3()
 
   static async load(data: MonsterData) {
-    if(data.id==='earth-dark-flare') {
+    if(isDarkFlare(data)) {
       const asset=await FlareModel.loadAsset()
       const bounds=new Box3().setFromObject(asset.scene)
       const rig=new Group()

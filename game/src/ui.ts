@@ -12,10 +12,10 @@ import { bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './r
 import { clamp } from './math'
 import { UtsumaniaBattle } from './utsumania/battle'
 import { bestClearTime } from './clear-times'
-import { hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
+import { darkFlareWon, hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
 import { mountControlsGuide } from './controls-guide'
-import { difficultyInfo, onslaughtQuests, quests, questIcons } from './quests'
+import { darkFlareExtraQuest, darkFlareOnslaughtQuest, difficultyInfo, isRankedQuest, onslaughtQuests, onslaughtUnlocked, quests, questIcons } from './quests'
 import { listScores, monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
@@ -23,7 +23,7 @@ export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild
 export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:boolean;extraHunt?:boolean;extraWon?:boolean}
+type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
 const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -236,10 +236,14 @@ export class Interface {
     if (screen==='onslaughts') this.panel.innerHTML=`
       <h2>絶望襲来</h2>
       <div class="difficulty-list">
-        ${onslaughtQuests.map(quest=>`<button class="secondary difficulty-button" data-onslaught-quest="${quest.monster.id}" data-difficulty="${quest.difficulty}" ${state.extraWon?'':'disabled'}>
-          <strong>${difficultyInfo[quest.difficulty].name} ${quest.name}</strong>
-          <span>${state.extraWon?fieldFor(quest.monster.fieldId).name:'解放条件：エクストラクエストで歴戦のレボテンシを討伐'}</span>
-        </button>`).join('')}
+        ${onslaughtQuests.map(quest=>{
+          const available=onslaughtUnlocked(quest,!!state.extraWon,darkFlareWon())
+          if(quest===darkFlareOnslaughtQuest&&!available) return '<button class="secondary difficulty-button" data-locked-onslaught disabled><strong>？？？？</strong></button>'
+          return `<button class="secondary difficulty-button" data-onslaught-quest="${quest.monster.id}" data-difficulty="${quest.difficulty}" ${available?'':'disabled'}>
+            <strong>${difficultyInfo[quest.difficulty].name} ${quest.name}</strong>
+            <span>${available?fieldFor(quest.monster.fieldId).name:'解放条件：エクストラクエストで歴戦のレボテンシを討伐'}</span>
+          </button>`
+        }).join('')}
       </div>
       <div class="menu-actions">${button('quest-menu','戻る')}</div>`
     if (screen==='stories') {
@@ -279,8 +283,9 @@ export class Interface {
     }
     const extra=state.extraHunt
     const onslaught=onslaughtQuests.find(quest=>quest.monster.id===this.data.id)
-    const selected=onslaught??quests.find(quest=>quest.monster.id===this.data.id)!
+    const selected=onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id))!
     const event=selected?.event
+    const ranked=!!selected && !extra && isRankedQuest(selected)
     const reward=event?skinReward(selected.monster.id):undefined
     const progress=state.guildProgress??{rank:1,cleared:[]}
     if (screen==='hunters') {
@@ -318,7 +323,6 @@ export class Interface {
       const emergency=available.find(quest=>quest.emergency)
       const emergencyCleared=emergency && progress.cleared.includes(emergency.id)
       const rewardText=(quest:GuildQuest)=>{
-        if(quest.extraAfter) return '闇堕ちフレアのスキン'
         const promotion=promotionRank(quest,story)
         if(promotion) return `MR${promotion}昇格（初回）`
         if(quest.emergency) return earth?'ストーリー進行':'監視塔への道を確保（初回）'
@@ -341,9 +345,10 @@ export class Interface {
         <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · どれか${keys.total}件で緊急解放`:'次の緊急クエストは未追加'}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
         <div class="guild-board">
           <div class="guild-list" data-scroll-key="${scrollKey}" role="group" aria-label="クエスト一覧">
+            ${available.length===0?'<p>このマッチランクのクエストは今後追加予定。</p>':''}
             ${available.map(item=>`<button class="secondary guild-row" data-guild-quest="${item.id}" data-boss="${item.hunt.monster.id}" aria-pressed="${item===quest}">
               <span class="guild-row-heading"><strong>${item.title}</strong><span>${targets(item)}</span>
-                <small>${item.extraAfter?'エクストラ':item.emergency?'緊急':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small></span>
+                <small>${item.emergency?'緊急':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small></span>
               ${icon(item.hunt)}
               <span class="guild-row-record"><span>報酬 ${rewardText(item)}</span><span>自己最速 ${personalBest(item.hunt.monster.id)}</span></span>
             </button>`).join('')}
@@ -365,7 +370,7 @@ export class Interface {
                     ${quest.brief.map(paragraph=>`<p>${paragraph}</p>`).join('')}
                   </div>
               </div>
-              <div class="guild-actions">${earth?'':button('boss-rankings','世界ランキング')}${button('start','キャラ選択へ',true)}</div>`
+              <div class="guild-actions">${button('boss-rankings','世界ランキング')}${button('start','キャラ選択へ',true)}</div>`
               :'<div class="guild-detail-copy"><p>クエストを選ぶと依頼詳細を表示</p></div>'}
           </section>
         </div>`
@@ -379,7 +384,7 @@ export class Interface {
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
           ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
-            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(quest=>!quest.event&&!quest.monster.id.startsWith('earth-')),...onslaughtQuests].map(quest=>
+            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(isRankedQuest),...onslaughtQuests.filter(quest=>quest!==darkFlareOnslaughtQuest||darkFlareWon())].map(quest=>
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
           <span class="player-count-note">${count(selected.monster.id)} · 自分を除く</span>
         </div>
@@ -454,9 +459,10 @@ export class Interface {
     if (screen==='victory' || screen==='failure') {
       const victory=screen==='victory'
       if (victory && state.extraOffered) {
+        const dark=state.extraOffered==='dark-flare'
         this.panel.innerHTML=`<div class="result-heading"><p class="eyebrow">緊急報告 · エクストラクエスト ★4</p>
-          <h2>歴戦のレボテンシ出現</h2><p class="result-record">${state.guildResult??''}</p></div>
-          <p>夕凪の石浜に出撃。体力・スタミナ・回復薬は全快。<br>出現1回につき挑戦は一度。敗北や途中離脱後は、MR1緊急クエストをクリアして再出現を待とう。</p>
+          <h2>${dark?'闇堕ちフレア出現':'歴戦のレボテンシ出現'}</h2><p class="result-record">${state.guildResult??''}</p></div>
+          <p>${dark?'街中の川':'夕凪の石浜'}に出撃。体力・スタミナ・回復薬は全快。<br>出現1回につき挑戦は一度。${dark?'見送った場合や敗北後は「魔の手が迫る」を再クリアして出現を待とう。':'敗北や途中離脱後は、MR1緊急クエストをクリアして再出現を待とう。'}</p>
           <div class="menu-actions compact-actions">${button('extra-accept','今すぐ挑戦',true)}${button('extra-decline','見送る')}</div>`
         return
       }
@@ -470,12 +476,12 @@ export class Interface {
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}
-        ${extra && !victory?'<p class="result-record">歴戦のレボテンシは去った。MR1緊急クエストをクリアして再出現を待とう。</p>':''}
+        ${extra && !victory?`<p class="result-record">${extra==='dark-flare'?'闇堕ちフレアは去った。「魔の手が迫る」を再クリアして出現を待とう。':'歴戦のレボテンシは去った。MR1緊急クエストをクリアして再出現を待とう。'}</p>`:''}
         ${victory && !extra && state.guildQuest?.report?`<p class="result-record">${state.guildQuest.report}</p>`:''}
-        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):onslaught?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&!event&&!extra&&hunter!=='sniper'&&hunter!=='naganotama'&&state.guildStory?.id!=='earth-invasion'?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
-        ${victory&&!event&&!extra&&hunter!=='sniper'&&hunter!=='naganotama'&&state.guildStory?.id!=='earth-invasion'?'<div id="ranking-result"></div>':''}`
+        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):onslaught?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&ranked?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
+        ${victory&&ranked?'<div id="ranking-result"></div>':''}`
     }
-    if (screen==='victory' && !event && !extra && hunter!=='sniper'&&hunter!=='naganotama' && state.guildStory?.id!=='earth-invasion') void this.showRankingResult(select('ranking-result'),run,result)
+    if (screen==='victory' && ranked) void this.showRankingResult(select('ranking-result'),run,result)
     if (screen==='error') {
       this.panel.innerHTML=`<div class="eyebrow">読み込みエラー</div><h2>狩場を開けない</h2><p id="error-detail"></p><div class="menu-actions">${button('refresh','再読み込み',true)}</div>`
       select('error-detail').textContent=error??'読み込みに失敗した。'
