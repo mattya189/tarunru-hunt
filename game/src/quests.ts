@@ -263,7 +263,7 @@ export const quests: readonly HuntQuest[] = [
     ],
   },
   {
-    monster: tarunruVariant, name:'星降る檻', difficulty:3, event:true, icon:'tarunru',
+    monster: tarunruVariant, name:'星降る檻', difficulty:3, event:true, icon:'tarunru-variant',
     targets:[tarunruVariant.name],
     clearCondition:'1体討伐（ランキングなし）',
     briefing:'東京スクランブルからの緊急依頼だ。車が途切れた交差点に光る檻が現れ、その直後に空から石が落ちた。住民は避難済みだが、大通りにタルンルソルクの亜種が居座っている。次の落下が起こる前に討伐してくれ。',
