@@ -1,3 +1,4 @@
+import { publicPremieres } from './movies/premiere'
 import { sniper as sniperConfig, sniperDistanceScale, sniperShot } from './sniper/combat'
 import { huntMovies } from './movies/catalog'
 import { mimicMaxPoints } from './mimic/combat'
@@ -207,8 +208,18 @@ export class Interface {
     if (screen==='title') this.panel.innerHTML=`
       <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
       <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('control-menu','操作配置')}${button('settings','オプション')}${button('movies','ムービー')}</div>`
-    if (screen==='movies') this.panel.innerHTML=`
-      <header class="movies-heading"><div><h2>ムービー</h2><p>絶望襲来「神頂に集う三つの災厄」</p></div>${button('title','戻る')}</header>
+    if (screen==='movies') {
+      const cards=(intro:boolean)=>publicPremieres().filter(movie=>!!movie.bossIds===intro).map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
+          <img src="${import.meta.env.BASE_URL}icons/${movie.icon}.webp" alt="">
+          <span><strong>${movie.title}</strong><small>${movie.note}</small></span>
+        </button>`).join('')
+      this.panel.innerHTML=`
+      <header class="movies-heading"><div><h2>ムービー</h2><p>登場ムービーと討伐リプレイ</p></div>${button('title','戻る')}</header>
+      <p class="movie-note">登場ムービー</p>
+      <div class="movie-list" aria-label="登場ムービー">${cards(true)}</div>
+      <p class="movie-note">地球侵略編・操作キャラの戦闘デモ</p>
+      <div class="movie-list" aria-label="戦闘デモ">${cards(false)}</div>
+      <p class="movie-note">絶望襲来「神頂に集う三つの災厄」</p>
       <div class="movie-list" aria-label="討伐ムービー">
         ${huntMovies.map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
           <img src="${import.meta.env.BASE_URL}hunters/${movie.hunter}.webp" alt="">
@@ -216,6 +227,7 @@ export class Interface {
         </button>`).join('')}
       </div>
       <small class="movie-note">自動操作で収録したクリア重視の実戦リプレイ。</small>`
+    }
     if (screen==='quest-menu') this.panel.innerHTML=`
       <h2>クエスト</h2>
       <div class="difficulty-list quest-modes">

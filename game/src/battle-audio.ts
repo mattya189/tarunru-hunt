@@ -1,13 +1,20 @@
+import { pouVoice, pouVoiceCues } from './dos-pou/voice'
+import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
 import type { MonsterData } from './config'
 const cues = {
-  'utsu-voice-intro':.85,
+  ...Object.fromEntries(pouVoiceCues.map(cue=>[cue,.86])) as Record<typeof pouVoiceCues[number],number>,
+  ...Object.fromEntries(galdhandVoiceCues.map(cue=>[cue,.87])) as Record<typeof galdhandVoiceCues[number],number>,
+  'wraith-voice-intro':.88,'wraith-voice-ambush':.78,'wraith-voice-drop':.79,'wraith-voice-claws':.79,
+  'wraith-voice-ultimate':.86,'wraith-voice-rage':.85,'wraith-voice-defeat':.89,
+  'utsu-voice-dollBreak':.87,
+  'utsu-voice-intro':.94,
   'utsu-voice-leave':.85,
   'utsu-voice-doll':.85,
   'utsu-voice-sweep':.85,
   'utsu-voice-slam':.85,
   'utsu-voice-rage':.85,
   'utsu-voice-diary':.85,
-  'utsu-voice-defeat':.85,
+  'utsu-voice-defeat':.93,
   'utsu-sigh':.52, 'utsu-cloth':.48,
   'sword-light': .61, 'sword-heavy': .72, 'sword-charge': .48, footstep: .31, dodge: .56,
   'guard-raise': .38, 'guard-hit': .79, 'just-guard': .95, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
@@ -58,6 +65,10 @@ type Bus = 'bgm' | 'sfx'
 type Point = { x: number; z: number }
 type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; cue: SoundCue }
 const recordedVoiceGroup = (cue:SoundCue) => {
+  if(cue.startsWith('wraith-voice-')) return 'wraith'
+  if(cue.startsWith('galdhand-voice-')) return 'galdhand'
+  if(cue.startsWith('dos-pou-voice-boss-')) return 'dos-pou-boss'
+  if(cue.startsWith('dos-pou-voice-escort-')) return 'dos-pou-escort'
   if(cue.startsWith('utsu-voice-')) return 'utsumania'
   if(cue.startsWith('tarunru-voice-')) return 'tarunru'
   if(cue.startsWith('kouper-voice-')) return 'kouper'
@@ -68,6 +79,14 @@ const recordedVoiceGroup = (cue:SoundCue) => {
 const playsInFull = (cue:SoundCue) => cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
   || cue==='kouencho-voice-intro' || cue==='kouencho-voice-defeat'
   || cue==='ganmel-voice-intro' || cue==='ganmel-voice-defeat'
+  || cue==='wraith-voice-intro' || cue==='wraith-voice-defeat'
+  || cue==='utsu-voice-intro' || cue==='utsu-voice-defeat'
+  || cue===galdhandVoice.intro || cue===galdhandVoice.defeat
+  || cue===pouVoice.intro || cue===pouVoice.defeat
+export const newMonsterFullVoices:readonly SoundCue[]=[
+  'wraith-voice-intro','wraith-voice-defeat','utsu-voice-intro','utsu-voice-defeat',
+  galdhandVoice.intro,galdhandVoice.defeat,pouVoice.intro,pouVoice.defeat,
+]
 const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
@@ -235,6 +254,7 @@ export class BattleAudio {
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
     const group=recordedVoiceGroup(cue)
+    if(group && !playsInFull(cue) && newMonsterFullVoices.some(item=>recordedVoiceGroup(item)===group && this.isPlaying(item))) return
     if(group) for(const voice of this.voices) {
       if(recordedVoiceGroup(voice.cue)===group && !playsInFull(voice.cue)) this.fade(voice,now)
     }

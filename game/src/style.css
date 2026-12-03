@@ -824,3 +824,12 @@ body[data-screen="movie"] #stick i {
 
 .tama-status .gauge.energy i { background:linear-gradient(90deg,#933cbd,#e0a4ff); }
 #touch .tama-button { border-color:#d388f5; }
+
+#premiere { position:absolute;inset:0;z-index:35;background:#08080b;color:#fff; }
+#premiere video { width:100%;height:100%;object-fit:contain;display:block; }
+#premiere .premiere-top { position:absolute;inset-inline:var(--left) var(--right);top:var(--top);display:flex;justify-content:space-between;align-items:center;gap:12px;pointer-events:none; }
+#premiere-title { margin:0;padding:5px 9px;font-size:clamp(13px,3.7dvh,20px);background:#08080bbf; }
+#premiere button { pointer-events:auto;background:#181820e8;color:#fff;min-height:44px;border:1px solid #fff8;border-radius:5px;padding:6px 12px; }
+#premiere-play { position:absolute;left:50%;top:50%;transform:translate(-50%,-50%); }
+#premiere-status:not(:empty) { position:absolute;bottom:20%;left:50%;transform:translateX(-50%);background:#141422;padding:8px 12px; }
+#premiere-status:empty { display:none; }

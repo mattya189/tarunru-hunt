@@ -1,3 +1,4 @@
+import type { SoundCue } from '../battle-audio'
 import type { MonsterData } from '../config'
 import type { HunterId } from '../rankings'
 
@@ -21,6 +22,12 @@ export const earthWraithTuning={
   hunterDamage:{greatsword:1.05,flare:.74,reaper:1.23,prankster:.682,mimic:.475,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
 }
 export const isWraith=(data:MonsterData)=>data.id===wraith.id || data.id===earthWraith.id
+
+export const wraithVoices = {
+  intro:'wraith-voice-intro', ambush:'wraith-voice-ambush', drop:'wraith-voice-drop',
+  claws:'wraith-voice-claws', ultimate:'wraith-voice-ultimate',
+  rage:'wraith-voice-rage', defeat:'wraith-voice-defeat',
+} as const satisfies Record<string,SoundCue>
 
 export const moves = {
   trail:{label:'霧引き', windup:.72, recovery:.84},

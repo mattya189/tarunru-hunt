@@ -1,3 +1,6 @@
+import { PremierePlayer, premiereForBoss, publicPremieres } from './movies/premiere'
+import { pouVoice, pouVoiceCues } from './dos-pou/voice'
+import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
 import { huntMovies } from './movies/catalog'
 import { loadMovie, type MovieReplay } from './movies/replay'
 import { DosPouBattle } from './dos-pou/battle'
@@ -9,7 +12,7 @@ import { voiceCues as curseVoices } from './utsumania/voices'
 import { UtsumaniaBattle } from './utsumania/battle'
 import { utsumania, dollData, isUtsumania } from './utsumania/config'
 import { WraithBattle } from './wraith/battle'
-import { isWraith } from './wraith/config'
+import { wraithVoices, isWraith } from './wraith/config'
 import { GaldhandBattle } from './galdhand/battle'
 import { isGaldhand } from './galdhand/config'
 import { GanmelBattle } from './ganmel/battle'
@@ -22,7 +25,7 @@ import { ganmel, ganmelVoices } from './ganmel/config'
 import ganmelIntroTimeline from './ganmel/intro-timeline.json'
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, Group, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
-import { BattleAudio, battleTrack } from './battle-audio'
+import { BattleAudio, battleTrack, newMonsterFullVoices } from './battle-audio'
 import { HuntCamera } from './camera'
 import { ContactShadow } from './contact'
 import { ControlLayout } from './control-layout'
@@ -99,6 +102,9 @@ const introTracks: Readonly<Record<string,string>> = {
   [kogobon.id]:'kogobon.mp3',
   [sabottenanbon.id]:'sabottenanbon.mp3',
 }
+const premierePlayer=new PremierePlayer(document.querySelector('#premiere')!,document.querySelector('#premiere-video')!,
+  document.querySelector('#premiere-title')!,document.querySelector('#premiere-close')!,
+  document.querySelector('#premiere-play')!,document.querySelector('#premiere-status')!)
 const joystickPreferences=new JoystickPreferences()
 const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,
   document.querySelector('#stick')!,()=>input.enabled)
@@ -147,7 +153,6 @@ let clearResult: ClearResult | undefined
 let startCuePending=false
 let openingPending: Parameters<BattleAudio['play']>[0] | undefined
 const openingVoices: Readonly<Record<string, { cue: Parameters<BattleAudio['play']>[0]; end: number }>> = {
-  ...(curseVoices.intro?{utsumania:{cue:curseVoices.intro,end:0}}:{}),
   [kouencho.id]: {cue:kouenchoVoices.intro,end:9.42},
   [ganmel.id]: {cue:ganmelVoices.intro,end:ganmelIntroTimeline.openingEnd},
 }
@@ -355,7 +360,7 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
   }
   if(isDosPou(data)) {
     const [pack]=await Promise.all([MonsterModel.loadPouPack(data),fieldReady])
-    const encounter=new DosPouBattle(pack.boss,hunter,field,fx,greatsword,pack.escorts)
+    const encounter=new DosPouBattle(pack.boss,hunter,field,fx,greatsword,pack.escorts,(cue,point)=>fx.sound(cue,point))
     scene.add(encounter.effects)
     battles.set(key,encounter)
     return encounter
@@ -606,8 +611,9 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start(battleTrack(selectedMonster))
+  const premiere=mode!=='retry'?premiereForBoss(selectedMonster.id):undefined
   const intro = mode!=='retry' && introLoaders.has(selectedMonster.id)
-  if (intro) audio.pauseMusic()
+  if (intro||premiere) audio.pauseMusic()
   const trackFile=intro?introTracks[selectedMonster.id]:undefined
   const sfxVolume=audio.volume('sfx')
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
@@ -616,6 +622,9 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     const fieldReady=field.prepare()
     const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
     if(isUtsumania(selectedMonster))voiceCues.push(...Object.values(curseVoices))
+    if(isWraith(selectedMonster))voiceCues.push(...Object.values(wraithVoices))
+    if(isGaldhand(selectedMonster))voiceCues.push(...galdhandVoiceCues)
+    if(isDosPou(selectedMonster))voiceCues.push(...pouVoiceCues)
     if(selectedMonster.rageVoice) voiceCues.push(selectedMonster.rageVoice)
     if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
@@ -670,7 +679,12 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       await renderer.compileAsync(scene,camera.camera)
     }
     let playedOpening=false
-    if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
+    if(premiere) {
+      switchTo('intro')
+      await premierePlayer.show(premiere,false,sfxVolume)
+      if((screen as Screen|null)!=='intro') return
+      switchTo('loading')
+    } else if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
     else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input}})
@@ -680,7 +694,12 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     clearResult=undefined
     handledEventVictory=false
     huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
-    openingPending=playedOpening?undefined:openingVoices[selectedMonster.id]?.cue
+    if(battle instanceof GaldhandBattle) battle.setRecordedVoices(true,true)
+    if(battle instanceof DosPouBattle) battle.markOpeningSpoken()
+    const recordedOpening=isWraith(selectedMonster)?wraithVoices.intro:
+      isUtsumania(selectedMonster)?curseVoices.intro:isGaldhand(selectedMonster)?galdhandVoice.intro:
+      isDosPou(selectedMonster)?pouVoice.intro:undefined
+    openingPending=recordedOpening??(playedOpening?undefined:openingVoices[selectedMonster.id]?.cue)
     startCuePending=true
     switchTo(null)
     ui.status(battle,battle.lock)
@@ -688,6 +707,13 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
 }
 async function watchMovie(id:string) {
   if(screen!=='movies' || !landscape.matches) return
+  const premiere=publicPremieres().find(entry=>entry.id===id)
+  if(premiere){
+    switchTo('intro')
+    await premierePlayer.show(premiere,true,audio.volume('sfx'))
+    if((screen as Screen|null)==='intro') switchTo('movies')
+    return
+  }
   const movie=huntMovies.find(entry=>entry.id===id)
   if(!movie) return
   switchTo('loading')
@@ -910,8 +936,8 @@ function updateViewport() {
     input.enabled=!blocked && screen===null
     accumulator=0
     latest=performance.now()
-    if(blocked) { activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat) }
-    else if(activeIntro && !document.hidden) activeIntro.soundtrack?.play()
+    if(blocked) { premierePlayer.suspend(); activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat) }
+    else if(!document.hidden) { premierePlayer.resume(); activeIntro?.soundtrack?.play() }
     else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
     else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) audio.resume()
   }
@@ -1058,7 +1084,8 @@ function frame(now: number) {
     if(battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
       && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)
       && !audio.isPlaying(kouenchoVoices.intro) && !audio.isPlaying(kouenchoVoices.defeat)
-      && !audio.isPlaying(ganmelVoices.intro) && !audio.isPlaying(ganmelVoices.defeat)) {
+      && !audio.isPlaying(ganmelVoices.intro) && !audio.isPlaying(ganmelVoices.defeat)
+      && !newMonsterFullVoices.some(cue=>audio.isPlaying(cue))) {
       switchTo(battle.outcome)
     }
   } else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) {
@@ -1113,6 +1140,7 @@ function frame(now: number) {
 function fail(error: unknown) {
   console.error(error)
   activeIntro?.finish()
+  premierePlayer.finish()
   activeMovie=undefined
   audio.pauseMusic(); audio.stopEffects()
   screen='error'; input.clear(); input.enabled=false
@@ -1147,8 +1175,9 @@ async function init() {
         if(document.hidden) activeIntro.soundtrack?.pause()
         else if(landscape.matches) activeIntro.soundtrack?.play()
       }
-      if(document.hidden) { audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat) }
+      if(document.hidden) { premierePlayer.suspend(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat) }
       else {
+        if(landscape.matches) premierePlayer.resume()
         if(landscape.matches && (screen===null && !battle.outcome ||
             screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended)) audio.resume()
         void checkForAppUpdate(atTitle)

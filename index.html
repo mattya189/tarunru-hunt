@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-Dj1jKZsu.js"></script>
+  <script type="module" crossorigin src="./assets/index--WgVjpC3.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-BhoUpqGB.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-CjJhbn9N.css">
-  <meta name="game-build" content="mx7n96x9">
+  <link rel="stylesheet" crossorigin href="./assets/index-DbgR84Gc.css">
+  <meta name="game-build" content="mx7nv9cr">
 </head>
 <body>
   <div id="game">
@@ -82,6 +82,12 @@
       <h2 id="monster-intro-name">コウゴボン</h2>
       <button type="button" id="monster-intro-play-sound" hidden>音声つきで再生</button>
       <button type="button" id="monster-intro-skip">スキップ <span aria-hidden="true">››</span></button>
+    </section>
+    <section id="premiere" aria-labelledby="premiere-title" hidden>
+      <video id="premiere-video" playsinline preload="metadata"></video>
+      <div class="premiere-top"><h2 id="premiere-title"></h2><button type="button" id="premiere-close">スキップ</button></div>
+      <button type="button" id="premiere-play" hidden>タップして再生</button>
+      <p id="premiere-status" role="status"></p>
     </section>
     <main id="menu">
       <div class="menu-card" id="panel"></div>

@@ -6,6 +6,7 @@ import type { MonsterModel } from '../monster-model'
 import { GroundWarning } from '../raven/visuals'
 import { dosPou, earthDosPou, earthPouTuning, pouMoves as moves, attackRange as range, rageAt, topple, type PouMove } from './config'
 import type { PouBeat } from './rig'
+import { pouVoice, type PouVoice, type PouVoiceOutput } from './voice'
 
 const amber=0xffaa43, blue=0x66e4ff, red=0xff6337
 const ringRadius=4.65
@@ -37,8 +38,12 @@ export class DosPouBattle extends Battle {
   private readonly secondBall?:Mesh
   private readonly arcs:Line<BufferGeometry,LineBasicMaterial>[]
   private rotation=0
+  private openingSpoken=false
+  private defeatSpoken=false
+  private nextVocalDown=0
+  private escortReplyAt=Infinity
 
-  constructor(monster:MonsterModel,hunter:Battle['hunter'],field:Battle['field'],fx:ConstructorParameters<typeof Battle>[3],weapon:Battle['weapon'],escorts:MonsterModel[]) {
+  constructor(monster:MonsterModel,hunter:Battle['hunter'],field:Battle['field'],fx:ConstructorParameters<typeof Battle>[3],weapon:Battle['weapon'],escorts:MonsterModel[],private readonly voiceOutput?:PouVoiceOutput) {
     super(monster,hunter,field,fx,weapon)
     this.models=[monster,...escorts]
     this.escort=escorts.map(model=>({model,until:0,meter:0,lastHit:-10}))
@@ -79,6 +84,7 @@ export class DosPouBattle extends Battle {
     super.reset()
     if(!this.escort) return
     this.run=undefined
+    this.openingSpoken=this.defeatSpoken=false; this.nextVocalDown=0; this.escortReplyAt=Infinity
     this.sequence=0; this.rotation=0; this.specialAt=14; this.nextAt=2.9; this.rageStart=this.recoil=-10
     this.clearEffects()
     this.escort.forEach((e,i)=>{
@@ -93,7 +99,10 @@ export class DosPouBattle extends Battle {
   override update(...args:Parameters<Battle['update']>) {
     const was=this.outcome
     super.update(...args)
-    if(this.outcome && !was) this.clearEffects()
+    if(this.outcome && !was) {
+      this.clearEffects()
+      if(this.outcome==='victory') this.sayDefeat()
+    }
     if(this.outcome==='victory') this.escort.forEach((e,i)=>{
       const p=e.model.root.position
       const yaw=yawTo(this.m,p)+.14*(i-1.5)
@@ -101,7 +110,22 @@ export class DosPouBattle extends Battle {
     })
   }
 
+  markOpeningSpoken(){this.openingSpoken=true}
+
+  private say(cue:PouVoice, model:MonsterModel=this.monster) {
+    this.voiceOutput?.(pouVoice[cue],model.root.position)
+  }
+
+  private sayDefeat() {
+    if(!this.defeatSpoken) { this.defeatSpoken=true; this.say('defeat') }
+  }
+
+  protected override afterOpponentStep() {
+    if(this.outcome==='victory') { this.clearEffects(); this.sayDefeat() }
+  }
+
   protected override animateBossDefeat(dt:number) {
+    this.sayDefeat()
     this.monster.posePou('defeat',time(this.outcomeTime,1.35),dt,this.elapsed+this.outcomeTime,0,0)
   }
 
@@ -131,6 +155,11 @@ export class DosPouBattle extends Battle {
       this.fx.sound('hit-armor',part.center,.60)
       if(e.meter>=topple.threshold) {
         e.meter=0; e.until=this.elapsed+topple.duration
+        if(this.elapsed>=this.nextVocalDown) {
+          this.nextVocalDown=this.elapsed+3.2
+          this.say('escortDefeat',e.model)
+          this.escortReplyAt=this.elapsed+1.48
+        }
         this.fx.ring(e.model.root.position,.2,1.1,.32,amber)
         const run=this.run
         if(run && run.stage>=0) {
@@ -145,6 +174,8 @@ export class DosPouBattle extends Battle {
 
   protected override updateBoss(dt:number) {
     if(this.outcome) return
+    if(!this.openingSpoken) { this.openingSpoken=true; this.say('intro') }
+    if(this.elapsed>=this.escortReplyAt) { this.escortReplyAt=Infinity; this.say('escortDown') }
     const now=rageAt(this.elapsed)
     if(now && !this.rage) {
       this.rageStart=this.elapsed
@@ -240,7 +271,9 @@ export class DosPouBattle extends Battle {
     this.callout=moves[id].label
     this.setBoss('windup')
     this.fx.sound(id==='ultimate'?'beam-charge':'air-pressure',this.m,.72)
+    if(id==='shield') this.say('charge')
     if(id==='ultimate') {
+      this.say('specialOne')
       this.specialAt=this.elapsed+23
       this.rotation=yaw+Math.PI*.25
       return
@@ -306,6 +339,8 @@ export class DosPouBattle extends Battle {
       } else this.boss(this.m,0,dt,'signal',Math.min(1,t/.65),this.p)
       if(!before && this.bossState==='windup') {
         this.setBoss('attack'); this.hideWarnings()
+        if(!cross && stage===0) this.say('basic',this.escort[actors[0]].model)
+        else if(id==='relay') this.say('quick')
         for(const j of pair) this.fx.sound('beast-swipe',this.escort[actors[j]].model.root.position,.72)
         if(!pair.length) this.fx.sound('beast-swipe',this.m,.92)
       }
@@ -400,7 +435,9 @@ export class DosPouBattle extends Battle {
         }
       }
       if(q>=1) {
+        if(run.stage===1) this.say('catch',escorts[receiver].model)
         if(run.stage===3) {
+          this.say('specialTwo')
           run.yaw=yaw
           run.base=this.socket(escorts[3].model)
           if(this.secondBall) this.secondBall.visible=false

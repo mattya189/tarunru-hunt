@@ -1,7 +1,7 @@
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { smooth } from '../math'
-import { earthWraith, earthWraithTuning, hover, mist, moves, wraith, type WraithMove } from './config'
+import { earthWraith, earthWraithTuning, hover, mist, moves, wraith, wraithVoices, type WraithMove } from './config'
 import { distance, facing, finish, insideBurst, insideLane, insideSector, turn } from './geometry'
 import { wraithBeat, wraithPose, type WraithPose } from './motion'
 import { mistColor, red, safeColor, threat, violet, WraithVisuals } from './visuals'
@@ -79,7 +79,9 @@ export class WraithBattle extends Battle {
   protected override get resolveSpellAfterBossStep() { return true }
 
   override update(...args:Parameters<Battle['update']>) {
+    const wasOver=!!this.outcome
     super.update(...args)
+    if(!wasOver && this.outcome==='victory') this.fx.sound(wraithVoices.defeat,this.m)
     if(this.outcome) {
       this.visuals.clear()
       this.monster.root.visible=true
@@ -101,6 +103,7 @@ export class WraithBattle extends Battle {
       if(this.lastUltimate) this.nextUltimate=Math.min(this.nextUltimate,this.lastUltimate+moves.ultimate.rageInterval)
       this.fx.ring(this.m,.55,3.5,.6,violet)
       this.fx.sound('vortex',this.m,.9)
+      this.fx.sound(wraithVoices.rage,this.m)
     }
     this.guardHabit=Math.min(3,Math.max(0,this.guardHabit+(this.guarding ? dt : -dt*.52)))
     if(this.active) this.run(this.active,dt)
@@ -167,6 +170,7 @@ export class WraithBattle extends Battle {
     this.visuals.resetAttack()
     this.fx.sound(id==='ultimate'?'vortex':'air-pressure',origin,.78)
     this.callout=moves[id].label
+    if(id==='ambush' || id==='drop' || id==='claws' || id==='ultimate') this.fx.sound(wraithVoices[id],origin)
 
     switch(id) {
       case 'trail':

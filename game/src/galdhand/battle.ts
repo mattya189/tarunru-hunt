@@ -2,6 +2,7 @@ import { ConeGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { Battle, dodgeTiming } from '../battle'
 import { GanmelWarnings } from '../ganmel/warnings'
 import { clamp, flatDistance, forward, smooth, wrap, yawTo } from '../math'
+import { attackVoice, galdhandVoice } from './voice'
 import { earthGaldhand, earthGaldhandTuning, moves, trap, type MoveId } from './config'
 
 const purple = 0xc67bff
@@ -15,6 +16,7 @@ type AttackRun = {
   id: MoveId
   start: number
   hit: number
+  voice: number
 }
 
 export class GaldhandBattle extends Battle {
@@ -43,6 +45,15 @@ export class GaldhandBattle extends Battle {
   private curseAt = -Infinity
   private curseHit = false
   private purpleReadyAt = 0
+  private voiceEnabled = false
+  private introSpoken = false
+  private defeatSpoken = false
+
+  // The main hunt announces the opening line separately from attack voices.
+  setRecordedVoices(enabled: boolean, introAlreadyPlayed = false) {
+    this.voiceEnabled = enabled
+    this.introSpoken = introAlreadyPlayed
+  }
 
   constructor(...args: ConstructorParameters<typeof Battle>) {
     super(...args)
@@ -61,6 +72,7 @@ export class GaldhandBattle extends Battle {
     super.reset()
     if (!this.effects) return
     this.active = undefined
+    this.introSpoken = this.defeatSpoken = false
     this.lastMove = undefined
     this.readyAt = .9
     this.downAt = -Infinity
@@ -102,6 +114,10 @@ export class GaldhandBattle extends Battle {
   override update(...args: Parameters<Battle['update']>) {
     super.update(...args)
     if (this.outcome) this.clearEffects()
+    if (this.outcome === 'victory' && this.voiceEnabled && !this.defeatSpoken) {
+      this.defeatSpoken = true
+      this.fx.sound(galdhandVoice.defeat, this.m)
+    }
   }
 
   protected override animateBossDefeat() {
@@ -111,6 +127,10 @@ export class GaldhandBattle extends Battle {
 
   protected override updateBoss(dt: number) {
     if (this.outcome) return
+    if (this.voiceEnabled && !this.introSpoken) {
+      this.introSpoken = true
+      this.fx.sound(galdhandVoice.intro, this.m)
+    }
     this.updateCurse()
     if (this.outcome) return
     if (this.elapsed < this.downAt+downTime) {
@@ -155,7 +175,7 @@ export class GaldhandBattle extends Battle {
     else next = this.lastMove === 'claws' ? 'stake' : 'claws'
 
     if (next === 'ultimate') this.specialUsed = true
-    this.active = { id: next, start: this.elapsed, hit: 0 }
+    this.active = { id: next, start: this.elapsed, hit: 0, voice: 0 }
     this.lastMove = next
     this.setBoss('windup')
     this.aimLane()
@@ -191,6 +211,12 @@ export class GaldhandBattle extends Battle {
     const move = moves[run.id]
     const hit = move.hits[run.hit]
     const elapsed = this.elapsed-run.start
+    if (this.voiceEnabled) {
+      const cues = attackVoice[run.id]
+      while (run.voice < cues.length && elapsed >= cues[run.voice][0]) {
+        this.fx.sound(galdhandVoice[cues[run.voice++][1]], this.m)
+      }
+    }
     const lastHit = move.hits[run.hit-1]?.at ?? 0
     if (!hit) {
       const recovery = elapsed-lastHit

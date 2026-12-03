@@ -4,7 +4,7 @@ import type { HitVolume } from '../flare/combat'
 import type { MonsterModel } from '../monster-model'
 import { distance,facing,insideLane,insideSector } from '../wraith/geometry'
 import { FootPlants } from './feet'
-import { voiceCues } from './voices'
+import { isRecordedMove, voiceCues } from './voices'
 import { clips,dollFieldRadius,dollProjectile,earthCurseTuning,earthUtsumania,moves,type Move } from './config'
 import { CurseVisuals,red,teal,violet } from './visuals'
 
@@ -108,6 +108,7 @@ export class UtsumaniaBattle extends Battle {
       this.fx.hit(part.center,dealt,spell??'人形',violet,false,false)
       if(!d.hp){
         this.removeDoll(d)
+        this.voice('dollBreak')
         if(this.active?.id!=='diary'||this.active.opened){
           this.recoilFall=this.elapsed<this.openUntil
           this.open(2.5)
@@ -131,7 +132,7 @@ export class UtsumaniaBattle extends Battle {
   }
   private voice(key:keyof typeof voiceCues){
     const cue=voiceCues[key]
-    if(cue)this.fx.sound(cue,this.m)
+    this.fx.sound(cue,this.m)
   }
   private open(seconds:number){
     if(this.elapsed>=this.openUntil){this.fx.burst(this.monster.parts[0].center,violet,true);this.fx.sound('shield-break',this.m)}
@@ -301,7 +302,7 @@ export class UtsumaniaBattle extends Battle {
     this.bossYaw=Math.atan2(dir.x,dir.z);this.monster.root.rotation.y=this.bossYaw
     this.setBoss('windup');this.callout=moves[id].label
     if(id==='doll')this.active.doll=this.dolls.find(d=>!d.hp)
-    if(id in voiceCues)this.voice(id as keyof typeof voiceCues)
+    if(isRecordedMove(id))this.voice(id)
     if(id==='doll'&&this.rage)this.chain=['thread','wave']
     if(id==='sweep'&&this.rage)this.chain=['repel','leave']
     if(id==='thread')this.active.doll=this.dolls.filter(d=>d.hp).sort((a,b)=>distance(this.p,a.model.root.position)-distance(this.p,b.model.root.position))[0]
