@@ -8,12 +8,6 @@ export const premieres:readonly Premiere[]=[
   {id:'utsumania',title:'ウツマニア',icon:'utsumania',bossIds:['utsumania','earth-utsumania'],note:'登場ムービー · 音声あり'},
   {id:'tarunru-variant',title:'タルンルソルク亜種',icon:'tarunru-variant',bossIds:['tarunru-variant','earth-tarunru-variant'],note:'登場ムービー · 音声あり'},
   {id:'dark-flare-demo',title:'闇堕ちフレア',icon:'dark-flare',note:'戦闘デモ · 進行を短縮',hiddenUntilDarkFlare:true},
-  {id:'naganotama-demo',title:'長野玉 vs ガンベル',icon:'ganmel',note:'開発時の実戦デモ · 音声なし'},
-  {id:'sniper-demo',title:'スナイパー vs ガンベル',icon:'ganmel',note:'初期の実戦デモ · 音声なし'},
-  {id:'sniper-manual-reload',title:'スナイパー · 手動装填',icon:'ganmel',note:'開発時の実戦デモ · 音声なし'},
-  {id:'sniper-brace-vs-ganmel',title:'スナイパー · 最大溜めの構え',icon:'ganmel',note:'開発時の実戦デモ · 音声なし'},
-  {id:'sniper-kawaii-wrestling',title:'スナイパー · かわいいプロレス',icon:'tarunru',note:'開発時の実戦デモ · 音声なし'},
-  {id:'sniper-revotenshi',title:'スナイパー vs レボテンシ',icon:'revotenshi',note:'開発時の実戦デモ · 音声なし'},
   {id:'abunai-kikai',title:'危ない機械',icon:'dos-pou',note:'地球侵略編 · 討伐ムービー'},
   {id:'ochita-megane',title:'落ちたメガネ',icon:'wraith',note:'地球侵略編 · 討伐ムービー'},
 ]
@@ -26,7 +20,7 @@ export class PremierePlayer {
   private play: () => Promise<void>=async()=>{}
   private wasPlaying=false
   constructor(private readonly overlay:HTMLElement,private readonly video:HTMLVideoElement,
-    private readonly title:HTMLElement,private readonly closeButton:HTMLButtonElement,
+    private readonly closeButton:HTMLButtonElement,
     private readonly playButton:HTMLButtonElement,private readonly status:HTMLElement) {
     closeButton.addEventListener('click',()=>this.finish())
     playButton.addEventListener('click',()=>void this.play())
@@ -45,7 +39,7 @@ export class PremierePlayer {
   show(movie:Premiere,gallery:boolean,volume:number){
     this.finish()
     const v=this.video
-    this.title.textContent=movie.title
+    this.overlay.setAttribute('aria-label',movie.title)
     this.closeButton.textContent=gallery?'一覧に戻る':'スキップ'
     this.status.textContent=''
     this.playButton.hidden=true

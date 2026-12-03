@@ -103,7 +103,7 @@ const introTracks: Readonly<Record<string,string>> = {
   [sabottenanbon.id]:'sabottenanbon.mp3',
 }
 const premierePlayer=new PremierePlayer(document.querySelector('#premiere')!,document.querySelector('#premiere-video')!,
-  document.querySelector('#premiere-title')!,document.querySelector('#premiere-close')!,
+  document.querySelector('#premiere-close')!,
   document.querySelector('#premiere-play')!,document.querySelector('#premiere-status')!)
 const joystickPreferences=new JoystickPreferences()
 const joystick=new Joystick(document.querySelector('#touch')!,document.querySelector('#stick-zone')!,

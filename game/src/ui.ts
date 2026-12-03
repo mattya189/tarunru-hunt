@@ -217,7 +217,7 @@ export class Interface {
       <header class="movies-heading"><div><h2>ムービー</h2><p>登場ムービーと討伐リプレイ</p></div>${button('title','戻る')}</header>
       <p class="movie-note">登場ムービー</p>
       <div class="movie-list" aria-label="登場ムービー">${cards(true)}</div>
-      <p class="movie-note">地球侵略編・操作キャラの戦闘デモ</p>
+      <p class="movie-note">地球侵略編の討伐ムービー</p>
       <div class="movie-list" aria-label="戦闘デモ">${cards(false)}</div>
       <p class="movie-note">絶望襲来「神頂に集う三つの災厄」</p>
       <div class="movie-list" aria-label="討伐ムービー">
