@@ -33,6 +33,23 @@ interface FieldData {
   }
 }
 
+const deepwood = {
+    name: '深緑の密林', radius: 30, playerSpawn: [0, 9], monsterSpawn: [0, -4],
+    background: '#8daca0', fog: { color: '#83a194', density: .0105 },
+    lighting: {
+      sky: 0xddeac5, ground: 0x67704c, fill: 1.85,
+      sun: { color: 0xffe0a1, intensity: 2.05, position: [-25, 38, -29] },
+    },
+    landscape: 'deepwood',
+    camera: {
+      pitch: .26,
+      distance: { portrait: 11, landscape: 10, victory: 9 },
+      focusHeight: { portrait: 2.4, landscape: 2.15, victory: 1.8 },
+      targetTracking: { fraction: .14, distance: 1.8 },
+      closeDistance: .8,
+    },
+  } as const satisfies FieldData
+
 const fields = {
   FIELD_001: {
     name: '夕凪の石浜', radius: 24, playerSpawn: [0, 8], monsterSpawn: [0, -2],
@@ -87,22 +104,7 @@ const fields = {
       closeDistance: .7,
     },
   },
-  FIELD_005: {
-    name: '深緑の密林', radius: 30, playerSpawn: [0, 9], monsterSpawn: [0, -4],
-    background: '#8daca0', fog: { color: '#83a194', density: .0105 },
-    lighting: {
-      sky: 0xddeac5, ground: 0x67704c, fill: 1.85,
-      sun: { color: 0xffe0a1, intensity: 2.05, position: [-25, 38, -29] },
-    },
-    landscape: 'deepwood',
-    camera: {
-      pitch: .26,
-      distance: { portrait: 11, landscape: 10, victory: 9 },
-      focusHeight: { portrait: 2.4, landscape: 2.15, victory: 1.8 },
-      targetTracking: { fraction: .14, distance: 1.8 },
-      closeDistance: .8,
-    },
-  },
+  FIELD_005: deepwood,
   FIELD_006: {
     // The decorative perimeter starts outside the camera's movement around the open plaza.
     name: 'シネマワールド', radius: 32, boundary: 'square', playerSpawn: [0, 10], monsterSpawn: [0, -6],
@@ -146,6 +148,7 @@ const fields = {
       targetTracking: { fraction: .16, distance: 2 },
     },
   },
+  FIELD_009: { ...deepwood, radius:19, playerSpawn:[0,7.5], monsterSpawn:[0,-3] },
 } as const satisfies Record<string, FieldData>
 
 export type FieldId = keyof typeof fields

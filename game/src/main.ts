@@ -1,3 +1,5 @@
+import { DokudokuBattle } from './dokudoku/battle'
+import { dokudoku } from './dokudoku/config'
 import { PremierePlayer, premiereForBoss, publicPremieres } from './movies/premiere'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
 import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
@@ -394,6 +396,10 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new ShikoukiBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
+  } else if(data.id===dokudoku.id) {
+    const encounter=new DokudokuBattle(monster,hunter,field,fx,greatsword)
+    scene.add(encounter.visuals.root)
+    next=encounter
   } else if(data.id===manbunwaldo.id) {
     const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
@@ -693,7 +699,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
-    huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
+    huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id&&selectedMonster.id!==dokudoku.id)||extraHunt?undefined:performance.now()
     if(battle instanceof GaldhandBattle) battle.setRecordedVoices(true,true)
     if(battle instanceof DosPouBattle) battle.markOpeningSpoken()
     const recordedOpening=isWraith(selectedMonster)?wraithVoices.intro:

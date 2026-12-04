@@ -408,6 +408,9 @@ export class Battle {
   get dodgeLockSeconds() { return 0 }
   protected get staminaRecoveryScale() { return 1 }
   protected get walkingScale() { return 1 }
+  protected get attackRecoveryScale() { return 1 }
+  protected get playerJustGuarding() { return this.guarding && this.stamina>0 && this.elapsed<=this.justGuardUntil+1e-9 }
+  protected onPlayerAttack() {}
   protected get movementPenalty() { return 1 }
   protected get extraAttackTarget(): Vector3 | undefined { return undefined }
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
@@ -425,7 +428,7 @@ export class Battle {
     return this.staminaDelay+slowed/staminaRecovery.guardRate+(missing-slowed)/staminaRecovery.normalRate
   }
   private get swingDodgeAfter() {
-    return this.strike.windup+this.strike.active+(this.charged?0:.06)+(this.prankster?pranksterRecovery:0)
+    return this.strike.windup+this.strike.active+(this.charged?0:.06)+(this.prankster?pranksterRecovery:0)+.105*(this.attackRecoveryScale-1)
   }
 
   protected get playerEvadeDelay():number {
@@ -439,7 +442,7 @@ export class Battle {
       case 'swing': return Math.max(0,(this.naganotama ? tama.beamRecovery : this.sniper ? this.sniperRecovery : this.swingDodgeAfter)-this.pt)
       case 'cast': {
         const cast=this.flare?.cast
-        return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay)-this.pt):0
+        return cast?Math.max(0,Math.min(cast.duration,cast.release+cast.dodgeDelay*this.attackRecoveryScale)-this.pt):0
       }
       case 'skill': return Math.max(0,(this.sniper?sniper.stepDuration:this.mimic?mimicCastDuration:(this.flare?emberHop.duration:this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter))-this.pt)
       case 'reload': return Math.max(0,sniper.manualReloadTime-this.pt)
@@ -467,6 +470,7 @@ export class Battle {
       this.flareModel?.hidePotion()
     }
     this.playerState=state
+    if(state==='swing'||state==='cast'||state==='skill' && (this.mimic|| !this.sniper && !this.flare)) this.onPlayerAttack()
     if (state==='hit') this.playerHitDuration=.42
     this.pt=0
   }
@@ -550,7 +554,7 @@ export class Battle {
     }
     const canDodge = this.playerState==='free' || this.playerState==='charge' ||
       (this.playerState==='swing' && this.pt > (this.naganotama ? tama.beamRecovery : this.sniper ? this.sniperRecovery : this.swingDodgeAfter)) ||
-      (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
+      (this.playerState==='cast' && magic?.canDodge(this.pt) && this.playerEvadeDelay<1e-9) ||
       (this.playerState==='skill' && !magic && !this.sniper && this.pt+1e-9>=(mimic?mimicCastDuration:(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
     if (this.guardBroken) input.clearCombatBuffer()
     if (this.dodgeLockSeconds>0) input.take('dodge')
@@ -683,13 +687,13 @@ export class Battle {
     }
     if(this.playerState==='swing' && this.naganotama) {
       pose='swing'
-      if(this.pt>=tama.beamRecovery) {this.setPlayer('free');pose='idle'}
+      if(this.pt>=tama.beamRecovery*this.attackRecoveryScale) {this.setPlayer('free');pose='idle'}
     } else if(this.playerState==='swing' && this.sniper) {
       pose='swing'; phase=1+Math.min(2,this.pt/this.sniperRecovery*2)
-      if(this.pt>=this.sniperRecovery) { this.setPlayer('free'); pose='idle' }
+      if(this.pt>=this.sniperRecovery*this.attackRecoveryScale) { this.setPlayer('free'); pose='idle' }
     } else if (this.playerState==='swing') {
       pose='swing'
-      const s=this.strike, duration=s.windup+s.active+s.recovery
+      const s=this.strike, duration=s.windup+s.active+s.recovery*this.attackRecoveryScale
       if (this.pt >= s.windup && this.pt - dt < s.windup) {
         this.fx.sound(this.prankster?'magic-shot':this.charged || this.combo===2 ? 'sword-heavy' : 'sword-light',this.p)
         if(reaper?.strike===deathline) {
@@ -765,7 +769,7 @@ export class Battle {
           magic.launch(this.magicOrigin,this.playerYaw,released.aimed?this.magicLockPoint():undefined)
           this.fx.sound('magic-shot',this.magicOrigin)
         }
-        if(this.pt>=cast.duration) {
+        if(this.pt>=cast.release+(cast.duration-cast.release)*this.attackRecoveryScale) {
           magic.cast=undefined
           this.setPlayer('free')
         }

@@ -12,6 +12,8 @@ import { isTarunruVariant } from './starfell/config'
 import { prepareStarfellSkin } from './starfell/model'
 
 import { manbunwaldo } from './manbunwaldo/config'
+import { dokudoku } from './dokudoku/config'
+import { prepareKokko, type KokkoPose } from './dokudoku/rig'
 import { prepareWyvern, type WyvernPose } from './manbunwaldo/rig'
 import { ganmel, pivotHeight } from './ganmel/config'
 import { prepareGanmel } from './ganmel/model'
@@ -81,6 +83,7 @@ export class MonsterModel {
   private wraithRig?: WraithRig
   private readonly pouRig?:PouRig
   groundHeight?: (x:number,z:number)=>number
+  private readonly kokko?: ReturnType<typeof prepareKokko>
   private readonly wyvern?: ReturnType<typeof prepareWyvern>
   private readonly hand?: ReturnType<typeof prepareGaldhand>
   private support: { mesh: Mesh; indices: number[] }[] = []
@@ -128,6 +131,7 @@ export class MonsterModel {
     this.asset=asset
     if(isDosPou(data) || data.id===pou.id) this.pouRig=new PouRig(asset,isDosPou(data))
     if (isGaldhand(data)) this.hand = prepareGaldhand(asset)
+    if (data.id === dokudoku.id) this.kokko = prepareKokko(asset)
     if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)
     this.visual.add(asset)
@@ -143,7 +147,7 @@ export class MonsterModel {
     asset.traverse(object => {
       if (object instanceof Mesh) {
         if(!this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
-        object.castShadow = !data.id.startsWith('utsumania') && data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
+        object.castShadow = !this.kokko && !data.id.startsWith('utsumania') && data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
           if (material instanceof MeshStandardMaterial && !this.materials.has(material)) {
@@ -377,12 +381,27 @@ export class MonsterModel {
     })
   }
 
+  poseKokko(time:number, pose:KokkoPose, lift:number) {
+    this.setFlightOffset(lift)
+    this.kokko?.(time,pose)
+    this.updateContact()
+  }
+
+  glowKokko(color:number, amount:number) {
+    for(const [material,original] of this.materials) {
+      if(!/mushroom|amethyst|dorsal|horn|plume/i.test(material.name)) continue
+      material.emissive.setHex(color).lerp(original.color,1-amount)
+      material.emissiveIntensity=original.intensity+amount*1.03
+    }
+  }
+
   poseWyvern(pose: WyvernPose) {
     this.wyvern?.(pose)
     this.updateContact()
   }
 
   animate(motion: Motion, dt: number, progress?: number) {
+    if(this.kokko) { this.rigidIdle=dt===0?0:this.rigidIdle+dt; this.poseKokko(this.rigidIdle,{},0); return }
     if(this.pouRig) { this.posePou('idle',0,dt,0,0,0); return }
     if (this.hand) {
       this.poseGaldhand({ lift: .36 })

@@ -365,3 +365,20 @@ HUNT_TARGET=raven HUNT_SEEDS='[123,456,789,1285,3187,9121]' node tools/benchmark
 node tools/test-naganotama.mjs
 HUNT_TARGET=ganmel HUNT_POLICY='{"firstStep":true}' node tools/record-naganotama.mjs
 ```
+
+### ドクドクコッコー（★3・試作）
+
+イベントクエスト → **金雨の密林（試作）**。深緑の密林に専用の半径19mの戦闘区画を使用。全国ランキングなし。本体HPは3200。コケ突進の2本目をしのぐ、飛翔から着地させる、金粉吸い込みの爆風を抜ける、の3つが大きな反撃機会。
+
+- 金粉は攻撃後の硬直を伸ばす。回避で攻撃を無効化すると解除。通常回避でも2回で解除。金粉を付けたまま敵の予兆に3回攻撃を重ねると電磁熟考を誘発する。
+- 金雨は最高11.5m。高空は無効、低空は通常の半分、地上は通常通り。付着・毒ダメージ・予告・攻撃判定は全て固定ステップで進む。
+- モデルは添付GLBの64本の骨を維持し、MeshoptとWebPで配信用に軽量化。クリップの代わりに関節の手続きモーションを生成する。毒の床は判定と同じ長さ・幅の帯を使い、発光する縁、泡、胞子を重ねる。
+
+ブラウザ検証（Playwright Core、Chromium、Viteが起動中の環境）:
+
+```sh
+HUNT_CHECK=1 node tools/record-dokudoku.mjs
+HUNT_CHECK=1 HUNT_HUNTER=mimic node tools/record-dokudoku.mjs
+HUNT_VIDEO=/tmp/dokudoku-dry.mp4 HUNT_STATS=/tmp/dokudoku.json node tools/record-dokudoku.mjs
+python3 tools/mix-dokudoku-audio.py /tmp/dokudoku-dry.mp4 /tmp/dokudoku.json /tmp/dokudoku-kokko.mp4
+```

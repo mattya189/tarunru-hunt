@@ -1,3 +1,4 @@
+import { dokudoku, moves as kokkoMoves } from './dokudoku/config'
 import { darkFlare, darkFlareMoves, darkFlareOnslaught } from './dark-flare/config'
 import { earthKabaWaves } from './kabamagia/earth-waves'
 import { summitTrio } from './summit-trio/config'
@@ -91,6 +92,13 @@ export const earthGanmelTrio:MonsterData={
 }
 
 export const quests: readonly HuntQuest[] = [
+  {
+    monster:dokudoku,name:'金雨の密林（試作）',difficulty:3,event:true,icon:'dokudoku-kokko',
+    species:'菌冠鳥竜種',englishName:'Dokudoku Kokko',clearCondition:'ドクドクコッコー1体の討伐',
+    briefing:'深緑の密林で、毒と金粉を操る鳥竜を狩る。試作版。全国ランキングなし。',
+    attacks:Object.values(kokkoMoves).map(move=>move.label).join('、'),
+    advice:['金粉が付いたら、予兆中の追撃で帯電する。攻撃を回避で抜けるか、回避を2回使って金粉を剥がそう。','コケ突進は2回目の線まで横に抜ける。転倒・着地・必殺直後は反撃のチャンス。'],
+  },
   {
     monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru',companionIcon:'tarunru',
     targets:['タルンルソルク2体'],clearCondition:'タルンルソルク2体の討伐',
