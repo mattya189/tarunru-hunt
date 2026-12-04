@@ -654,12 +654,12 @@ export class Interface {
       const reloading=b.sniperReloading
       const empty=b.sniperNeedsReload
       const wait=b.sniperReload
-      const accuracy=ratio>=1?'必中':b.sniperBracing?'静止で最大':'命中 '+Math.floor(sniperShot(ratio).chance*100)+'%'
+      const accuracy=ratio>=1?'必中':'命中 '+Math.floor(sniperShot(ratio).chance*100)+'%'
       const settling=wait>0?` · 次弾まで ${wait.toFixed(1)}秒`:''
       this.gauge(this.energy,reloading?b.sniperReloadProgress:ratio,1)
       this.write(this.energyValue,reloading?`装填中 · 行動不可${settling}`:
         empty?`弾切れ · タップで装填${settling}`:
-        b.playerState==='charge'||ratio>0?`溜め ${Math.floor(ratio*100)}% · ${accuracy} · ${range}`:
+        b.playerState==='charge'||ratio>0?`${b.playerState==='charge'?'溜め':'保持'} ${Math.round(ratio*100)}% · ${accuracy} · ${range}`:
         wait?`装填済み${settling} · ${range}`:`${distance.toFixed(1)}m · ${range}`)
       const label=reloading?'loading':empty?'empty':'shot'
       if(this.specialButton.dataset.sniperLabel!==label || !this.specialButton.firstElementChild) {

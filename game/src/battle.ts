@@ -127,6 +127,7 @@ export class Battle {
   get tamaFatigue(){ return Math.max(0,this.tamaSpentUntil-this.elapsed) }
   sniper = false
   private sniperRetained = 0
+  private sniperDecayAt = 0
   private sniperQuick = false
   private sniperReadyAt = 0
   private sniperChamberEmpty = false
@@ -134,12 +135,11 @@ export class Battle {
   get sniperNeedsReload() { return this.sniper && this.sniperChamberEmpty }
   get sniperReloading() { return this.playerState==='reload' }
   get sniperReloadProgress() { return this.sniperReloading ? clamp(this.pt/sniper.manualReloadTime,0,1) : 0 }
-  get sniperBracing() { return this.sniper && this.playerState==='charge' && this.pt+1e-9>=sniper.fullTime-sniper.braceTime && this.chargeValue<1 }
   get sniperReload() { return Math.max(0,this.sniperReadyAt-this.elapsed) }
   private sniperPending?: {target:MonsterModel; charge:number; quick:boolean}
   private readonly sniperStart = new Vector3()
   private readonly sniperEnd = new Vector3()
-  get sniperCharge() { return this.sniper && this.playerState==='skill' ? sniperChargeRatio(this.sniperRetained) : this.chargeValue }
+  get sniperCharge() { return this.sniper && this.playerState!=='charge' ? this.sniperRetained : this.chargeValue }
   get sniperDistance() { return flatDistance(this.p,this.lockTarget) }
   private perfectDodgeAwarded=false
   private skillReadyAt = 0
@@ -337,7 +337,7 @@ export class Battle {
   hitOpponent(part:MonsterModel['parts'][number], damage:number, magic:boolean, label?:string, precision=false, periodic=false) {
     if(this.outcome || !this.acceptBossDamage()) return 0
     const dealt=precision
-      ? this.applyMonsterHit(part,damage,label,periodic?tama.color:sniper.color,periodic?0:.22,1000,periodic)
+      ? this.applyMonsterHit(part,damage,label,periodic?tama.color:sniper.color,periodic?0:.22,label==='仕切り直し'?sniper.stepDamageCap:1000,periodic)
       : magic ? this.applyMonsterHit(part,this.magicBossDamage(damage)*this.magicPartBonus(part),label??'エネルギーショット',label?0xff9537:0xffb070,.40)
       : this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label)
     if(this.outcome) this.afterOpponentStep()
@@ -537,23 +537,18 @@ export class Battle {
     }
     const requestedSkill=input.take('skill') && !this.naganotama
     const mimic=this.mimic
-    if(this.sniper && this.playerState==='skill' && chargeCancelled) this.sniperRetained=0
+    if(this.sniperRetained>0 && this.elapsed>this.sniperDecayAt) {
+      this.sniperRetained=Math.max(0,this.sniperRetained-sniper.decayPerSecond*Math.min(dt,this.elapsed-this.sniperDecayAt))
+    }
     if(this.playerState==='skill' && this.pt+1e-9>=(this.sniper?sniper.stepDuration:mimic?mimicCastDuration:this.activeSkill.duration)) {
-      const retained=this.sniperRetained
-      this.sniperRetained=0
-      if(this.sniper && retained>0) {
-        if(input.held('charge')) {
-          this.setPlayer('charge')
-          this.pt=retained
-        } else this.queueSniperShot(sniperChargeRatio(retained),false)
-      } else this.setPlayer('free')
+      this.setPlayer('free')
     }
     const canDodge = this.playerState==='free' || this.playerState==='charge' ||
       (this.playerState==='swing' && this.pt > (this.naganotama ? tama.beamRecovery : this.sniper ? this.sniperRecovery : this.swingDodgeAfter)) ||
       (this.playerState==='cast' && magic?.canDodge(this.pt)) ||
       (this.playerState==='skill' && !magic && !this.sniper && this.pt+1e-9>=(mimic?mimicCastDuration:(this.prankster?firecrackerDash.dodgeAfter:advancingSlash.dodgeAfter)))
     if (this.guardBroken) input.clearCombatBuffer()
-    if (this.dodgeLockSeconds>0) input.take('dodge')
+    if ((this.sniper && this.playerState==='charge') || this.dodgeLockSeconds>0) input.take('dodge')
     else if (canDodge && input.take('dodge') && this.useStamina(20)) {
       input.clearCombatBuffer()
       this.startDodge(dir,magnitude)
@@ -621,6 +616,10 @@ export class Battle {
         } else if (!this.guard && !this.naganotama && !magic && !reaper && charge && this.useStamina(this.sniper?sniper.chargeCost:12)) {
           input.clearCombatBuffer()
           this.setPlayer('charge')
+          if(this.sniper) {
+            this.pt=sniperChargeTime(this.sniperRetained)
+            this.sniperRetained=0
+          }
           this.fx.sound(this.prankster || this.sniper?'magic-charge':'sword-charge',this.p)
         } else {
           pose=this.guard?'guard':magnitude>0?'run':'idle'
@@ -663,12 +662,10 @@ export class Battle {
         this.setPlayer('swing')
       }
     } else if(this.playerState==='charge' && this.sniper) {
-      if(magnitude>0) this.pt=Math.min(this.pt,sniper.fullTime-sniper.braceTime)
       this.chargeValue=sniperChargeRatio(this.pt)
       this.playerYaw=angle
-      this.moveEntity(this.p,dir,dt*sniper.chargeWalk*this.walkingScale*this.movementPenalty,.44,this.m,this.bossGroundRadius)
       pose='charge'; phase=this.chargeValue
-      if (releasedCharge || !input.held('charge') || this.pt>=sniper.autoReleaseTime) this.queueSniperShot(this.chargeValue,false)
+      if (releasedCharge || !input.held('charge')) this.queueSniperShot(this.chargeValue,false)
     } else if (this.playerState==='charge') {
       const charge=mimic?mimicCharge:this.prankster ? (this.prankster.mark?.quickCharge?quickHeavyPellet:heavyPellet) : greatswordCharge
       this.chargeValue=clamp(this.pt/charge.fullTime,.015,1); phase=this.chargeValue
@@ -992,7 +989,12 @@ export class Battle {
 
   private beginSniperStep(dir:Vector3,magnitude:number) {
     if(!this.useStamina(sniper.stepCost)) return
-    this.sniperRetained=this.playerState==='charge'?Math.min(this.pt,sniperChargeTime(sniper.retained)):0
+    if(this.playerState==='charge') {
+      const charge=sniperChargeRatio(this.pt)
+      this.sniperRetained=Math.max(0,charge-sniper.stepChargeCost)
+      this.sniperDecayAt=this.elapsed+sniper.stepDuration+sniper.holdGrace
+      this.resolveSniperShot(this.aimedMonster,charge,false,true)
+    }
     this.skillReadyAt=this.elapsed+sniper.stepCooldown
     if(magnitude>0) this.skillDirection.copy(dir).normalize()
     else forward(yawTo(this.p,this.lockTarget),this.skillDirection).negate()
@@ -1025,28 +1027,33 @@ export class Battle {
   private fireSniper() {
     const shot=this.sniperPending
     this.sniperPending=undefined
-    if(!shot || this.outcome || !this.reticleTargets.includes(shot.target)) return
+    if(shot) this.resolveSniperShot(shot.target,shot.charge,shot.quick,false)
+  }
+
+  private resolveSniperShot(target:MonsterModel,charge:number,quick:boolean,step:boolean) {
+    if(this.outcome || !this.reticleTargets.includes(target)) return
     const start=this.hunter.sniperMuzzle(this.sniperStart)
-    const aim=this.targetingPointFor(shot.target)
-    const {chance,damage}=sniperShot(shot.charge)
-    const hit=shot.quick || shot.charge>=1 || Math.random()<chance
+    const aim=this.targetingPointFor(target)
+    const {chance,damage}=sniperShot(charge)
+    const hit=quick || charge>=1 || Math.random()<chance
     const end=this.sniperEnd.copy(aim)
     if(!hit) end.addScaledVector(forward(this.playerYaw+Math.PI*.5,this.delta),3.1).y+=1.1
-    this.fx.pellet(start,end,shot.charge>=.75,sniper.color)
-    this.fx.sound(shot.charge>=.75?'metal-swipe':'magic-shot',start)
+    this.fx.pellet(start,end,charge>=.75,sniper.color)
+    this.fx.sound(charge>=.75?'metal-swipe':'magic-shot',start)
     this.fx.burst(start,sniper.color,false,.28)
-    const label=shot.quick?'速射':'見極めショット'
+    const label=step?'仕切り直し':quick?'速射':'見極めショット'
     if(!hit) { this.fx.miss(aim,label); return }
     const volume:HitVolume=(center,radius)=>center.distanceToSquared(aim)/Math.max(.05,radius)**2
-    const part=this.findStrike(shot.target,volume)
-    if(!part || !this.acceptsFirecracker(shot.target)) return
-    const scaled=Math.round((shot.quick?sniper.quickDamage:damage)*sniperDistanceScale(flatDistance(this.p,shot.target.root.position)))
-    if(shot.target===this.monster && this.usesPrimaryHurtbox) {
-      this.applyMonsterHit(part,scaled,label,sniper.color,.22,1000)
+    const part=this.findStrike(target,volume)
+    if(!part || !this.acceptsFirecracker(target)) return
+    const fullDamage=Math.round((quick?sniper.quickDamage:damage)*sniperDistanceScale(flatDistance(this.p,target.root.position)))
+    const scaled=step?Math.round(fullDamage*.5):fullDamage
+    if(target===this.monster && this.usesPrimaryHurtbox) {
+      this.applyMonsterHit(part,scaled,label,sniper.color,.22,step?sniper.stepDamageCap:1000)
     } else {
       const multi=!this.usesPrimaryHurtbox
       this.strikeSecondary(multi?scaled:scaled/part.config.multiplier,volume,true,new Set(),label,
-        {target:shot.target,precision:multi,onDamage:()=>{}})
+        {target:target,precision:multi,onDamage:()=>{}})
     }
   }
 

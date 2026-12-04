@@ -15,8 +15,8 @@ try{
     const all=new MultiBattle([boss,enemy],tidebeast,[[0,-3],[3,-3]],hunter,field,fx,greatsword)
     const result={}
     const keys=new Set()
-    let pressed=false,cancel=false
-    const input={movement:v=>{v.x=v.y=0},has:k=>keys.has(k),held:k=>k==='charge'&&pressed,take:k=>keys.delete(k),
+    let pressed=false,cancel=false,move=0
+    const input={movement:v=>{v.x=move;v.y=0},has:k=>keys.has(k),held:k=>k==='charge'&&pressed,take:k=>keys.delete(k),
       clearCombatBuffer:()=>keys.clear(),takeChargeCancel:()=>{const value=cancel;cancel=false;return value},
       takeChargeRelease:()=>false,updateGestures:()=>{},cancelGestures:()=>{}}
     const advance=(battle,frames)=>{for(let i=0;i<frames;i++) battle.update(1/60,input,0)}
@@ -25,7 +25,7 @@ try{
     const reset=battle=>{
       battle.selectHunter(undefined,undefined,false,undefined,true);battle.reset()
       a.root.position.set(0,0,0);a.animate('idle',0);b.root.position.set(0,0,0);b.animate('idle',0)
-      battle.p.set(0,0,7);battle.selectLockTarget(a);pressed=cancel=false;keys.clear()
+      battle.p.set(0,0,7);battle.selectLockTarget(a);pressed=cancel=false;move=0;keys.clear()
     }
     boss.updateBoss=enemy.updateBoss=()=>{}
     reset(boss)
@@ -48,16 +48,23 @@ try{
     begin(boss);advance(boss,60);fire(boss)
     result.partialDamage=a.data.hp-boss.bossHp
     reset(boss)
-    begin(boss);advance(boss,110);keys.add('skill');advance(boss,1)
-    result.capped=boss.playerState==='skill'&&Math.abs(boss.sniperCharge-.5)<1e-6
-    advance(boss,Math.ceil(sniper.stepDuration*60)+1)
-    result.resumed=boss.playerState==='charge'&&boss.sniperCharge>=.5&&boss.sniperCharge<.54&&boss.skillCooldown>9.5
-    keys.add('dodge');advance(boss,1)
-    result.ordinaryDodgeCancels=boss.playerState==='dodge'&&boss.sniperCharge===0
+    begin(boss)
+    const position=boss.p.clone()
+    move=1;keys.add('dodge');keys.add('guard')
+    advance(boss,240)
+    result.stationary=boss.p.distanceTo(position)<.001 && !boss.guard && boss.playerState==='charge' && boss.sniperCharge===1
+    move=0;keys.add('skill');advance(boss,1)
+    result.stepShot=boss.playerState==='skill' && a.data.hp-boss.bossHp===300 && !boss.sniperNeedsReload
+    advance(boss,18)
+    result.retained=boss.playerState==='free' && Math.abs(boss.sniperCharge-.30)<1e-6 && boss.skillCooldown>14.6
+    pressed=false;cancel=true;advance(boss,118)
+    result.decay=boss.sniperCharge>.24 && boss.sniperCharge<.26
+    begin(boss)
+    result.resume=boss.playerState==='charge' && boss.sniperCharge>.24 && boss.sniperCharge<.26
     reset(boss)
-    begin(boss);advance(boss,110);keys.add('skill');advance(boss,1);pressed=false;cancel=true
-    advance(boss,Math.ceil(sniper.stepDuration*60)+1)
-    result.cancelDuringStep=boss.bossHp===a.data.hp&&boss.playerState==='free'
+    Math.random=()=>.999
+    begin(boss);advance(boss,66);keys.add('skill');advance(boss,1)
+    result.partialStepMiss=boss.bossHp===a.data.hp && boss.sniperCharge===0 && !boss.sniperNeedsReload
     reset(all)
     // Same depth but different targets. A fully charged shot can damage only the selected slot.
     a.root.position.set(-2,0,0);a.animate('idle',0)

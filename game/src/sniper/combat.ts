@@ -2,13 +2,11 @@ import { greatsword, greatswordCharge } from '../config'
 import { clamp, mix } from '../math'
 
 const originalFullTime=greatswordCharge.fullTime*2
-const finalChargeExtension=.40
+
 
 export const sniperWeapon = {...greatsword,name:'スナイパー'}
 export const sniper = {
-  fullTime:originalFullTime+finalChargeExtension,
-  braceTime:.45,
-  autoReleaseTime:originalFullTime+finalChargeExtension+.8,
+  fullTime:3,
   manualReloadTime:.70,
   recovery:.68,
   focusReload:5.5,
@@ -20,9 +18,11 @@ export const sniper = {
   stepCost:14,
   stepDuration:.28,
   stepDistance:2.45,
-  stepCooldown:10,
-  retained:.50,
-  chargeWalk:1.55,
+  stepCooldown:15,
+  stepChargeCost:.70,
+  stepDamageCap:300,
+  holdGrace:1,
+  decayPerSecond:.05,
   idealMin:6.5, idealMax:7.6,
   nearEdge:4.0, nearScale:.23,
   middleScale:.65, minimumScale:.35,
