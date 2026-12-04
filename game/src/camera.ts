@@ -24,7 +24,7 @@ export class HuntCamera {
   private dist = 7.45
   private baseFov = 49
   constructor(private arena: Arena) {}
-  setArena(arena:Arena) { this.arena=arena }
+  setArena(arena:Arena) { this.arena=arena; this.camera.far=arena.data.id==='FIELD_009'?230:145; this.camera.updateProjectionMatrix() }
   resize(width: number, height: number) {
     this.camera.aspect=width/height
     this.baseFov=width<height?57:49

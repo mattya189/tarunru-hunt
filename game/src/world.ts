@@ -94,7 +94,10 @@ export class Arena {
         scene.scale.setScalar(landscape.scale)
         scene.position.y = landscape.floor
         this.scenery.add(scene)
-        if (landscape.kind) {
+        if (landscape.kind === 'night-shore') {
+          // The sky and coast are baked, with all large rocks outside the combat circle.
+          scene.traverse(object => { if (object instanceof Mesh) object.castShadow = false })
+        } else if (landscape.kind) {
           // These fields have a clear combat area surrounded by large scenery batches.
           const ground = landscape.kind === 'cinema' ? /^Paving$/ : landscape.kind === 'canal'
             ? /^(戎橋|橋詰|商店街の路面)/ : /^(Road surface|Road markings|Road fixtures)$/

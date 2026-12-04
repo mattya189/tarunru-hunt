@@ -92,6 +92,13 @@ export const earthGanmelTrio:MonsterData={
 
 export const quests: readonly HuntQuest[] = [
   {
+    monster: { ...tidebeast, id: 'moonlit-tarunru', fieldId: 'FIELD_009' },
+    name: '月夜の潮鳴り', difficulty: 2, icon: 'tarunru', event: true,
+    clearCondition: 'タルンルソルク1体の討伐',
+    attacks: '腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
+    advice: ['跳躍プレスを横にかわしたら、着地したところに反撃しよう。'],
+  },
+  {
     monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru',companionIcon:'tarunru',
     targets:['タルンルソルク2体'],clearCondition:'タルンルソルク2体の討伐',
     attacks:'腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',

@@ -29,7 +29,7 @@ interface FieldData {
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
   landscape: 'shore' | 'summit' | 'deepwood' | {
-    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema' | 'city' | 'canal'
+    path: string; scale: number; floor: number; surround?: number; kind?: 'cinema' | 'city' | 'canal' | 'night-shore'
   }
 }
 
@@ -145,6 +145,15 @@ const fields = {
       focusHeight: { portrait: 2.4, landscape: 2.25, victory: 2 },
       targetTracking: { fraction: .16, distance: 2 },
     },
+  },
+  FIELD_009: {
+    name: '石浜・月夜', radius: 20, playerSpawn: [0, 8], monsterSpawn: [0, -2],
+    background: '#18283d', fog: { color: '#314359', density: .0018 },
+    lighting: {
+      sky: 0xd1e3ff, ground: 0x68768b, fill: 1.45,
+      sun: { color: 0xd9e9ff, intensity: 1.65, position: [10, 25, -30] },
+    },
+    landscape: { kind: 'night-shore', path: 'fields/ishihama-night.glb', scale: 1, floor: 0 },
   },
 } as const satisfies Record<string, FieldData>
 
