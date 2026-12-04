@@ -337,7 +337,8 @@ export class Battle {
   hitOpponent(part:MonsterModel['parts'][number], damage:number, magic:boolean, label?:string, precision=false, periodic=false) {
     if(this.outcome || !this.acceptBossDamage()) return 0
     const dealt=precision
-      ? this.applyMonsterHit(part,damage,label,periodic?tama.color:sniper.color,periodic?0:.22,label==='仕切り直し'?sniper.stepDamageCap:1000,periodic)
+      ? this.applyMonsterHit(part,damage,label,periodic?tama.color:sniper.color,periodic?0:.22,
+        label==='仕切り直し'?sniper.stepDamageCap:label==='見極めショット'?sniper.focusDamage:1000,periodic)
       : magic ? this.applyMonsterHit(part,this.magicBossDamage(damage)*this.magicPartBonus(part),label??'エネルギーショット',label?0xff9537:0xffb070,.40)
       : this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label)
     if(this.outcome) this.afterOpponentStep()
@@ -1049,7 +1050,7 @@ export class Battle {
     const fullDamage=Math.round((quick?sniper.quickDamage:damage)*sniperDistanceScale(flatDistance(this.p,target.root.position)))
     const scaled=step?Math.round(fullDamage*.5):fullDamage
     if(target===this.monster && this.usesPrimaryHurtbox) {
-      this.applyMonsterHit(part,scaled,label,sniper.color,.22,step?sniper.stepDamageCap:1000)
+      this.applyMonsterHit(part,scaled,label,sniper.color,.22,step?sniper.stepDamageCap:quick?1000:sniper.focusDamage)
     } else {
       const multi=!this.usesPrimaryHurtbox
       this.strikeSecondary(multi?scaled:scaled/part.config.multiplier,volume,true,new Set(),label,
