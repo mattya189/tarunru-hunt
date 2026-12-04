@@ -6,7 +6,7 @@ try{
   await page.route('**/sniper-qa',r=>r.fulfill({contentType:'text/html',body:'<main id="numbers"></main>'}))
   await page.goto((process.env.HUNT_URL??'http://127.0.0.1:5173')+'/sniper-qa')
   const checks=await page.evaluate(async()=>{
-    const [{Battle},{MultiBattle},{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword,tidebeast},{sniper,sniperShot,sniperDistanceScale}]=await Promise.all(
+    const [{Battle},{MultiBattle},{MonsterModel},{HunterModel},{Arena},{fieldFor},{Effects},{greatsword,tidebeast},{sniper,sniperShot,sniperDistanceScale,sniperChargeTime,sniperReloadTime}]=await Promise.all(
       ['battle','multi-battle','monster-model','hunter','world','fields','effects','config','sniper/combat'].map(n=>import('/src/'+n+'.ts')))
     const field=new Arena(fieldFor()), fx=new Effects(), hunter=new HunterModel()
     const [a,b]=await Promise.all([MonsterModel.load(tidebeast),MonsterModel.load(tidebeast)])
@@ -34,7 +34,7 @@ try{
     result.full= boss.sniperCharge===1
     fire(boss)
     result.damage=a.data.hp-boss.bossHp
-    result.reload=boss.sniperReload>=5.49
+    result.reload=Math.abs(boss.sniperReload-4.4)<1e-6
     advance(boss,44);keys.add('charge');advance(boss,1)
     result.manualReloadStarts=boss.sniperReloading&&boss.sniperNeedsReload
     advance(boss,42)
@@ -47,6 +47,17 @@ try{
     Math.random=()=>.001
     begin(boss);advance(boss,60);fire(boss)
     result.partialDamage=a.data.hp-boss.bossHp
+    reset(boss)
+    begin(boss)
+    boss.pt=sniperChargeTime(.75)-1/60
+    keys.add('skill');advance(boss,1)
+    result.partialStepHit=a.data.hp-boss.bossHp===210 && !boss.sniperNeedsReload
+    reset(boss)
+    const baseDamage=boss.bossPartDamage
+    boss.bossPartDamage=(_part,damage)=>damage*2
+    begin(boss);advance(boss,Math.ceil(sniper.fullTime*60));fire(boss)
+    result.soloCap=a.data.hp-boss.bossHp===600
+    boss.bossPartDamage=baseDamage
     reset(boss)
     begin(boss)
     const position=boss.p.clone()
@@ -72,7 +83,15 @@ try{
     all.selectLockTarget(b)
     Math.random=()=>.999
     begin(all);advance(all,Math.ceil(sniper.fullTime*60));fire(all)
-    result.lockedTargetOnly=boss.bossHp===a.data.hp&&enemy.bossHp===b.data.hp-1000
+    result.lockedTargetOnly=boss.bossHp===a.data.hp&&enemy.bossHp===b.data.hp-600
+    reset(all)
+    enemy.bossPartDamage=(_part,damage)=>damage*2
+    all.selectLockTarget(b)
+    begin(all);advance(all,Math.ceil(sniper.fullTime*60));fire(all)
+    result.multiCap=boss.bossHp===a.data.hp&&enemy.bossHp===b.data.hp-600
+    result.chargeAnchors=[0,.25,.50,.75,1].map(r=>sniperShot(r).damage).join(',')==='65,170,300,420,600'
+    result.reloadAnchors=[0,.75,1].map(sniperReloadTime).join(',')==='2.6,3.9,4.4'
+    result.idealBand=sniperDistanceScale(6)===1&&sniperDistanceScale(8)===1&&sniperDistanceScale(5.9)<1&&sniperDistanceScale(8.1)<1
     result.falloff=sniperDistanceScale(1)<.25&&sniperDistanceScale(12)===.65&&sniperDistanceScale(19)===.35
     result.curve=Array.from({length:101},(_,i)=>sniperShot(i/100)).every((x,i,arr)=>!i || x.damage>arr[i-1].damage&&x.chance>arr[i-1].chance)
     all.selectHunter()
@@ -81,7 +100,7 @@ try{
   })
   console.log(checks)
   const {damage,partialDamage,...flags}=checks
-  assert.equal(damage,1000)
-  assert.ok(partialDamage>0&&partialDamage<1000)
+  assert.equal(damage,600)
+  assert.ok(partialDamage>0&&partialDamage<600)
   for(const [label,value] of Object.entries(flags)) assert.equal(value,true,label)
 }finally{await browser.close()}

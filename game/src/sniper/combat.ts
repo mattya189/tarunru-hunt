@@ -9,9 +9,10 @@ export const sniper = {
   fullTime:3,
   manualReloadTime:.70,
   recovery:.68,
-  focusReload:5.5,
-  partialReload:3.0,
-  midReload:4.8,
+  focusReload:4.4,
+  partialReload:2.6,
+  midReload:3.9,
+  focusDamage:600,
   quickRecovery:.45,
   quickDamage:34,
   chargeCost:24,
@@ -23,7 +24,7 @@ export const sniper = {
   stepDamageCap:300,
   holdGrace:1,
   decayPerSecond:.05,
-  idealMin:6.5, idealMax:7.6,
+  idealMin:6, idealMax:8,
   nearEdge:4.0, nearScale:.23,
   middleScale:.65, minimumScale:.35,
   color:0x81ecff,
@@ -51,7 +52,7 @@ export function sniperChargeTime(ratio:number) {
   return r<=finalPhaseRatio ? r*originalFullTime
     : mix(finalPhaseStart,sniper.fullTime,(r-finalPhaseRatio)/(1-finalPhaseRatio))
 }
-const curve=[[0,65,.42],[.25,180,.60],[.50,350,.80],[.75,400,.95],[1,1000,1]] as const
+const curve=[[0,65,.42],[.25,170,.60],[.50,300,.80],[.75,420,.95],[1,sniper.focusDamage,1]] as const
 export function sniperShot(charge:number) {
   const ratio=clamp(charge,0,1)
   const i=Math.max(1,curve.findIndex(([threshold])=>ratio<=threshold))
