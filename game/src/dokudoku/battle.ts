@@ -15,6 +15,10 @@ const tau=Math.PI*2
 const sample=(a:Vector3,b:Vector3)=>new Vector3().lerpVectors(a,b,.5)
 const names={gold:'金粉付着',poison:'毒',clean:'なし'}
 const lowFlight=2.95
+const rearArc=70*Math.PI/180
+const rearGroundRange=5.9
+const rearAirRange=12
+const tailDrop=(id:KokkoMove)=>id==='poisonDrop'||id==='goldDrop'
 const picks:KokkoMove[]=['scratch','tail','cry','swap','charge','dust','rain']
 
 export class DokudokuBattle extends Battle {
@@ -26,7 +30,7 @@ export class DokudokuBattle extends Battle {
   private next=new Map<KokkoMove,number>()
   private readonly trails:Trail[]=[]
   private readonly trailing:Residual[]=[]
-  private lastAir?:KokkoMove
+  private nextRearDrop:'poisonDrop'|'goldDrop'='poisonDrop'
   private readonly dir=new Vector3()
   private readonly prev=new Vector3()
   private readonly point=new Vector3()
@@ -61,7 +65,7 @@ export class DokudokuBattle extends Battle {
   override reset() {
     super.reset()
     if(!this.visuals) return
-    this.visuals.clear();this.trails.length=this.trailing.length=0;this.next.clear();this.lastAir=undefined
+    this.visuals.clear();this.trails.length=this.trailing.length=0;this.next.clear();this.nextRearDrop='poisonDrop'
     this.action=undefined;this.last=undefined;this.recovery=0;this.restTime=1
     this.lift=this.gait=this.decide=this.opening=this.ultimateCount=this.topples=0
     this.intro=1.27;this.previousPlayer.copy(this.p);this.velocity.set(0,0,0)
@@ -256,7 +260,7 @@ export class DokudokuBattle extends Battle {
     if((!this.ultimateCount && (this.elapsed>32||this.bossHp<.55*this.monster.data.hp)
       ||this.ultimateCount>0&&this.rage&&this.elapsed>53)&&this.ready('ultimate')) return 'ultimate'
     const distBias:Record<typeof picks[number],number>={
-      scratch:d<3.9?30:0, tail:d<5.9?31:0, cry:d<13?19:0,
+      scratch:d<3.9?30:0, tail:this.inRear(rearGroundRange)?31:0, cry:d<13?19:0,
       swap:d<17&&(this.goldOn||this.poison)?27:8, charge:(d>3?26:13)+clamp((this.elapsed-(this.next.get('charge')??0))*2.5,0,21),
       dust:this.goldOn?7:30,rain:d<18?24:10,
       magnet:0,kick:0,poisonDrop:0,goldDrop:0,ultimate:0,
@@ -283,7 +287,7 @@ export class DokudokuBattle extends Battle {
   }
   private begin(id:KokkoMove,height=0) {
     const wind=moves[id].wind*(id==='scratch'&&this.elapsed<this.chargedUntil?.58:id==='scratch'&&this.rage?.88:1)
-    const yaw=yawTo(this.m,this.p)
+    const yaw=id==='tail'||tailDrop(id)?this.bossYaw:yawTo(this.m,this.p)
     const from=this.m.clone()
     const a:Action={id,t:0,wind,from,goal:this.p.clone(),yaw,marks:new Set(),pass:1,phase:0,side:this.lateral,
       height,dist:flatDistance(from,this.p),safeYaw:yaw+(this.lateral>0?.46:-.46),hit:false}
@@ -301,7 +305,8 @@ export class DokudokuBattle extends Battle {
     if(id==='ultimate') this.ultimateCount++
     if(id==='magnet'){this.magnetPending=false;this.chargeLevel=0}
     if(id==='charge') this.edgeGoal(a,0)
-    if(id==='kick'||id==='poisonDrop'||id==='goldDrop') this.landGoal(a,0)
+    // Only the kick tracks a new landing point. The tail uses the original rear tell.
+    if(id==='kick') this.landGoal(a,0)
   }
   private finish(id:KokkoMove) {
     this.action=undefined
@@ -320,6 +325,10 @@ export class DokudokuBattle extends Battle {
   private marked(a:Action,key:number,t:number) {
     if(a.t<t||a.marks.has(key)) return false
     a.marks.add(key);return true
+  }
+  private inRear(range:number,yaw=this.bossYaw) {
+    const distance=flatDistance(this.m,this.p)
+    return distance>.01&&distance<=range&&Math.abs(wrap(yawTo(this.m,this.p)-yaw-Math.PI))<=rearArc
   }
   private frontal(r:number,arc:number,yaw=this.bossYaw) {
     return flatDistance(this.m,this.p)<=r&&Math.abs(wrap(yawTo(this.m,this.p)-yaw))<arc
@@ -357,7 +366,7 @@ export class DokudokuBattle extends Battle {
     if(k==='kick'||k==='poisonDrop'||k==='goldDrop'){this.airEnd(a,dt);return}
     if(k==='ultimate'){this.ultimate(a,dt);return}
     if(k==='magnet'){this.magnet(a,dt);return}
-    if(t<w) this.aim(a,dt)
+    if(t<w&&k!=='tail') this.aim(a,dt)
     if(this.marked(a,19,w)) this.setBoss('attack')
     if(k==='scratch'){
       const snap=beat(t,w-.15,w+.075,w+.40)
@@ -379,13 +388,16 @@ export class DokudokuBattle extends Battle {
       this.pose({tailSwing:a.side*(1.01*left-1.1*right),tailLift:1.27*beat(t,w+.52,w+.94,w+1.19)-.82*slam,
         tailSnap:.98*slam,vibe:.75*(left+right+slam),bank:a.side*(left-right)*.24,neck:-.18*slam,
         head:.22*slam,crouch:-.11*p-.24*slam,spread:.30+.36*slam,flap:.35*slam},violet,.21+.54*slam)
+      const tailImpact=this.point.copy(a.from).addScaledVector(forward(a.yaw,this.dir),-2.50)
       const hits=[w,w+.52,w+1.14]
       hits.forEach((time,i)=>{
-        if(t>=time-.20 && t<time && i===2) this.visuals.ring(a.from,4.45,danger,.50)
+        if(t>=time-.20 && t<time && i===2) this.visuals.ring(tailImpact,1.95,danger,.69)
         if(this.marked(a,i,time)){
           this.fx.sound(i===2?'shockwave':'metal-swipe',this.m,.70)
-          const rear=Math.abs(wrap(yawTo(this.m,this.p)-a.yaw))>.88
-          if(flatDistance(this.m,this.p)<(i===2?4.4:4.1)&&(i===2||rear)) this.damage(i===2?28:16,this.m,k,i===2?'poison':undefined)
+          if(i===2){
+            this.fx.burst(tailImpact,violet,false,.72)
+            if(flatDistance(tailImpact,this.p)<=1.95) this.damage(28,tailImpact,k,'poison')
+          } else if(this.inRear(4.1,a.yaw)) this.damage(16,this.m,k)
         }
       })
       this.wave(a,8,w+1.31,60,25.2,dt,violet,()=>this.damage(12,a.from,k,'guardPoison'))
@@ -519,7 +531,8 @@ export class DokudokuBattle extends Battle {
       const x=a.from.x+Math.sin(a.yaw)*(f*11-1.3*Math.sin(s*Math.PI))+Math.cos(a.yaw)*side
       const z=a.from.z+Math.cos(a.yaw)*(f*11-1.3*Math.sin(s*Math.PI))-Math.sin(a.yaw)*side
       this.prev.copy(this.m);this.m.set(x,0,z);this.arena.resolve(this.m,1.4)
-      this.bossYaw+=clamp(wrap(yawTo(this.m,this.p)-this.bossYaw),-dt*4.9,dt*4.9)
+      // Hold the flight heading through landing selection so the hunter can flank.
+      if(s<.74) this.bossYaw+=clamp(wrap(yawTo(this.m,this.p)-this.bossYaw),-dt*4.9,dt*4.9)
       this.lift=Math.min(kokkoFlight.rain,kokkoFlight.rain*smooth(s/.40)+Math.sin(s*11)*.20*s)
       this.point.copy(this.p).addScaledVector(this.velocity,.20)
       if(s<.54) a.goal.lerp(this.point,.095)
@@ -542,22 +555,31 @@ export class DokudokuBattle extends Battle {
     this.pose({crouch:t<w?-.41*q:0,pitch:-.42*q+.76*s,bank:a.side*Math.sin(Math.PI*s)*.45,
       spread:t<w?.24+.95*q:.67+.46*wing,flap:liftWave,tuck:.89*smooth(s/.38),talon:.35*q*(1-s),
       neck:-.37+.59*s,head:.28*s,tailLift:-.44*q+.83*s,tailSwing:a.side*(.43+.25*s),vibe:.6+.4*q},gold,.27+.52*s)
-    if(t>w+3.16){
-      const id:KokkoMove=!this.lastAir||this.lastAir==='goldDrop'?'kick':this.lastAir==='kick'?'poisonDrop':'goldDrop'
-      this.lastAir=id;this.begin(id,this.lift)
+    if(t>w+3.16) this.startRainLanding()
+  }
+  private startRainLanding() {
+    if(!this.inRear(rearAirRange)) {
+      this.begin('kick',this.lift)
+      return
     }
+    const id=this.nextRearDrop
+    this.nextRearDrop=id==='poisonDrop'?'goldDrop':'poisonDrop'
+    this.begin(id,this.lift)
   }
   private airEnd(a:Action,dt:number) {
     const kick=a.id==='kick', poison=a.id==='poisonDrop', color=poison?violet:gold
     const t=a.t,w=a.wind,land=w+(kick?.71:.93),burst=land+(kick?.20:poison?.15:.44)
     const q=smooth(t/w), dive=clamp((t-w)/(land-w),0,1), slam=beat(t,land-.17,land+.06,land+.56)
-    if(t<w*.73) this.landGoal(a,.18)
+    if(kick&&t<w*.73) this.landGoal(a,.18)
     if(t>=w) {
       const progress=smooth(dive)**(kick?1.38:1.03)
-      this.m.lerpVectors(a.from,a.goal,progress)
+      const bodyLanding=kick?a.goal:this.point.copy(a.goal)
+        .addScaledVector(forward(a.yaw,this.dir),Math.min(2.05,a.dist*.65))
+      this.m.lerpVectors(a.from,bodyLanding,progress)
       this.arena.resolve(this.m,this.monster.data.radius)
     }
-    this.bossYaw+=clamp(wrap(a.yaw-this.bossYaw),-dt*9,dt*9)
+    if(kick) this.bossYaw+=clamp(wrap(a.yaw-this.bossYaw),-dt*9,dt*9)
+    else this.bossYaw=a.yaw
     const high=kick?.53:.69
     this.lift=t<w?mix(a.height,poison||!kick?kokkoFlight.drop:kokkoFlight.low,q*.42):
       Math.max(0,mix(a.height,poison||!kick?kokkoFlight.drop:kokkoFlight.low,.42)*(1-dive**(1+high))+(kick?0:Math.sin(dive*Math.PI)*1.02))

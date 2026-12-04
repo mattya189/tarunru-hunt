@@ -30,12 +30,12 @@ export const moves = {
   scratch:{label:'引っ掻く',tell:'爪が光った · ガード可',wind:.49,rest:.78,cd:2.5},
   cry:{label:'毒の雄叫び',tell:'広がる毒の波を回避',wind:.91,rest:1.06,cd:8},
   charge:{label:'コケ突進',tell:'予告線の真横へ',wind:.78,rest:3.15,cd:15},
-  tail:{label:'フリフリン',tell:'左右の尾から、叩きつけと毒の波',wind:.78,rest:1.43,cd:8},
+  tail:{label:'フリフリン',tell:'背後に尾を二振り · 叩きつけの後は全方位の毒波',wind:.78,rest:1.43,cd:8},
   swap:{label:'毒の奇跡',tell:'光の輪で毒と金粉が入れ替わる',wind:1.08,rest:1.13,cd:12},
   rain:{label:'金雨',tell:'上空を旋回 · 金の予告帯から外へ',wind:.81,rest:0,cd:17},
   kick:{label:'金キック',tell:'着地の二重円から離れろ',wind:.55,rest:2.38,cd:0},
-  poisonDrop:{label:'毒玉落とし',tell:'紫の尾 · 爆発の外へ',wind:.58,rest:2.38,cd:0},
-  goldDrop:{label:'金玉落とし',tell:'金の尾 · 着地後に遅れて爆発',wind:.58,rest:2.38,cd:0},
+  poisonDrop:{label:'毒玉落とし',tell:'背後に紫の尾 · 予告円の外へ',wind:.58,rest:2.38,cd:0},
+  goldDrop:{label:'金玉落とし',tell:'背後に金の尾 · 着地後に遅れて爆発',wind:.58,rest:2.38,cd:0},
   ultimate:{label:'金粉吸い込み',tell:'金を集めている · 広がる爆風を回避',wind:2.46,rest:3.35,cd:31},
 } as const
 export type KokkoMove=keyof typeof moves
