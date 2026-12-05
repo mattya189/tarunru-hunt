@@ -1,4 +1,5 @@
 import type { MonsterData, Motion } from '../config'
+import { ravenEmperorId } from './voice'
 
 export const ravenMotions = {
   idle: {clip:'Idle'}, walk: {clip:'Walk'}, turn: {clip:'TurnLeft'}, turnRight: {clip:'TurnRight'},
@@ -29,6 +30,13 @@ export const raven: MonsterData = {
   ],
   ai:{wake:24,turnSpeed:3.35,stagger:150,topple:300,enabledAttacks:[]},
   motions:ravenMotions, rage:{hpRatio:.4,speed:1.25,tempo:1.25,chainDelay:0},
+}
+
+// Kept out of the quest roster until the Emperor encounter is ready.
+export const ravenEmperor: MonsterData = {
+  ...raven, id:ravenEmperorId, name:'レイヴンエンペラー', fieldId:'FIELD_004',
+  hp:3200, speed:3.25, power:1.12,
+  rage:{...raven.rage,tempo:1.30},
 }
 
 export const baseDamage = 20

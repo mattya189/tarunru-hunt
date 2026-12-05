@@ -80,7 +80,8 @@ import { kogobonEmperor, kogobonVoices } from './kogobon/emperor-config'
 import { noIntroCues, type MonsterIntro } from './monster-intro'
 import { IntroSoundtrack } from './intro-soundtrack'
 import { RavenBattle } from './raven/battle'
-import { raven } from './raven/config'
+import { raven, ravenEmperor } from './raven/config'
+import { ravenFullVoices, ravenVoices } from './raven/voice'
 import { KouenchoBattle } from './kouencho/battle'
 import { kouencho, kouenchoVoices } from './kouencho/config'
 import { WandaBattle } from './wanda/battle'
@@ -214,7 +215,8 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   if((next===null || next==='movie') && landscape.matches) audio.resume()
   else {
     audio.pauseMusic()
-    audio.stopEffects(keepCue, next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined,
+    const keepRaven=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
+    audio.stopEffects(keepCue,...(keepRaven?ravenFullVoices:[]), next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined,
       next==='paused' || next==='settings' || next==='layout'?kouenchoVoices.intro:undefined,
       next==='paused' || next==='settings' || next==='layout' || next==='joystick' || next==='control-menu'
         ? ganmelVoices.intro:undefined)
@@ -442,7 +444,7 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     encounter.enableDebug(game)
     scene.add(encounter.visuals.root)
     next=encounter
-  } else if(data.id===raven.id) {
+  } else if(data.id===raven.id || data.id===ravenEmperor.id) {
     const encounter=new RavenBattle(monster,hunter,field,fx,greatsword)
     scene.add(encounter.visuals.root)
     next=encounter
@@ -629,6 +631,8 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(selectedMonster.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
     if(selectedMonster.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
     if(selectedMonster.id===kouper.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(kouperVoices))
+    if(selectedMonster.id===raven.id || selectedMonster.id===paperAndRaven.id) voiceCues.push(...Object.values(ravenVoices.normal))
+    if(selectedMonster.id===ravenEmperor.id) voiceCues.push(...Object.values(ravenVoices.emperor))
     if(selectedMonster.id===revotenshi.id || selectedMonster.id===veteran.id) voiceCues.push(...Object.values(revotenshiVoices))
     if(selectedMonster.id===kouencho.id) voiceCues.push(...Object.values(kouenchoVoices))
     if(selectedMonster.id===ganmel.id || selectedMonster.id===earthGanmelTrio.id) voiceCues.push(...Object.values(ganmelVoices))
