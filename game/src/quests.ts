@@ -93,13 +93,13 @@ export const earthGanmelTrio:MonsterData={
 export const quests: readonly HuntQuest[] = [
   {
     monster: { ...tidebeast, id: 'moonlit-tarunru', fieldId: 'FIELD_009' },
-    name: '月夜の潮鳴り', difficulty: 2, icon: 'tarunru', event: true,
+    name: '月夜の潮鳴り', difficulty: 2, icon: 'tarunru-standard', event: true,
     clearCondition: 'タルンルソルク1体の討伐',
     attacks: '腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
     advice: ['跳躍プレスを横にかわしたら、着地したところに反撃しよう。'],
   },
   {
-    monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru',companionIcon:'tarunru',
+    monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru-standard',companionIcon:'tarunru-standard',
     targets:['タルンルソルク2体'],clearCondition:'タルンルソルク2体の討伐',
     attacks:'腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
     advice:['2体同時に出現する。照準を切り替え、片方ずつ倒して数を減らそう。'],
@@ -194,7 +194,7 @@ export const quests: readonly HuntQuest[] = [
     ],
   },
   {
-    monster: tidebeast, name: tidebeast.name, difficulty: 2, icon: 'tarunru',
+    monster: tidebeast, name: tidebeast.name, difficulty: 2, icon: 'tarunru-standard',
     attacks: '腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
     advice: [
       '片腕を引いたら腕薙ぎ、身をかがめたら突進。横にかわして、攻撃が終わってから近づく。',
