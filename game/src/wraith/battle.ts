@@ -1,4 +1,5 @@
 import { Vector3 } from 'three'
+import { mr4ShoreDuoDamage, mr4ShoreWraith } from '../emperor-mr4/shore-duo-config'
 import { Battle } from '../battle'
 import { smooth } from '../math'
 import { earthWraith, earthWraithTuning, hover, mist, moves, wraith, wraithVoices, type WraithMove } from './config'
@@ -34,6 +35,7 @@ export class WraithBattle extends Battle {
   private poisonAt=0
   private poisonImmuneUntil=0
   private phasing=false
+  private defeatSpoken=false
 
   constructor(...args:ConstructorParameters<typeof Battle>) {
     super(...args)
@@ -42,6 +44,7 @@ export class WraithBattle extends Battle {
   }
 
   private get storyVariant() { return this.monster.data.id===earthWraith.id }
+  private get shoreDuo() { return this.monster.data.id===mr4ShoreWraith.id }
   private get narrowRange() { return this.storyVariant?earthWraithTuning.narrowRange:1 }
   private get wideRange() { return this.storyVariant?earthWraithTuning.wideRange:1 }
   private get sweepReach() { return sweepReach*this.wideRange }
@@ -51,7 +54,7 @@ export class WraithBattle extends Battle {
   protected override bossPartDamage(_part:Battle['monster']['parts'][number],damage:number) {
     if(!this.storyVariant) return damage
     const scale=earthWraithTuning.hunterDamage
-    return Math.round(damage*(this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
+    return Math.round(damage*(this.tachi?scale.tachi:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
   }
 
   override reset() {
@@ -63,9 +66,10 @@ export class WraithBattle extends Battle {
     this.nextAt=1.15
     this.nextThrust=4.5
     this.ambushSide=1
-    this.nextUltimate=moves.ultimate.first
+    this.nextUltimate=moves.ultimate.first+(this.shoreDuo?3:0)
     this.fog.fill(undefined)
     this.phasing=false
+    this.defeatSpoken=false
     this.monster.root.visible=true
     this.visuals.clear()
     this.pose(0,[0,0,.2,0,0,0,0,0,0,0])
@@ -79,9 +83,15 @@ export class WraithBattle extends Battle {
   protected override get resolveSpellAfterBossStep() { return true }
 
   override update(...args:Parameters<Battle['update']>) {
-    const wasOver=!!this.outcome
     super.update(...args)
-    if(!wasOver && this.outcome==='victory') this.fx.sound(wraithVoices.defeat,this.m)
+    this.afterOpponentStep()
+  }
+
+  protected override afterOpponentStep() {
+    if(!this.defeatSpoken && this.outcome==='victory') {
+      this.defeatSpoken=true
+      this.fx.sound(wraithVoices.defeat,this.m)
+    }
     if(this.outcome) {
       this.visuals.clear()
       this.monster.root.visible=true
@@ -100,7 +110,7 @@ export class WraithBattle extends Battle {
     if(this.outcome) return
     if(!this.rage && this.bossHp<=this.monster.data.hp*wraith.rage.hpRatio) {
       this.rage=true
-      if(this.lastUltimate) this.nextUltimate=Math.min(this.nextUltimate,this.lastUltimate+moves.ultimate.rageInterval)
+      if(this.lastUltimate) this.nextUltimate=Math.min(this.nextUltimate,this.lastUltimate+moves.ultimate.rageInterval+(this.shoreDuo?4:0))
       this.fx.ring(this.m,.55,3.5,.6,violet)
       this.fx.sound('vortex',this.m,.9)
       this.fx.sound(wraithVoices.rage,this.m)
@@ -134,7 +144,7 @@ export class WraithBattle extends Battle {
     const sway=Math.sin(this.elapsed*2.6)
     this.pose(dt,[-.04+.12*drift,.05*sway,.24-.04*drift,.065*sway,
       .16*drift+.05*sway,.16*drift-.05*sway,.12*drift,-.12*drift,-.09*drift,.22*drift+.08*sway])
-    if(this.elapsed<this.nextAt) return
+    if(this.elapsed<this.nextAt || !this.mayStartAttack) return
     let next:WraithMove
     if(this.elapsed>=this.nextUltimate) next='ultimate'
     else if(this.last==='trail' && this.fog.some(Boolean)) next='pull'
@@ -218,7 +228,7 @@ export class WraithBattle extends Battle {
         run.impact=moves.ultimate.seed
         this.clearMist()
         this.lastUltimate=this.elapsed
-        this.nextUltimate=this.elapsed+(this.rage?moves.ultimate.rageInterval:moves.ultimate.interval)
+        this.nextUltimate=this.elapsed+(this.rage?moves.ultimate.rageInterval:moves.ultimate.interval)+(this.shoreDuo?4:0)
         // Keep the centre a few metres from a wall, so the safe sector always has floor.
         run.anchor=this.place(target.clone(),4.7)
         if(run.anchor.distanceToSquared(target)>.25) run.escape=facing(run.anchor,new Vector3())
@@ -243,7 +253,7 @@ export class WraithBattle extends Battle {
       this.pose(dt,wraithPose(wraithBeat(run.id,run.lastPhase),t/run.after,true))
       if(t>=run.after) {
         this.active=undefined
-        this.nextAt=this.elapsed+.14
+        this.nextAt=this.elapsed+(this.shoreDuo?.42:.14)
         this.setBoss('idle')
         this.callout=''
       }
@@ -414,7 +424,8 @@ export class WraithBattle extends Battle {
   }
 
   private hit(damage:number,source:Vector3,label:string,unblockable=false) {
-    this.resolvePlayerDamage({damage,knockdown:false,unblockable,lightReaction:{stun:.21,immunity:.30}},source,1,1,undefined,label)
+    this.resolvePlayerDamage({damage:this.shoreDuo?mr4ShoreDuoDamage.wraith:damage,knockdown:false,unblockable,
+      lightReaction:{stun:.21,immunity:this.shoreDuo?.63:.30}},source,1,1,undefined,label)
   }
 
   private addMist(center:Vector3,trail?:Lane,radius:number=mist.radius*this.narrowRange,duration:number=mist.duration) {

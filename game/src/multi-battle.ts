@@ -74,6 +74,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
     this.outcome='victory'
     this.callout=`${this.opponents.length}体討伐完了`
   }
+  protected shouldFinishGroup() { return !this.living.length }
 
   protected allowAttack(boss:Battle) {
     const other=this.activeOpponents.find(opponent=>opponent!==boss)
@@ -124,6 +125,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
     let nearest: {boss:Battle; part:MonsterModel['parts'][number]; score:number} | undefined
     for(const boss of this.activeOpponents) {
       const model=boss.monster
+      if(this.outcome) break
       if(boss.outcome || hitTargets?.has(model) || (context?.target && context.target!==model)) continue
       const part=this.findStrike(model,volume)
       if(!part) continue
@@ -159,7 +161,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
       this.lastDefeated=boss
       const index=this.living.indexOf(boss.monster)
       if(index>=0) this.living.splice(index,1)
-      if(!this.living.length) {
+      if(this.shouldFinishGroup()) {
         this.finishGroup()
       } else this.callout=`${boss.monster.data.name} 討伐 · 残り${this.living.length}体`
     }

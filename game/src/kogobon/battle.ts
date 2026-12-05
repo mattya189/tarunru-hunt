@@ -39,6 +39,8 @@ export class KogobonBattle extends Battle {
     if (this.outcome) this.telegraph.hide()
   }
 
+  protected override afterOpponentStep() { if(this.outcome) this.telegraph.hide() }
+
   protected override updateBoss(dt: number) {
     if (this.attackId) {
       this.updateAttack(dt, this.attackId)
@@ -46,7 +48,7 @@ export class KogobonBattle extends Battle {
     }
 
     const distance = flatDistance(this.m, this.p)
-    const next = this.chooseKogobonAttack(distance)
+    const next = this.mayStartAttack?this.chooseKogobonAttack(distance):undefined
     const yaw = yawTo(this.m, this.p)
     if (next) {
       this.bossYaw = yaw

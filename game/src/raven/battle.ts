@@ -1,8 +1,9 @@
 import { Vector3 } from 'three'
+import type { MonsterModel } from '../monster-model'
 import { Battle, type BossState } from '../battle'
 import { clamp, flatDistance, forward, pointSegmentSquared, wrap, yawTo } from '../math'
-import { attacks, baseDamage, circle, decisionDelay, feather, laser, normalWeights, rageDuration, ragePower, type NormalAttack, type RavenAttack } from './config'
-import { ravenEmperorId, ravenVoiceDuration, ravenVoices } from './voice'
+import { attacks, baseDamage, circle, decisionDelay, feather, laser, normalWeights, isRavenEmperor, mr4RavenDamage, mr4RavenEmperor, type RavenContact, rageDuration, ragePower, type NormalAttack, type RavenAttack } from './config'
+import { ravenVoiceDuration, ravenVoices } from './voice'
 import { RavenVisuals } from './visuals'
 
 const markInterval=.55
@@ -46,7 +47,7 @@ export class RavenBattle extends Battle {
   private openingTime=0
   private openingSpoken=false
   private heavyVoiceReady=0
-  private get variant() { return this.monster.data.id===ravenEmperorId?'emperor':'normal' }
+  private get variant() { return isRavenEmperor(this.monster.data)?'emperor':'normal' }
   private get voices() { return ravenVoices[this.variant] }
   override get defeatDuration() { return ravenVoiceDuration[this.variant].defeat }
 
@@ -84,6 +85,13 @@ export class RavenBattle extends Battle {
       this.visuals.clear()
       this.monster.setEyeGlow(this.rage ? .53 : 0,false)
     } else if(!this.outcome) this.visuals.syncFeathers()
+  }
+
+  protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number) {
+    if(this.monster.data.id!==mr4RavenEmperor.id)return damage
+    const scale=this.tachi ? .97 : this.naganotama ? .68 : this.sniper ? 1.07 : this.mimic ? 1.12 :
+      this.prankster ? 1.10 : this.reaper ? 1.14 : this.flare ? 1.05 : .86
+    return Math.round(damage*scale)
   }
 
   protected override canInterruptBoss() {
@@ -341,10 +349,12 @@ export class RavenBattle extends Battle {
     }
   }
 
-  private hurt(multiplier:number,source:Vector3,knockdown=false,push=.18) {
+  private hurt(multiplier:number,source:Vector3,knockdown=false,push=.18,foresight=true,contact?:RavenContact) {
     if(this.outcome) return false
-    return this.damagePlayer({damage:baseDamage,knockdown},source,multiplier*(this.rage?ragePower:1),1,
-      {push})
+    const tuned=this.monster.data.id===mr4RavenEmperor.id&&contact?mr4RavenDamage[contact]:undefined
+    const scale=tuned===undefined?multiplier*(this.rage?ragePower:1):1
+    return this.damagePlayer({damage:tuned??baseDamage,knockdown,foresight,
+      lightReaction:tuned===undefined?undefined:{stun:.21,immunity:.72}},source,scale,1,{push})
   }
 
   private inArea(range:number,halfAngle=Math.PI) {
@@ -360,7 +370,7 @@ export class RavenBattle extends Battle {
         this.fx.ring(this.m,.7,3.15,.36,0xf47395)
         this.fx.burst(this.m,0xc09072,true)
       }
-      if(this.inArea(3,armAngle)) this.hurt(slam?1.12:attacks.arms.multiplier,this.m,slam,.34)
+      if(this.inArea(3,armAngle)) this.hurt(slam?1.12:attacks.arms.multiplier,this.m,slam,.34,true,slam?'slam':'arms')
     }
     if(this.events<count) this.visuals.zone.sector(this.m,this.heading,3,armAngle,1)
     else this.visuals.zone.hide()
@@ -376,7 +386,7 @@ export class RavenBattle extends Battle {
     const bladeYaw=this.heading + time/spin.active*Math.PI*2
     const angle=Math.abs(wrap(yawTo(this.m,this.p)-bladeYaw))
     if(!this.chargedHit && flatDistance(this.m,this.p)<=spin.range && angle<=.57) {
-      this.chargedHit=this.hurt(spin.multiplier,this.m,true,.51)
+      this.chargedHit=this.hurt(spin.multiplier,this.m,true,.51,true,'spin')
     }
   }
 
@@ -389,11 +399,11 @@ export class RavenBattle extends Battle {
       this.destination.copy(this.m).addScaledVector(forward(this.heading,this.ravenDirection),attacks.laser.range)
       const aim=yawTo(origin,this.destination)+side*laser.sweep*(1-progress)
       this.visuals.lines[i].lane(origin,aim,attacks.laser.range,laser.width+.16,warningProgress,magenta)
-      if(active) this.fireBeam(i,origin,aim,attacks.laser.range,attacks.laser.multiplier,muzzle)
+      if(active) this.fireBeam(i,origin,aim,attacks.laser.range,attacks.laser.multiplier,muzzle,'laser')
     }
   }
 
-  private fireBeam(index:number,origin:Vector3,yaw:number,range:number,multiplier:number,from:Vector3) {
+  private fireBeam(index:number,origin:Vector3,yaw:number,range:number,multiplier:number,from:Vector3,contact:RavenContact) {
     this.tip.copy(origin).addScaledVector(forward(yaw,this.ravenDirection),range)
     this.tip.y=0
     const inside=pointSegmentSquared(this.playerFlat,this.ground.set(origin.x,0,origin.z),this.tip)<=(laser.width/2+.27)**2
@@ -401,7 +411,7 @@ export class RavenBattle extends Battle {
     this.visuals.beam(index,from,this.tip,laser.width)
     if(inside && this.elapsed>=this.beamReady) {
       this.source.copy(origin)
-      if(this.hurt(multiplier,this.source)) this.beamReady=this.elapsed+laser.tick
+      if(this.hurt(multiplier,this.source,false,.18,false,contact)) this.beamReady=this.elapsed+laser.tick
     }
   }
 
@@ -439,7 +449,7 @@ export class RavenBattle extends Battle {
     this.tip.set(this.ground.x,0,this.ground.z)
     this.from.set(this.travel.x,0,this.travel.z)
     const contact=pointSegmentSquared(this.playerFlat,this.from,this.tip)
-    if(!this.chargedHit && contact<=1.48**2) this.chargedHit=this.hurt(attacks.charge.multiplier,this.travel,true,.85)
+    if(!this.chargedHit && contact<=1.48**2) this.chargedHit=this.hurt(attacks.charge.multiplier,this.travel,true,.85,true,'charge')
     if(flatDistance(this.ground,this.p)<this.monster.data.radius+.44) {
       // The armor settles at contact. A well-timed roll remains protected by Battle.
       this.activeCompleted=true
@@ -493,7 +503,7 @@ export class RavenBattle extends Battle {
           this.fx.sound('beam-release',eye.position,.55)
         }
         this.from.copy(eye.position).y+=.45
-        this.fireBeam(0,eye.position,yaw,20,.8,this.from)
+        this.fireBeam(0,eye.position,yaw,20,.8,this.from,'royalBeam')
       }
     }
     if(time>=circle.featherTime-.5 && time<circle.featherTime) this.featherWarning(this.heading,12,feather.angle,1)
@@ -509,7 +519,7 @@ export class RavenBattle extends Battle {
       this.fx.ring(this.m,1.5,attacks.ultimate.range,.44,magenta)
       this.fx.burst(this.m,magenta,true)
       this.fx.sound('emperor-impact',this.m,.89)
-      if(this.inArea(attacks.ultimate.range)) this.hurt(attacks.ultimate.multiplier,this.m,true,.9)
+      if(this.inArea(attacks.ultimate.range)) this.hurt(attacks.ultimate.multiplier,this.m,true,.9,false,'royalBlast')
     }
   }
 
@@ -525,7 +535,7 @@ export class RavenBattle extends Battle {
         this.fx.ring(mark.center,.24,attacks.marks.range,.34,magenta)
         this.fx.burst(mark.center,magenta,false)
         this.fx.sound('crystal-burst',mark.center,.75)
-        if(flatDistance(mark.center,this.p)<=attacks.marks.range) this.hurt(attacks.marks.multiplier,mark.center)
+        if(flatDistance(mark.center,this.p)<=attacks.marks.range) this.hurt(attacks.marks.multiplier,mark.center,false,.18,true,'marks')
       }
     }
     for(const shot of this.visuals.feathers) {
@@ -542,7 +552,7 @@ export class RavenBattle extends Battle {
       if(shot.distance>=feather.range || flatDistance(this.ground,position)>.05) {
         shot.mesh.visible=false
       } else if(pointSegmentSquared(this.playerFlat,this.from,this.tip)<=(.30+feather.radius)**2) {
-        this.hurt(shot.phase ? .5 : attacks.feathers.multiplier,this.from)
+        this.hurt(shot.phase ? .5 : attacks.feathers.multiplier,this.from,false,.18,true,shot.phase?'royalFeathers':'feathers')
         shot.mesh.visible=false
       }
     }

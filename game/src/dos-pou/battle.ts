@@ -72,7 +72,7 @@ export class DosPouBattle extends Battle {
   private get tempo() { return this.dualPass?earthPouTuning.attackTempo:1 }
   private get matchupDamage() {
     const scale=earthPouTuning.hunterDamage
-    return !this.dualPass?1:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword
+    return !this.dualPass?1:this.tachi?scale.tachi:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword
   }
 
   override get sceneModels() { return this.models }

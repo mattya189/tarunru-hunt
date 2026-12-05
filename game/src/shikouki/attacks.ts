@@ -28,7 +28,7 @@ export interface Hazard {
   tracking?: number
 }
 export interface Crystal { center: Vector3; hp: number; at: number; end: number }
-export interface Shot { center: Vector3; angle: number; speed: number; damage: number; end: number }
+export interface Shot { center: Vector3; angle: number; speed: number; damage: number; end: number; energy:boolean }
 interface Action {
   id: MoveId | 'phase'
   age: number
@@ -45,10 +45,11 @@ type DamageScale=typeof damageScale[keyof typeof damageScale]
 interface Ports {
   ground: (x: number, z: number) => number
   resolve: (point: Vector3) => void
-  damage: (damage: number, source: Vector3, knockdown: boolean, scale: DamageScale) => boolean
+  damage: (damage: number, source: Vector3, knockdown: boolean, scale: DamageScale, foresight?:boolean, energy?:boolean) => boolean
   ring: (point: Vector3, size: number, color: number) => void
   sound: (cue: SoundCue, point: Vector3, intensity?: number) => void
 }
+type Rules={maxHp:number;tactical:boolean;ultimate:boolean;ultimatePillars?:boolean;berserkAt?:number;bonusRecovery?:number}
 const tau = Math.PI * 2
 const bodyRadius = .44
 const offset = (p: Vector3, angle: number, d: number) => new Vector3(p.x+Math.sin(angle)*d,0,p.z+Math.cos(angle)*d)
@@ -93,7 +94,7 @@ export class ShikoukiAttacks {
   private committed=false
 
   constructor(private readonly boss:Vector3, private readonly arenaRadius:number, private readonly ports:Ports,
-    private readonly rules={maxHp:shikouki.hp,tactical:false,ultimate:true}) {}
+    private readonly rules:Rules={maxHp:shikouki.hp,tactical:false,ultimate:true}) {}
 
   get airborne() { return this.motion==='shikoukiHover'||this.motion==='shikoukiTakeoff'||this.motion==='leap'||this.motion==='special' }
   get isRecovering() { return this.time < this.recoveryUntil }
@@ -131,7 +132,7 @@ export class ShikoukiAttacks {
     for(const s of this.shots) {
       const length=s.speed*dt
       if(overlaps(footprint(s.center,'box',{ angle:s.angle,length,width:.24 }),player,bodyRadius)
-        && this.ports.damage(s.damage,s.center,false,damageScale.crystal)) s.end=this.time
+        && this.ports.damage(s.damage,s.center,false,damageScale.crystal,undefined,s.energy)) s.end=this.time
       s.center.x+=Math.sin(s.angle)*length
       s.center.z+=Math.cos(s.angle)*length
       s.center.y=this.ports.ground(s.center.x,s.center.z)+.68
@@ -140,7 +141,7 @@ export class ShikoukiAttacks {
   }
 
   private choose(dt:number, player:Vector3, hp:number) {
-    const next=hp<=this.rules.maxHp*phases[2].threshold ? 2 : hp<=this.rules.maxHp*phases[1].threshold ? 1 : 0
+    const next=hp<=this.rules.maxHp*(this.rules.berserkAt??phases[2].threshold) ? 2 : hp<=this.rules.maxHp*phases[1].threshold ? 1 : 0
     if(next>this.phase) {
       this.phase=next
       this.callout=next===1?'怒り · 翼が展開する':this.rules.ultimate?'暴走 · 紫煌天獄に備えろ':'暴走 · 照準強化'
@@ -215,7 +216,7 @@ export class ShikoukiAttacks {
     if(this.rules.tactical) target.addScaledVector(this.velocity,id==='crystal_summon'?.40:.18)
     const aim=yawTo(origin,target)
     this.angle=aim
-    const action:Action={ id,age:0,rate,duration:m.clip,recovery:m.recovery*tuning.recovery,events:[],motion:m.motion,chargeHit:false }
+    const action:Action={ id,age:0,rate,duration:m.clip,recovery:m.recovery*tuning.recovery+(this.rules.bonusRecovery??0),events:[],motion:m.motion,chargeHit:false }
     this.action=action
     this.motion=m.motion; this.progress=0
     this.last=id; this.cooldowns[id]=this.time+m.cooldown
@@ -284,9 +285,14 @@ export class ShikoukiAttacks {
         this.ports.ring(origin,4.5,0xad69e2)
         this.ports.sound('summon',origin,.86)
         let landing=target
-        for(let i=0;i<48;i++) {
-          const center=this.crystalPoint(new Vector3(),i,3+Math.sqrt(i)*2.62,1.25)
-          warn(2+i/20,2.65+i/20,ring(center,.91,10,{pillar:true,scale:damageScale.crystal}))
+        if(this.rules.ultimatePillars!==false) {
+          for(let i=0;i<48;i++) {
+            const center=this.crystalPoint(new Vector3(),i,3+Math.sqrt(i)*2.62,1.25)
+            warn(2+i/20,2.65+i/20,ring(center,.91,10,{pillar:true,scale:damageScale.crystal}))
+          }
+        } else {
+          this.crystals=[]
+          this.shots=this.shots.filter(shot=>shot.energy)
         }
         for(let i=0;i<2;i++) warn(4.12,5,line(47,.57,16,{angle:aim+i*Math.PI,beam:true,rotate:.91,scale:damageScale.heavy,cue:'beam-release'}),2.9)
         for(let wave=0;wave<3;wave++) event(5+wave,()=>{
@@ -400,7 +406,7 @@ export class ShikoukiAttacks {
       if(h.shock) this.ports.ring(h.origin,h.radius,0xe883fa)
     } else if(h.rotate) h.angle+=h.rotate*dt
     if(h.hit || !h.damage || !overlaps(h,player,bodyRadius)) return
-    h.hit=this.ports.damage(h.damage,h.origin,!!h.shock,h.scale)
+    h.hit=this.ports.damage(h.damage,h.origin,!!h.shock,h.scale,!h.beam && this.action?.id!=='ultimate')
   }
 
   private crystalPoint(center:Vector3, i:number, radius:number, margin:number) {
@@ -420,6 +426,7 @@ export class ShikoukiAttacks {
   private fire(from:Vector3, angle:number, speed:number, damage:number) {
     const center=from.clone()
     center.y=this.ports.ground(center.x,center.z)+.68
-    this.shots.push({center,angle,speed,damage:damage*phases[this.phase].power,end:this.time+4.5})
+    this.shots.push({center,angle,speed,damage:damage*phases[this.phase].power,end:this.time+4.5,
+      energy:this.rules.ultimatePillars===false && this.action?.id==='ultimate'})
   }
 }

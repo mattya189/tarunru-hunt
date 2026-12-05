@@ -1,10 +1,19 @@
+import { mr4Cactus, mr4Curse, mr4Brute, mr4ShoreTrio } from './emperor-mr4/config'
+import { mr4ShoreDuo, mr4ShoreShikouki, mr4ShoreWraith } from './emperor-mr4/shore-duo-config'
+import { mr4TempleKouper, mr4TemplePaper } from './emperor-mr4/temple-paper-config'
+import { mr4HeianDuo, mr4HeianRevotenshi } from './emperor-mr4/heian-duo-config'
+import { mr4JungleWings } from './emperor-mr4/jungle-wings-config'
+import { mr4Momimomi, moves as momimomiMoves, ordinary as momimomiAttacks } from './momimomi/config'
+import { mr4Dokudoku, moves as kokkoMoves } from './dokudoku/config'
+import { mr4Mascute, moves as ghostMoves } from './mascute/config'
+import { mr4Makua, kit as makuaMoves } from './makua/config'
 import { darkFlare, darkFlareMoves, darkFlareOnslaught } from './dark-flare/config'
 import { earthKabaWaves } from './kabamagia/earth-waves'
 import { summitTrio } from './summit-trio/config'
-import { dosPou, earthDosPou, pouMoves } from './dos-pou/config'
+import { dosPou, earthDosPou, mr4TempleDosPou, pouMoves } from './dos-pou/config'
 import { earthUtsumania, utsumania, moves as curseMoves } from './utsumania/config'
 import { earthWraith, wraith, moves as wraithMoves } from './wraith/config'
-import { earthGaldhand, galdhand, moves as galdhandMoves } from './galdhand/config'
+import { earthGaldhand, galdhand, mr4HeianGaldhand, moves as galdhandMoves } from './galdhand/config'
 import { manbunwaldo, moves } from './manbunwaldo/config'
 import { kabamagia } from './kabamagia/config'
 import { ganmel, attacks as ganmelAttacks } from './ganmel/config'
@@ -13,11 +22,11 @@ import { earthTarunruDuo } from './earth-tarunru-duo'
 import { emperor } from './emperor/config'
 import { kogobon } from './kogobon/config'
 import { kogobonEmperor } from './kogobon/emperor-config'
-import { variant, revotenshi, veteran } from './revotenshi/config'
+import { variant, revotenshi, veteran, mr4JungleVariant } from './revotenshi/config'
 import { sabottenanbon, sabottenanbonOvergrowth } from './sabottenanbon/config'
 import { shikouki } from './shikouki/config'
-import { raven } from './raven/config'
-import { kouencho } from './kouencho/config'
+import { raven,mr4RavenEmperor } from './raven/config'
+import { kouencho, mr4Enen } from './kouencho/config'
 import { wanda } from './wanda/config'
 import { kouper } from './kouper/config'
 import { paperAndRaven } from './duo/config'
@@ -59,6 +68,101 @@ export const veteranQuest: HuntQuest = {
   advice:['先に持ち上げた翼を見て射線の横へ。二発目は逆の翼から来る。','翼を畳んだ後や着地で体勢を崩した時が反撃の好機。'],
 }
 
+export const mr4ShoreTrioQuest:HuntQuest={
+  monster:mr4ShoreTrio, name:mr4ShoreTrio.name, difficulty:4, icon:'sabottenanbon',
+  companionIcon:'utsumania', thirdIcon:'kogobon',
+  targets:[mr4Cactus.name,mr4Curse.name,mr4Brute.name], clearCondition:'3体すべての討伐',
+  briefing:'夕凪の石浜で3体が同時に出現。討伐目安は約60秒。',
+  attacks:'狂棘の棘弾幕と回転ブレス、ウツマニアの呪いと人形、コウゴボンの咆哮と跳び込み',
+  advice:['棘の予兆をよけつつ、標的を絞って数を減らそう。ウツマニアは人形とつながると攻撃力が上がる。つながる前に人形を壊そう。'],
+}
+
+export const mr4MakuaQuest:HuntQuest={
+  monster:mr4Makua, name:'月下の氷牢', difficulty:3, icon:'makua_penguin',
+  targets:[mr4Makua.name+'1体'],clearCondition:'マクア・ペンギン1体の討伐',
+  briefing:'石浜・月夜にマクア・ペンギンが出現。討伐目安は約50秒。',
+  species:'変異鳥獣種 · 水／氷／閃光',englishName:'Makua Penguin',
+  attacks:Object.values(makuaMoves).filter(move=>move.damage.some(value=>value>0)).map(move=>move.label).join('、'),
+  advice:['通常形態ではガードを使い、悪魔形態のつららや氷爪は回避しよう。閃光玉を見たらガード。被弾すると海王玉が続く。'],
+}
+
+export const mr4MascuteQuest:HuntQuest={
+  monster:mr4Mascute,name:'浜を閉ざす紫の灯',difficulty:3,icon:'mascute',
+  targets:[mr4Mascute.name+'1体'],clearCondition:'マスキュート1体の討伐',
+  briefing:'石浜・月夜にマスキュートが出現。討伐目安は約60秒。',
+  species:'霊装変異種',englishName:'Mascute',
+  attacks:Object.entries(ghostMoves).filter(([key])=>key!=='break'&&key!=='stagger').map(([,move])=>move.name).join('、'),
+  advice:['霊装がある間は大きな一撃が50に抑えられる。霊魂吸収と霊王の拳の溜め中は攻撃を当てて妨害しよう。'],
+}
+
+export const mr4EnenQuest:HuntQuest={
+  monster:mr4Enen,name:'炎の翼が守るもの',difficulty:4,icon:'kouencho',
+  targets:[mr4Enen.name+'1体'],clearCondition:'コウエン鳥〈炎炎〉1体の討伐',
+  briefing:'古代神殿跡地にコウエン鳥〈炎炎〉が飛来。討伐目安は約60秒。',
+  attacks:'火炎弾、火翼急襲、火翼回転、火羽落とし、火炎放射、全域炎輪',
+  advice:[
+    '火翼回転の外に逃げても炎が広がる。急襲の通り道には残り火があるので横へ。',
+    '火炎放射と全域炎輪は直撃2発。2回目の全域炎輪は二波目を見届けてから反撃しよう。',
+  ],
+}
+
+export const mr4RavenQuest:HuntQuest={
+  monster:mr4RavenEmperor,name:'灰の都を見張る眼',difficulty:'emperor',icon:'terracular-raven',
+  targets:[mr4RavenEmperor.name+'1体'],clearCondition:'テラキュラーレイヴン・エンペラー1体の討伐',
+  briefing:'平安廃墟でテラキュラーレイヴン・エンペラーを討伐。目安は約60秒。',
+  attacks:'双腕連撃、黒翼回転斬り、双眼焼却光線、黒羽散弾、装甲突進、邪眼刻印、千眼黒翼陣《皇令》',
+  advice:['光線と突進の予告から横へ。足元に刻印が出たら歩いて外に出る。千眼黒翼陣の最後は本体から離れよう。'],
+}
+
+export const mr4DokudokuQuest:HuntQuest={
+  monster:mr4Dokudoku,name:'金の雨が消す足跡',difficulty:3,icon:'dokudoku-kokko',
+  targets:[mr4Dokudoku.name+'1体'],clearCondition:'ドクドクコッコー1体の討伐',
+  briefing:'深緑の密林でドクドクコッコーを討伐。討伐目安は約60秒。',
+  attacks:Object.values(kokkoMoves).map(move=>move.label).join('、'),
+  advice:['金粉は回避2回で落とせる。突進の返しや、着地の外側に広がる波まで見てから反撃しよう。'],
+}
+
+export const mr4ShoreDuoQuest:HuntQuest={
+  monster:mr4ShoreDuo,name:mr4ShoreDuo.name,difficulty:4,icon:'wraith',companionIcon:'shikouki',
+  targets:[mr4ShoreWraith.name,mr4ShoreShikouki.name],clearCondition:'2体すべての討伐',
+  briefing:'夕凪の石浜でオチメガネと紫煌機が開幕から出現。討伐目安は2体で約70秒。',
+  attacks:'オチメガネの三界封霧と毒霧、紫煌機の結晶弾幕、紫煌光線と紫煌天獄',
+  advice:['霧にとどまらず、標的を絞って数を減らそう。紫煌天獄は結晶柱を生まないが、回転する光線と最後の急降下には注意。'],
+}
+
+export const mr4TemplePaperQuest:HuntQuest={
+  monster:mr4TemplePaper,name:mr4TemplePaper.name,difficulty:4,icon:'kouper-toiper',companionIcon:'dos-pou',
+  targets:[mr4TempleKouper.name],clearCondition:'コウパートイパー1体の討伐',
+  briefing:'古代神殿跡地でコウパートイパーを討伐。討伐目安は約65秒。',
+  attacks:'コウパーの連続叩きつけ、呪紙、爆紙地獄、増援の四輪突進と電撃球',
+  advice:['HP70％・30％でドスπ・na・ポウが1体ずつ増援。討伐は任意。コウパーを倒すだけで依頼達成。','付着した呪紙は回避2回で落とせる。'],
+}
+
+export const mr4HeianDuoQuest:HuntQuest={
+  monster:mr4HeianDuo,name:mr4HeianDuo.name,difficulty:4,icon:'revotenshi',companionIcon:'galdhand',
+  targets:[mr4HeianRevotenshi.name,mr4HeianGaldhand.name],clearCondition:'2体すべての討伐',
+  briefing:'平安廃墟でレボテンシとガルドハンドが同時に出現。討伐目安は2体で約60秒。',
+  attacks:'レボテンシの天裂光線・狂転突撃・反転竜巻、ガルドハンドの黒爪と巨掌封震',
+  advice:['距離を取る動きや横回避を繰り返すとレボテンシが技を変える。光線の予告が止まってから横へ。','ガルドハンドの紫の掌は、ガードで紫晶にひびを入れられる。'],
+}
+
+export const mr4JungleWingsQuest:HuntQuest={
+  monster:mr4JungleWings,name:mr4JungleWings.name,difficulty:4,icon:'revotenshi-variant',
+  companionIcon:'revotenshi-variant',thirdIcon:'revotenshi-variant',
+  targets:[mr4JungleVariant.name+'3体'],clearCondition:'3体すべての討伐',
+  briefing:'深緑の密林でレボテンシ亜種3体が開幕から出現。討伐目安は3体で約65秒。',
+  attacks:'片翼なぎ払い、尾の打ち下ろし、跳び踏み、両翼突き刺し、翼風圧、双翼地裂',
+  advice:['横に広がる個体まで見失わないように、一体ずつ照準を合わせよう。怒って翼を広げたら、地面を走る波が来る瞬間に回避。'],
+}
+
+export const mr4MomimomiEmergency:HuntQuest={
+  monster:mr4Momimomi,name:'終秋の封印',difficulty:4,icon:'momimomi_g',
+  targets:[mr4Momimomi.name+'1体'],clearCondition:'モミモミG1体の討伐',
+  briefing:'深緑の密林で終秋怨神モミモミGを討伐。討伐目安は約100秒。',
+  attacks:momimomiAttacks.map(id=>momimomiMoves[id][0]).join('、'),
+  advice:['赤い落ち葉の上に長居すると怨念が溜まる。','「いないいない葉」では葉が渦巻く安全地帯へ。「秋の終わり」では青白く光る落ち葉に入ろう。'],
+}
+
 export const summitTrioQuest:HuntQuest={
   monster:summitTrio, name:summitTrio.name, difficulty:4, icon:'wanda-butterfly-king',
   companionIcon:'shikouki', thirdIcon:'kabamagia',
@@ -91,6 +195,7 @@ export const earthGanmelTrio:MonsterData={
 }
 
 export const quests: readonly HuntQuest[] = [
+
   {
     monster: { ...tidebeast, id: 'moonlit-tarunru', fieldId: 'FIELD_009' },
     name: '月夜の潮鳴り', difficulty: 2, icon: 'tarunru', event: true,
@@ -313,7 +418,7 @@ export const quests: readonly HuntQuest[] = [
     clearCondition:'ウツマニア1体の討伐',
     briefing:'戎橋に置き去りの人形から紫の輪が広がっている。刃を持つ主が頭を抱えたら、攻撃を止めて輪の外へ。日記に三度名前を書かれる前に討伐せよ。',
     attacks:Object.values(curseMoves).map(move=>move.label).join('、'),
-    advice:['人形を壊すと対応する弾と汚染領域が消え、精神核が2.5秒露出する。','「離れてよ」は赤い円の外へ。「呪いの暴走」は青緑の輪の中へ。暴走後は4秒間反撃できる。',`日記の印が2個なら次の失敗で固定${curseMoves.diary.damage}ダメージ。日記を閉じるまでは回復薬を飲める。`],
+    advice:['呪縛の糸で人形とつながるとウツマニアの攻撃力が上がる。先に人形を壊すと弾と汚染領域が消え、精神核が2.5秒露出する。','「離れてよ」は赤い円の外へ。「呪いの暴走」は青緑の輪の中へ。暴走後は4秒間反撃できる。',`日記の印が2個なら次の失敗で固定${curseMoves.diary.damage}ダメージ。日記を閉じるまでは回復薬を飲める。`],
   },
   {
     monster:wraith, name:'閉園後の三つの影', difficulty:2, event:true, icon:'wraith',
@@ -381,6 +486,19 @@ export function questIcons(quest:HuntQuest) {
 }
 
 export function monsterIcon(monster: MonsterData) {
+  if (monster.id === mr4Momimomi.id) return iconUrl(mr4MomimomiEmergency.icon)
+  if (monster.id === mr4JungleVariant.id || monster.id === mr4JungleWings.id) return iconUrl('revotenshi-variant')
+  if (monster.id === mr4HeianRevotenshi.id || monster.id === mr4HeianDuo.id) return iconUrl('revotenshi')
+  if (monster.id === mr4HeianGaldhand.id) return iconUrl('galdhand')
+  if (monster.id === mr4TempleKouper.id || monster.id === mr4TemplePaper.id) return iconUrl('kouper-toiper')
+  if (monster.id === mr4TempleDosPou.id) return iconUrl('dos-pou')
+  if (monster.id === mr4ShoreWraith.id || monster.id === mr4ShoreDuo.id) return iconUrl('wraith')
+  if (monster.id === mr4ShoreShikouki.id) return iconUrl('shikouki')
+  if (monster.id === mr4Dokudoku.id) return iconUrl(mr4DokudokuQuest.icon)
+  if (monster.id === mr4RavenEmperor.id) return iconUrl(mr4RavenQuest.icon)
+  if (monster.id === mr4Enen.id) return iconUrl(mr4EnenQuest.icon)
+  if (monster.id === mr4Mascute.id) return iconUrl(mr4MascuteQuest.icon)
+  if (monster.id === mr4Makua.id) return iconUrl(mr4MakuaQuest.icon)
   if (monster.id === veteran.id) return iconUrl(veteranQuest.icon)
   if (monster.id === darkFlare.id || monster.id === darkFlareOnslaught.id) return iconUrl(darkFlareExtraQuest.icon)
   return iconUrl(quests.find(quest => quest.monster.id === monster.id)?.icon ?? monster.id)

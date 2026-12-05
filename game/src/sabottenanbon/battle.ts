@@ -110,7 +110,7 @@ export class SabotBattle extends Battle {
         turn()
         const next=this.rage && this.rageAttacks>0 && this.lastMove!=='special_01' && ready('special_01')?'special_01':
           this.rage && ready('attack_05')?'attack_05':ready('attack_01')?'attack_01':undefined
-        if(next) {
+        if(next && this.mayStartAttack) {
           runtime.begin(next); this.lastMove=next
           if(next==='special_01') this.rageAttacks=0
           this.callout=timelineFor(next).label+' · 予兆'; this.setBoss('windup')

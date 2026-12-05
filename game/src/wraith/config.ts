@@ -19,7 +19,7 @@ export const wraith: MonsterData = {
 export const earthWraith:MonsterData={...wraith,id:'earth-wraith',hp:1800}
 export const earthWraithTuning={
   narrowRange:1.30, wideRange:1.08, targetClearSeconds:60,
-  hunterDamage:{greatsword:1.05,flare:.74,reaper:1.23,prankster:.682,mimic:.475,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:1.05,flare:.74,reaper:1.23,prankster:.682,mimic:.475,sniper:1,naganotama:1,tachi:1} satisfies Record<HunterId,number>,
 }
 export const isWraith=(data:MonsterData)=>data.id===wraith.id || data.id===earthWraith.id
 

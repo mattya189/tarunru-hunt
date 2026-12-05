@@ -830,3 +830,32 @@ body[data-screen="movie"] #stick i {
 #premiere-play { position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);min-height:44px;padding:10px 20px;color:#fff0cd;background:#251f19;border:1px solid #f7d8a0;border-radius:6px; }
 #premiere-status:not(:empty) { position:absolute;bottom:20%;left:50%;transform:translateX(-50%);background:#141422;padding:8px 12px; }
 #premiere-status:empty { display:none; }
+
+.tachi-status .fill,.tachi-status [role=meter] i,.tachi-status .meter i{background:linear-gradient(90deg,#a82650,#f77dc7)}
+.tachi-status.tachi-charged,.tachi-ready{filter:drop-shadow(0 0 5px #da469e)}
+
+
+
+/* Form colors match the in-world tells. The meter has a separate accessible label. */
+#makua-hud:not([hidden]){display:flex;align-items:center;gap:.5em;width:min(100%,215px);padding:3px 6px;border-radius:3px;background:#151e38de;color:#e7f7ff;font-size:clamp(9px,1.45vw,13px);white-space:nowrap}
+#makua-pride{flex:1;height:6px;background:#272743}
+#makua-pride i{background:linear-gradient(90deg,#428bc6,#9ff2ff)}
+#makua-hud[data-form="hubris"] #makua-pride i{background:linear-gradient(90deg,#e9a732,#fff1a5)}
+#makua-hud:is([data-form="turning"],[data-form="demon"],[data-form="frenzy"],[data-form="returning"]) #makua-pride i{background:linear-gradient(90deg,#7a4ee9,#c5a3fa)}
+#makua-value{min-width:4ch;text-align:right}
+.makua-hud-active .battle-alerts{top:calc(var(--top) + 70px)}
+
+
+#mascute-hud:not([hidden]){display:grid;width:max-content;max-width:100%;gap:2px;background:#21132de8;border-inline-start:2px solid #b885e8;padding:2px 5px;color:#f0deff;font-size:clamp(9px,1.4vw,12px);line-height:1.2}
+.mascute-line,#mascute-count,#mascute-souls{display:flex;align-items:center;gap:5px}
+#mascute-souls i{width:8px;height:10px;border-radius:70% 15% 60% 50%;transform:rotate(-15deg);background:#4a3b53;border:1px solid #796686}
+#mascute-souls .lit{background:#e3a4ff;box-shadow:0 0 4px #bd70fd}
+#mascute-souls .broken{animation:spirit-break .32s ease-out}
+#mascute-count{margin-left:3px}#mascute-count b{font-weight:600;color:#d6cbdf}
+#mascute-count .queued{background:#653982;color:white}#mascute-count .next{animation:spirit-pulse .6s infinite alternate}
+#mascute-progress{height:4px}#mascute-progress i{background:#f6b5ff}
+#mascute-note:empty{display:none}
+@keyframes spirit-break{40%{transform:scale(1.6) rotate(48deg);box-shadow:3px -2px #eaccff,-3px 3px #b471d3}}
+@keyframes spirit-pulse{to{color:#ffbd8a;text-shadow:0 0 4px #ff974c}}
+
+#mascute-count b{display:inline-flex;align-items:center;gap:2px}#mascute-count svg{width:1em;height:1em;fill:currentColor}

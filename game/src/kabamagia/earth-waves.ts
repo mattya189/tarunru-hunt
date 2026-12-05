@@ -14,7 +14,7 @@ export const earthKabaMembers=counts.flatMap((count,wave)=>Array.from({length:co
   ...kabamagia,fieldId:'FIELD_008',hp:kabaWaveHP[wave],
 })))
 export const earthKabaWaves={...earthKabaMembers[0],id:'earth-kaba-waves',name:'カバマジア6体'}
-export const kabaDamage={greatsword:.48,flare:.94,reaper:.60,prankster:1.09,mimic:.88,sniper:.97,naganotama:.73} satisfies Record<HunterId,number>
+export const kabaDamage={greatsword:.48,flare:.94,reaper:.60,prankster:1.09,mimic:.88,sniper:.97,naganotama:.73,tachi:1} satisfies Record<HunterId,number>
 
 type Context=ConstructorParameters<typeof MultiBattle> extends [unknown,unknown,unknown,...infer Tail]?Tail:never
 
@@ -115,7 +115,7 @@ export class EarthKabaWavesBattle extends MultiBattle<KabamagiaBattle> {
   }
 
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hits?:Set<object>,spell?:string,context?:SecondaryStrike) {
-    const id=this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
     return super.strikeSecondary(damage*kabaDamage[id],volume,area,hits,spell,context)
   }
 }

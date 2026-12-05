@@ -16,11 +16,12 @@ export const galdhand: MonsterData = {
 }
 
 export const earthGaldhand:MonsterData={...galdhand,id:'earth-galdhand',hp:1600}
-export const isGaldhand=(data:MonsterData)=>data.id===galdhand.id||data.id===earthGaldhand.id
+export const mr4HeianGaldhand:MonsterData={...galdhand,id:'emperor-mr4-heian-galdhand',fieldId:'FIELD_004',hp:1410}
+export const isGaldhand=(data:MonsterData)=>data.id===galdhand.id||data.id===earthGaldhand.id||data.id===mr4HeianGaldhand.id
 export const earthGaldhandTuning={
   targetClearSeconds:55,
   sniperHitCap:1400,
-  hunterDamage:{greatsword:.49,flare:.60,reaper:.62,prankster:.91,mimic:.43,sniper:2.10,naganotama:.89} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:.49,flare:.60,reaper:.62,prankster:.91,mimic:.43,sniper:2.10,naganotama:.89,tachi:1} satisfies Record<HunterId,number>,
 }
 
 type Hit = { at: number; damage: number; chip: number; width: number; reach: number; purple?: true; unblockable?: true }

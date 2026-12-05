@@ -660,7 +660,7 @@ export class ManbunwaldoBattle extends Battle {
     if (!result) return
     token.hits.add(index)
     token.damaged = true
-    if (result === 'guarded') return
+    if (result === 'guarded' || result === 'parried') return
     if (!ultimate(token.id) && !token.awarded && !(this.attackToken && ultimate(this.attackToken.id) && this.phase !== 'rest')) {
       token.awarded = true
       this.attention = Math.min(100, this.attention + attentionGain[tier])

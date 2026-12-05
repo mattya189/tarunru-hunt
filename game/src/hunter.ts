@@ -1,3 +1,4 @@
+import { TachiModel } from './tachi/model'
 import { NaganotamaModel } from './naganotama/visuals'
 import { SniperModel } from './sniper/model'
 import { MimicModel } from './mimic/model'
@@ -181,6 +182,14 @@ export class HunterModel {
       this.root.add(this.mimic.root)
     }
     if(this.mimic) this.mimic.root.visible=active
+  }
+
+  tachiModel?:TachiModel
+  private tachiLoad?:Promise<void>
+  prepareTachi(){
+    return this.tachiLoad ??= TachiModel.load().then(model=>{
+      this.tachiModel=model;this.root.add(model.root);model.root.visible=false
+    }).catch(error=>{this.tachiLoad=undefined;throw error})
   }
 
   prepareSniper() {

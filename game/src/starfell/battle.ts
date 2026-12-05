@@ -74,7 +74,7 @@ export class StarfellBattle extends Battle {
   protected override bossPartDamage(_part:Battle['monster']['parts'][number],damage:number) {
     if(this.monster.data.id!==earthTarunruVariant.id) return damage
     const scale=earthStarfellTuning.hunterDamage
-    return Math.round(damage*(this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
+    return Math.round(damage*(this.tachi?scale.tachi:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
   }
 
   override update(...args: Parameters<Battle['update']>) {
@@ -257,7 +257,7 @@ export class StarfellBattle extends Battle {
     this.end.copy(origin).addScaledVector(forward(this.bossYaw,this.attackDirection),beamLength)
     this.probe.copy(this.p).setY(origin.y)
     if(!this.hitCount && pointSegmentSquared(this.probe,origin,this.end)<.86**2) {
-      const result=this.resolvePlayerDamage({ damage:moves.beam.damage,knockdown:false },this.m,1,1,undefined,moves.beam.label)
+      const result=this.resolvePlayerDamage({ damage:moves.beam.damage,knockdown:false,foresight:false },this.m,1,1,undefined,moves.beam.label)
       if(result) this.hitCount=1
       this.applyBinding(result)
     }
@@ -266,7 +266,7 @@ export class StarfellBattle extends Battle {
     return true
   }
 
-  private applyBinding(result:false|'hit'|'guarded') {
+  private applyBinding(result:false|'hit'|'guarded'|'parried') {
     if(result!=='hit' || this.outcome || this.elapsed<this.bindingsEnd+bindingProtection) return
     this.bindingsEnd=this.elapsed+bindingDuration
     this.fx.ring(this.p,.35,1.65,.55,violet)

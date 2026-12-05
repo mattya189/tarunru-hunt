@@ -260,7 +260,7 @@ export class DarkFlareBattle extends MultiBattle {
   }
 
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hits?:Set<object>,spell?:string,context?:SecondaryStrike){
-    const id=this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
     return super.strikeSecondary(damage*darkFlareTuning.hunterDamage[id],volume,area,hits,spell,context)
   }
 }

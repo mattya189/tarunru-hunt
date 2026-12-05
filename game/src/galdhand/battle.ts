@@ -1,9 +1,10 @@
 import { ConeGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three'
 import { Battle, dodgeTiming } from '../battle'
+import { heianDuoDamage } from '../emperor-mr4/heian-duo-config'
 import { GanmelWarnings } from '../ganmel/warnings'
 import { clamp, flatDistance, forward, smooth, wrap, yawTo } from '../math'
 import { attackVoice, galdhandVoice } from './voice'
-import { earthGaldhand, earthGaldhandTuning, moves, trap, type MoveId } from './config'
+import { earthGaldhand, earthGaldhandTuning, mr4HeianGaldhand, moves, trap, type MoveId } from './config'
 
 const purple = 0xc67bff
 const red = 0xff5544
@@ -48,6 +49,7 @@ export class GaldhandBattle extends Battle {
   private voiceEnabled = false
   private introSpoken = false
   private defeatSpoken = false
+  private get heianDuo() { return this.monster.data.id===mr4HeianGaldhand.id }
 
   // The main hunt announces the opening line separately from attack voices.
   setRecordedVoices(enabled: boolean, introAlreadyPlayed = false) {
@@ -95,13 +97,14 @@ export class GaldhandBattle extends Battle {
   protected override get movementPenalty() {
     return this.curseHit && this.elapsed < this.curseAt+trap.linger && flatDistance(this.p,this.curse) < trap.radius ? trap.speed : 1
   }
+  get curseMovementScale() { return this.movementPenalty }
 
   protected override canInterruptBoss() { return false }
 
   protected override bossPartDamage(part: Battle['monster']['parts'][number], damage: number) {
     const weak=this.elapsed<this.downAt+downTime&&part.config.bone==='GaldhandCrystal'?1.4:1
     if(this.monster.data.id!==earthGaldhand.id) return weak===1?damage:Math.round(damage*weak)
-    const id=this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
     const adjusted=Math.round(damage*weak*earthGaldhandTuning.hunterDamage[id])
     // Keep the strongest shot below full boss HP while compensating for this fight's short openings.
     return this.sniper?Math.min(adjusted,earthGaldhandTuning.sniperHitCap):adjusted
@@ -113,6 +116,10 @@ export class GaldhandBattle extends Battle {
 
   override update(...args: Parameters<Battle['update']>) {
     super.update(...args)
+    this.afterOpponentStep()
+  }
+
+  protected override afterOpponentStep() {
     if (this.outcome) this.clearEffects()
     if (this.outcome === 'victory' && this.voiceEnabled && !this.defeatSpoken) {
       this.defeatSpoken = true
@@ -162,7 +169,7 @@ export class GaldhandBattle extends Battle {
       this.moveEntity(this.m,this.laneDirection,dt*this.monster.data.speed,this.monster.data.radius,this.p,.44)
     }
     this.poseIdle()
-    if (this.elapsed<this.readyAt || distance>11 || Math.abs(angle)>.19) return
+    if (!this.mayStartAttack || this.elapsed<this.readyAt || distance>11 || Math.abs(angle)>.19) return
 
     const purpleReady = this.elapsed>=this.purpleReadyAt
     const late = this.bossHp/this.monster.data.hp < .45
@@ -186,6 +193,10 @@ export class GaldhandBattle extends Battle {
     this.origin.copy(this.m)
     forward(this.bossYaw,this.laneDirection)
     this.side.set(this.laneDirection.z,0,-this.laneDirection.x)
+  }
+
+  private strikeTime(id:MoveId,index:number) {
+    return moves[id].hits[index].at+(this.heianDuo?.30+index*.11:0)
   }
 
   private showWarning(id: MoveId, index: number) {
@@ -213,11 +224,11 @@ export class GaldhandBattle extends Battle {
     const elapsed = this.elapsed-run.start
     if (this.voiceEnabled) {
       const cues = attackVoice[run.id]
-      while (run.voice < cues.length && elapsed >= cues[run.voice][0]) {
+      while (run.voice < cues.length && elapsed >= cues[run.voice][0]+(this.heianDuo&&cues[run.voice][0]>0?.23:0)) {
         this.fx.sound(galdhandVoice[cues[run.voice++][1]], this.m)
       }
     }
-    const lastHit = move.hits[run.hit-1]?.at ?? 0
+    const lastHit = run.hit>0?this.strikeTime(run.id,run.hit-1):0
     if (!hit) {
       const recovery = elapsed-lastHit
       const planted = run.id==='stake' && recovery<.58
@@ -237,15 +248,16 @@ export class GaldhandBattle extends Battle {
       this.monster.glowGaldhand(0,this.charge,this.cracks)
       if (recovery>=move.recovery) {
         this.active = undefined
-        this.readyAt = this.elapsed+.17
+        this.readyAt = this.elapsed+(this.heianDuo?.53:.17)
         this.setBoss('idle')
         this.callout = ''
       }
       return
     }
 
-    const strike = smooth((elapsed-hit.at+.105)/.105)
-    const load = smooth((elapsed-lastHit)/(hit.at-lastHit))
+    const hitAt=this.strikeTime(run.id,run.hit)
+    const strike = smooth((elapsed-hitAt+.105)/.105)
+    const load = smooth((elapsed-lastHit)/(hitAt-lastHit))
     const sign = run.hit%2 ? -1 : 1
     const signal = 'purple' in hit ? purple : 'unblockable' in hit ? red : 0
     this.monster.glowGaldhand(signal,this.charge,this.cracks)
@@ -266,7 +278,7 @@ export class GaldhandBattle extends Battle {
       curl: run.id==='grab' ? -.34+1.05*strike : .08*load,
       sweep: .23*sign*load,
     })
-    if (elapsed+1e-8<hit.at) return
+    if (elapsed+1e-8<hitAt) return
     if (run.id==='charged' && run.hit===0) this.charge = 0
     this.impact(run.id,run.hit)
     if (this.outcome || this.active!==run) return
@@ -303,8 +315,9 @@ export class GaldhandBattle extends Battle {
     const evaded = purpleHit && this.playerRolling && (
       touching ? this.playerCollisionImmune : this.playerStateTime<=dodgeTiming.duration && inRange(this.rollStart))
     const result = touching && this.resolvePlayerDamage({
-      damage: hit.damage, knockdown: false, guardDamage: hit.chip, unblockable: 'unblockable' in hit,
-      lightReaction: { stun: .21, immunity: .31 },
+      damage: this.heianDuo?heianDuoDamage.galdhand:hit.damage, knockdown: false, guardDamage: this.heianDuo?Math.min(6,hit.chip):hit.chip,
+      fixedImpact:this.heianDuo,unblockable: 'unblockable' in hit,
+      lightReaction: { stun: .21, immunity: this.heianDuo?.60:.31 },
     },this.origin,1,1,undefined,moves[id].label)
 
     if (!purpleHit || this.outcome) return
@@ -353,8 +366,8 @@ export class GaldhandBattle extends Battle {
       this.fx.burst(this.curse,purple,false,.7)
       this.fx.sound('elastic-slam',this.curse,.6)
       if (flatDistance(this.curse,this.p)<=trap.radius) {
-        this.resolvePlayerDamage({ damage: trap.damage, knockdown: false, guardDamage: trap.chip,
-          lightReaction: { stun: 0, immunity: .21 } },this.curse,1,1,undefined,'黒爪の呪印')
+        this.resolvePlayerDamage({ damage: this.heianDuo?heianDuoDamage.galdhand:trap.damage, knockdown: false, guardDamage: trap.chip,
+          fixedImpact:this.heianDuo,lightReaction: { stun: 0, immunity: this.heianDuo?.60:.21 } },this.curse,1,1,undefined,'黒爪の呪印')
       }
     }
     if (this.elapsed>=this.curseAt+trap.linger) {

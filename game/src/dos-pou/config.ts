@@ -16,14 +16,17 @@ export const dosPou:MonsterData={
 export const earthDosPou:MonsterData={
   ...dosPou,id:'earth-dos-pou',hp:2240,power:1.10,
 }
+export const mr4TempleDosPou:MonsterData={
+  ...dosPou,id:'emperor-mr4-temple-dos-pou',fieldId:'FIELD_002',hp:760,
+}
 export const earthPouTuning={
   attackTempo:1.55,
   chargeBalls:2,
   targetSeconds:70,
   // Local matchup tuning only. The event and other bosses use unmodified hunter damage.
-  hunterDamage:{greatsword:.87,flare:1.025,reaper:.97,prankster:1.30,mimic:.44,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:.87,flare:1.025,reaper:.97,prankster:1.30,mimic:.44,sniper:1,naganotama:1,tachi:1} satisfies Record<HunterId,number>,
 } as const
-export const isDosPou=(data:MonsterData)=>data.id===dosPou.id || data.id===earthDosPou.id
+export const isDosPou=(data:MonsterData)=>data.id===dosPou.id || data.id===earthDosPou.id || data.id===mr4TempleDosPou.id
 
 export const pou:MonsterData={
   ...dosPou,id:'pou-minion',name:'π・na・ポウ',scale:.48,radius:.46,

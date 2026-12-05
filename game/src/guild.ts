@@ -1,5 +1,5 @@
 import type { HunterId } from './rankings'
-import { quests } from './quests'
+import { quests, mr4ShoreTrioQuest, mr4MakuaQuest, mr4MascuteQuest, mr4EnenQuest, mr4RavenQuest, mr4DokudokuQuest, mr4ShoreDuoQuest, mr4TemplePaperQuest, mr4HeianDuoQuest, mr4JungleWingsQuest, mr4MomimomiEmergency } from './quests'
 
 type Rank = number
 export type GuildQuest = {
@@ -113,7 +113,98 @@ const guildQuests: readonly GuildQuest[] = [
   ],'flare','青緑の影を狙い、必殺技ごとの安全地帯へ。',{
     emergency:true,
     report:'山頂の監視塔を確保した。記録が示した先は山脈の向こう、皇帝がいる帝都。ギルドは次の調査へ斥候を送った。',
+    promotion:4,
   }),
+  {
+    id:'emperor-mr4-shore-trio', rank:4, hunt:mr4ShoreTrioQuest, title:mr4ShoreTrioQuest.name,
+    brief:[
+      '山頂の監視塔を落とした直後、石浜の見回りから急報が入った。あの徴税船が、灯りを消して最初の浜へ戻ってきたという。',
+      '潮が引くと、赤い箱を積んだ小舟の周りに三体が現れた。狂棘のサボッテンアンボン、ウツマニア、そして、かつて船着き場を塞いだコウゴボンと同じ種だ。',
+      '三体を討伐して浜を取り戻してくれ。箱を運ばせたのが誰か、船が戻った今なら追えるかもしれない。',
+    ],
+    note:'三体は開幕から同時出現。討伐目安は約60秒。人形とつながったウツマニアは攻撃力が上がる。先に人形を壊そう。',
+  },{
+    id:'emperor-mr4-makua', rank:4, hunt:mr4MakuaQuest, title:mr4MakuaQuest.name,
+    brief:[
+      '石浜の見回りから。赤い箱を調べるため、夜のうちに小舟を出した。ところが、沖へ向けた灯りに小さなペンギンが寄ってきて、舟の下から波がせり上がった。',
+      '引き返そうとした時、月明かりの中であいつの顔が裏返った。手足が伸びて立ち上がると、浜を囲むように氷の壁が立った。舟に乗っていた仲間が、まだ岩陰にいる。',
+      'マクア・ペンギンを討伐して、仲間が浜を抜ける道を開けてほしい。次の満潮までに、赤い箱も舟も回収する。',
+    ],
+    note:'討伐目安は約50秒。通常の主力技は4〜5発、大技は3発、必殺技「暴れ狂う」は2発の直撃で力尽きる。閃光玉はガード、悪魔形態は回避を軸に。',
+  },{
+    id:'emperor-mr4-mascute',rank:4,hunt:mr4MascuteQuest,title:mr4MascuteQuest.name,
+    brief:[
+      '石浜の見回りから。氷壁が崩れたあと、ようやく赤い箱を舟から下ろした。だが、月明かりのない岩陰で箱の継ぎ目が紫に光り、運び手のひとりが灯りを落とした。',
+      '振り返ると、宙に浮いた二つの手が船着き場を塞いでいた。紫の灯が手の中へ集まるたび、剣にも銃にも姿を変える。岩陰から出た見回りは、まだ一人も戻っていない。',
+      'マスキュートを討伐し、救助班を浜へ通してほしい。紫の灯が集まり始めたら逃げ腰になるな。あれが拳を振り下ろす前なら、まだ止められる。',
+    ],
+    note:'討伐目安は約60秒。強い技は約3発、弱い直撃技は約4発で力尽きる。霊王の拳は溜め中に攻撃して阻止できる。',
+  },{
+    id:'emperor-mr4-enen',rank:4,hunt:mr4EnenQuest,title:mr4EnenQuest.name,
+    brief:[
+      'ギルドの荷改め役から。石浜で回収した赤い箱の底に、神殿の旧保管庫を指す荷札が入っていた。明け方に着くと、帝国の兵はもう引き上げたあとだった。',
+      '参道の奥に、翼から炎をこぼすコウエン鳥がいる。飛び去ったあとも敷石が燃え続け、保管庫に入った調査員が戻れない。火の輪が来るたび、身を伏せる柱も一本ずつ崩れている。',
+      'コウエン鳥〈炎炎〉を討伐し、調査員を連れ戻してほしい。箱に入っていた札が何の荷を指していたか、炎が帳簿へ回る前に確かめる。',
+    ],
+    note:'討伐目安は約60秒。通常の直撃技は3発、火炎放射と全域炎輪は2発で力尽きる。',
+  },{
+    id:'emperor-mr4-raven',rank:4,hunt:mr4RavenQuest,title:mr4RavenQuest.name,
+    brief:[
+      'ギルドの調査班から。神殿の焼け残った帳簿には、皇帝軍が平安の旧都から荷を引き揚げた記録があった。だが最後の一行だけ、引き揚げではなく「監視継続」とある。',
+      '今夜、廃墟へ先に入った斥候が石畳に光る刻印を見た。その直後、黒い機体が回廊を横切り、退路の門を焼き落とした。機体を見た元帝国兵は、あれが皇帝直轄のレイヴンだと言っている。',
+      'テラキュラーレイヴン・エンペラーを討伐し、斥候を回収してくれ。監視を続ける理由は、あの機体が何度も引き返す旧都の奥にあるはずだ。',
+    ],
+    note:'討伐目安は約60秒。主力技は直撃3発。黒羽散弾の1枚や邪眼刻印など、弱めの直撃は4発で力尽きる。',
+  },{
+    id:'emperor-mr4-dokudoku',rank:4,hunt:mr4DokudokuQuest,title:mr4DokudokuQuest.name,
+    brief:[
+      'ギルドの調査班から。平安廃墟で回収した斥候の地図に、密林を抜ける帝国の旧輸送路が残っていた。道案内を頼んだ一団は、合図の太鼓を鳴らしたきり戻ってこない。',
+      '踏み込んだ見回りによると、踏み跡には紫の毒が溜まり、その上から金の粉が降り続いている。粉を払おうと立ち止まったところを、冠の大きい怪鳥が二度も突っ切ったそうだ。',
+      'ドクドクコッコーを討伐し、一団の退路を開けてくれ。金の雨が足跡を消し切る前に、こちらから迎えに行く。',
+    ],
+    note:'討伐目安は約60秒。弱い直撃は4発、通常の直撃は3発、金キックの直撃と金粉吸い込みの爆風は2発で力尽きる。',
+  },{
+    id:'emperor-mr4-shore-duo',rank:4,hunt:mr4ShoreDuoQuest,title:mr4ShoreDuoQuest.name,
+    brief:[
+      'ギルドの調査班から。密林で助け出した案内役が、帝国の荷はいつも引き潮に合わせて石浜へ運ばれていたと話した。最初に調べたあの浜だ。波が引いたところに、沖へ紫の光を返す信号台が出ている。',
+      '灯りを壊そうと近づいた見回りは、足元から立った霧に道を失った。霧の向こうに落ちた眼鏡のような顔が浮かび、その上を紫煌機の光線が掃いた。満ち潮まで待っても、もう逃げ道はない。',
+      'オチメガネと紫煌機を討伐し、見回りを浜から連れ戻してくれ。沖から返事が来る前に、あの紫の信号を止める。'
+    ],
+    note:'討伐目安は2体で約70秒。紫煌機の主力は直撃3発、連続穿刺は4発、クリスタルは10発。オチメガネの直撃は4発。',
+  },{
+    id:'emperor-mr4-temple-paper',rank:4,hunt:mr4TemplePaperQuest,title:mr4TemplePaperQuest.name,
+    brief:[
+      'ギルドの調査班から。石浜の信号台を止める寸前、沖からの返事が古代神殿へ向けて折り返した。以前は炎に阻まれて見落としたが、保管庫の奥には地下へ続く扉がある。',
+      '扉の前にいるコウパートイパーの紙には、帝国の警備印が押されている。紙を一枚剥がしただけで床下から車輪の音がした。先に入った仲間は、警報の鳴る仕掛けが二つあると知らせてきた。',
+      'コウパートイパーを倒し、地下への道を確保してくれ。警報でドスπ・na・ポウが駆けつけても、そっちは足止めで構わない。狙うのは扉を塞いでいる方だ。'
+    ],
+    note:'約65秒が目安。HP70％・30％でドスπ・na・ポウが乱入するが、コウパーの討伐だけでクリア。',
+  },{
+    id:'emperor-mr4-heian-duo',rank:4,hunt:mr4HeianDuoQuest,title:mr4HeianDuoQuest.name,
+    brief:[
+      'ギルドの調査班から。神殿の地下道は平安の旧都までつながっていた。先に出た調査員が、廃墟の石門に古い帝国の印を見つけた。だが印を写し終える前に、門が外から押さえ込まれた。',
+      '門を塞いだのはガルドハンドだ。レボテンシも上から見張っている。最初の見回りは光線を横にかわしたが、もう一度同じ方へ逃げたところに竜巻を置かれたそうだ。',
+      'レボテンシとガルドハンドを討伐し、地下道に残った調査員を地上へ連れ戻してくれ。石門が潰れる前に帰路を開ける。'
+    ],
+    note:'討伐目安は2体で約60秒。レボテンシは主力3発・反転竜巻4発で必殺技なし。ガルドハンドは直撃6発。',
+  },{
+    id:'emperor-mr4-jungle-wings',rank:4,hunt:mr4JungleWingsQuest,title:mr4JungleWingsQuest.name,
+    brief:[
+      'ギルドの調査班から。平安廃墟で救出した調査員が、石門の帝国印と同じ印を密林でも見たという。場所は旧輸送路から外れた高台だ。先に入った斥候からは「上を見ろ」とだけ届いた。',
+      '梢には銅色の翼が三対。道の正面に下りるのはいつも一体だが、そいつを避けて脇へ走ると、別の一体が木々の間を回ってくる。斥候は根元の割れ目で動けずにいる。',
+      'レボテンシ亜種を三体とも討伐し、斥候を回収してくれ。高台の帝国印を調べるのは、それからだ。'
+    ],
+    note:'討伐目安は3体で約65秒。主力技は直撃3発、なぎ払いと尾は4発。翼風圧はダメージなしの押し出し。',
+  },{
+    id:'emperor-mr4-emergency-momimomi',rank:4,hunt:mr4MomimomiEmergency,title:mr4MomimomiEmergency.name,emergency:true as const,
+    brief:[
+      'ギルド受付より緊急連絡。密林の高台に刻まれた帝国印を調べたところ、あれは目印ではなく、地中の封印を開くためのものだった。先に印を写した斥候が、木々の色が一晩で変わったと知らせてきた。',
+      '枯葉は風と逆に舞い上がり、林の奥へ吸い込まれている。そこに立っていたのが、古い記録にある終秋怨神モミモミGだ。調査隊が高台へ戻る道にも、赤い葉が降り始めた。',
+      'モミモミGを討伐し、隊を林の外へ通してくれ。高台の印は持ち帰らなくていい。配置を写した地図だけあれば、帝国が何を起こそうとしたか追える。'
+    ],
+    note:'目安は約100秒。主力技は3発、大技は2発、弱い技も4発ほどで力尽きる。落ち葉の色と安全地帯を見よう。',
+    report:'密林の封印跡を確保した。調査隊が持ち帰った地図には、帝国印を結ぶ最後の一本が残っている。',
+  },
 ]
 
 export type GuildStory = {
@@ -122,6 +213,7 @@ export type GuildStory = {
   cover?:string
   synopsis:string
   requiredNormalClears?:number
+  requiredNormalClearsByRank?:Readonly<Record<number,number>>
   promoteOnEmergency?:true
   quests:readonly GuildQuest[]
 }
@@ -131,6 +223,7 @@ export const guildStories:readonly GuildStory[] = [{
   title:'皇帝支配編',
   cover:'stories/emperor-rule.webp',
   synopsis:'皇帝の命令で、村の畑も舟も兵に取り上げられた。石浜にまで押し寄せた獣を討伐するうち、ギルドは帝国の荷に共通する印を見つける。各地の依頼を解決し、命令を出した皇帝までの道を開け。',
+  requiredNormalClearsByRank:{4:5},
   quests:guildQuests,
 },{
   id:'earth-invasion',
@@ -204,13 +297,14 @@ export function readGuildProgress(story=guildStories[0]): GuildProgress {
 }
 
 export function keyCompletion(rank:number, progress:GuildProgress, story=guildStories[0]) {
-  const keysRequired=story.requiredNormalClears??defaultKeysRequired
+  const keysRequired=story.requiredNormalClearsByRank?.[rank]??story.requiredNormalClears??defaultKeysRequired
   const cleared=story.quests.filter(quest=>quest.rank===rank && !quest.emergency && progress.cleared.includes(quest.id)).length
   return {cleared:Math.min(cleared,keysRequired),total:keysRequired,complete:cleared>=keysRequired}
 }
 
 export function guildQuestAvailable(quest:GuildQuest, progress:GuildProgress, story=guildStories[0]) {
-  return quest.rank<=progress.rank && (!quest.emergency || progress.cleared.includes(quest.id) || keyCompletion(quest.rank,progress,story).complete)
+  return quest.rank<=progress.rank &&
+    (!quest.emergency || progress.cleared.includes(quest.id) || keyCompletion(quest.rank,progress,story).complete)
 }
 
 export function clearGuildQuest(quest:GuildQuest, progress:GuildProgress, story=guildStories[0]) {

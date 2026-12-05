@@ -93,6 +93,7 @@ export class KouperBattle extends Battle {
     return this.attachedUntil>this.elapsed ? `呪紙付着 ${(this.attachedUntil-this.elapsed).toFixed(1)}秒 · 回避あと${paper.dodgeCount-this.removes}回` : ''
   }
   protected override get attackDamageMultiplier() { return this.rage?tactics.rageDamage:1 }
+  protected get questDamage():{impact:number;stamp:number;hotStamp:number;attached:number}|undefined { return undefined }
   protected override magicPartBonus(part:KouperBattle['monster']['parts'][number]) { return part.config.multiplier }
 
   override reset() {
@@ -557,7 +558,8 @@ export class KouperBattle extends Battle {
         const zone=plannedPaper(stamp)
         this.visuals.blast(zone,this.elapsed,stamp.immediate?0xff452d:0xff8953)
         this.fx.sound('paper-pop',stamp.point,stamp.immediate?.93:.77)
-        this.hitZone(zone,stamp.ultimate?'爆紙地獄・残留爆破':stamp.immediate?'怒り呪紙爆発':'呪紙の時間差爆発',stamp.immediate?tactics.rageDamage:1)
+        this.hitZone(zone,stamp.ultimate?'爆紙地獄・残留爆破':stamp.immediate?'怒り呪紙爆発':'呪紙の時間差爆発',
+          stamp.immediate?tactics.rageDamage:1,stamp.immediate||stamp.ultimate?'hotStamp':'stamp')
         this.touched.delete(stamp)
         this.stamps.splice(i,1)
         continue
@@ -579,16 +581,18 @@ export class KouperBattle extends Battle {
       this.paperSource.copy(this.p).addScaledVector(forward(this.playerYaw,this.faceDirection),.25)
       this.visuals.blast(circle(this.p,1.05,this.elapsed,this.elapsed,0,0,'blast'),this.elapsed)
       this.fx.sound('paper-pop',this.p)
-      this.damagePlayer({damage:this.weapon.hp*paper.attachedDamage,knockdown:false},this.paperSource,1,1,'status-expiry','付着した呪紙')
+      this.damagePlayer({damage:this.questDamage?.attached??this.weapon.hp*paper.attachedDamage,knockdown:false},this.paperSource,1,1,'status-expiry','付着した呪紙')
     }
     for(const [strike,expiry] of this.spent) if(this.elapsed>expiry) this.spent.delete(strike)
   }
 
-  private hitZone(zone:Zone,label:string,multiplier=this.attackDamageMultiplier) {
+  private hitZone(zone:Zone,label:string,multiplier=this.attackDamageMultiplier,kind:'impact'|'stamp'|'hotStamp'='impact') {
     if(this.outcome || this.spent.has(zone.strike) || !contains(zone,this.p.x,this.p.z)) return
     this.spent.set(zone.strike,this.elapsed+ultimate.finalAt)
-    this.damagePlayer({damage:zone.damage*this.weapon.hp/100,knockdown:zone.knockdown??false},zone.point,
-      multiplier,1,undefined,label)
+    const damage=this.questDamage
+    this.damagePlayer({damage:damage?.[kind]??zone.damage*this.weapon.hp/100,knockdown:zone.knockdown??false,
+      fixedImpact:!!damage,lightReaction:damage?{stun:.21,immunity:.66}:undefined},zone.point,
+      damage?1:multiplier,1,undefined,label)
   }
 
   private refreshDebug() {

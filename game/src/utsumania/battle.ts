@@ -5,7 +5,7 @@ import type { MonsterModel } from '../monster-model'
 import { distance,facing,insideLane,insideSector } from '../wraith/geometry'
 import { FootPlants } from './feet'
 import { isRecordedMove, voiceCues } from './voices'
-import { clips,dollFieldRadius,dollProjectile,earthCurseTuning,earthUtsumania,moves,type Move } from './config'
+import { clips,dollFieldRadius,dollProjectile,earthCurseTuning,earthUtsumania,moves,threadBuff,type Move } from './config'
 import { CurseVisuals,red,teal,violet } from './visuals'
 
 type Doll={model:MonsterModel,hp:number,end:number,shot:number}
@@ -53,7 +53,7 @@ export class UtsumaniaBattle extends Battle {
   private get storyVariant(){return this.monster.data.id===earthUtsumania.id}
   private get threadBuffSeconds(){return Math.max(0,this.threadBuffUntil-this.elapsed)}
   override get statusNotice(){return this.threadBuffSeconds>0?`ウツマニア攻撃力アップ · ${Math.ceil(this.threadBuffSeconds)}秒`:''}
-  override get attackDamageMultiplier(){return (this.rage?1.15:1)*(this.threadBuffSeconds>0?earthCurseTuning.threadBuff.damage:1)}
+  override get attackDamageMultiplier(){return (this.rage?1.15:1)*(this.threadBuffSeconds>0?threadBuff.damage:1)}
   override get reticleTargets(){return this.targets}
   override get fieldDarkness(){return this.active?.id==='surge' && !this.active.opened ? .22 : 0}
   attach(models:MonsterModel[]){
@@ -84,6 +84,9 @@ export class UtsumaniaBattle extends Battle {
     super.update(...args)
     if(this.outcome && this.visuals.root.visible){this.visuals.root.visible=false;this.pull=undefined}
   }
+  protected override afterOpponentStep(){
+    if(this.outcome){this.visuals.root.visible=false;this.pull=undefined}
+  }
   protected override animateBossDefeat(dt:number){if(this.outcomeTime<=dt+.00001)this.voice('defeat');this.monster.animate('defeat',dt,Math.min(1,this.outcomeTime/1.35))}
   protected override onBossHit(){this.hitAt=this.elapsed}
   protected override canInterruptBoss(){return false}
@@ -92,10 +95,13 @@ export class UtsumaniaBattle extends Battle {
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number){
     const guard=this.active?.id==='leave'?.2:this.elapsed<this.openUntil?1:.65
     const scales=earthCurseTuning.hunterDamage
-    const id=this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
     return Math.max(1,Math.round(damage*guard*(this.illness ? .8 : 1)*(this.storyVariant?scales[id]:1)))
   }
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,targets?:Set<object>,spell?:string,context?:SecondaryStrike){
+    return this.strikeDolls(damage,volume,area,targets,spell,context)
+  }
+  strikeDolls(damage:number,volume?:HitVolume,area=false,targets?:Set<object>,spell?:string,context?:SecondaryStrike){
     let total=0
     for(const d of this.dolls){
       if(!d.hp||targets?.has(d)||context?.target&&context.target!==d.model)continue
@@ -261,7 +267,7 @@ export class UtsumaniaBattle extends Battle {
     else if(Math.abs(turn)>.18)this.monster.animate(turn>0?'turnRight':'turn',dt)
     else if(this.elapsed-this.lastSigh<1.6)this.monster.animate('rageIdle',dt,(this.elapsed-this.lastSigh)/1.6)
     else {this.monster.animate('idle',dt);if(this.elapsed-this.lastSigh>9){this.lastSigh=this.elapsed;this.fx.sound('utsu-sigh',this.m,.6)}}
-    if(this.elapsed<this.next)return
+    if(!this.mayStartAttack||this.elapsed<this.next)return
     if(this.stacks===3)return this.start('diary')
     if(this.elapsed>=this.surgeAt)return this.start('surge')
     if(!this.rage&&this.bossHp<=this.monster.data.hp*.4)return this.start('rage')
@@ -327,8 +333,8 @@ export class UtsumaniaBattle extends Battle {
         if(!a.fired){
           this.setBoss('attack');a.fired=true
           this.fx.sound(a.id==='doll'?'summon':a.id==='diary'?'paper-final':special(a.id)?'shockwave':'metal-swipe',this.m)
-          if(this.storyVariant&&a.id==='thread'&&a.doll?.hp){
-            this.threadBuffUntil=this.elapsed+earthCurseTuning.threadBuff.duration
+          if(a.id==='thread'&&a.doll?.hp){
+            this.threadBuffUntil=this.elapsed+threadBuff.duration
             this.fx.ring(this.m,.45,2.8,.65,red)
           }
         }

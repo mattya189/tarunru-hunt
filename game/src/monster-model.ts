@@ -1,9 +1,16 @@
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
+import { autumnClips } from './momimomi/animation'
+import { mr4Momimomi } from './momimomi/config'
+import { GhostRig } from './mascute/rig'
+import { isMascute } from './mascute/config'
+import { MakuaRig, type MakuaPose } from './makua/rig'
+import { isMakuaPenguin } from './makua/config'
 import { isDarkFlare } from './dark-flare/config'
 import { FlareModel, darkFlareMaterial } from './flare/model'
 import { dosPou, isDosPou, pou } from './dos-pou/config'
 import { PouRig, type PouBeat } from './dos-pou/rig'
 import { WraithRig, type WraithPose } from './wraith/motion'
-import { Box3, AnimationAction, AnimationClip, AnimationMixer, Color, Euler, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Object3D, Quaternion, QuaternionKeyframeTrack, Texture, Vector3, VectorKeyframeTrack, type SkinnedMesh } from 'three'
+import { Box3, Float32BufferAttribute, AnimationAction, AnimationClip, AnimationMixer, Color, Euler, Group, LoopOnce, LoopRepeat, Mesh, MeshStandardMaterial, Object3D, Quaternion, QuaternionKeyframeTrack, Texture, Vector3, VectorKeyframeTrack, type SkinnedMesh } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { MonsterData, MonsterPose, Motion } from './config'
@@ -11,6 +18,8 @@ import { batchRigidMeshes } from './rigid-meshes'
 import { isTarunruVariant } from './starfell/config'
 import { prepareStarfellSkin } from './starfell/model'
 
+import { isDokudoku } from './dokudoku/config'
+import { prepareKokko, type KokkoPose } from './dokudoku/rig'
 import { manbunwaldo } from './manbunwaldo/config'
 import { prepareWyvern, type WyvernPose } from './manbunwaldo/rig'
 import { ganmel, pivotHeight } from './ganmel/config'
@@ -18,7 +27,7 @@ import { prepareGanmel } from './ganmel/model'
 import { kabamagia } from './kabamagia/config'
 import { prepareKabamagia, type HippoPose } from './kabamagia/model'
 import { prepareVeteranModel } from './revotenshi/veteran-model'
-import { veteran } from './revotenshi/config'
+import { isRevotenshiVariant, veteran } from './revotenshi/config'
 import { prepareVariant } from './revotenshi/variant-model'
 import { kogobonEmperor } from './kogobon/emperor-config'
 import { isGaldhand } from './galdhand/config'
@@ -78,13 +87,70 @@ export class MonsterModel {
   private accentGlow = -1
   private flightOffset = 0
   private rigidIdle = 0
+  private ghostRig?:GhostRig
+  trackGhostHead(yaw:number){this.ghostRig?.track(yaw)}
+  poseGhost(...args:Parameters<GhostRig['pose']>){this.ghostRig?.pose(...args);this.updateContact()}
   private wraithRig?: WraithRig
+  private readonly makuaRig?:MakuaRig
   private readonly pouRig?:PouRig
   groundHeight?: (x:number,z:number)=>number
+  private readonly kokko?: ReturnType<typeof prepareKokko>
   private readonly wyvern?: ReturnType<typeof prepareWyvern>
   private readonly hand?: ReturnType<typeof prepareGaldhand>
   private support: { mesh: Mesh; indices: number[] }[] = []
   private contact = new Vector3()
+
+  static async loadAutumnPack(quality='high', data=mr4Momimomi) {
+    const path=quality==='low'?'models/momimomi/autumn-mobile.glb':data.model
+    const {scene}=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+path)
+    const clips=autumnClips(scene)
+    const motions=Object.fromEntries(clips.map(clip=>[clip.name,{clip:clip.name}]))
+    // Clone before installing per-instance dissolve uniforms. SkeletonUtils shares vertex and texture storage.
+    const instances=[scene,cloneSkeleton(scene) as Group,cloneSkeleton(scene) as Group]
+    return instances.map((asset,i)=>{
+      const reveal={value:1}, heat={value:0}, order={value:0}, tint=new Color(i===1?0xffbd58:i===2?0x9860c8:0xffffff)
+      asset.traverse(node=>{
+        if(!(node instanceof Mesh))return
+        // Bake reveal order from the dominant weighted bone once on the shared geometry.
+        const skin=node as SkinnedMesh
+        if(skin.isSkinnedMesh&&!skin.geometry.hasAttribute('autumnOrder')){
+          const joints=skin.geometry.getAttribute('skinIndex'),weights=skin.geometry.getAttribute('skinWeight')
+          const position=skin.geometry.getAttribute('position'),stages=new Float32Array(joints.count*3)
+          for(let v=0;v<joints.count;v++){
+            let slot=0
+            for(let k=1;k<4;k++)if(weights.getComponent(v,k)>weights.getComponent(v,slot))slot=k
+            const name=skin.skeleton.bones[joints.getComponent(v,slot)].name
+            const y=Math.max(0,Math.min(1,position.getY(v)/12.3)),arm=name.includes('Arm')
+            const wing=name.startsWith('Wing'),head=name.startsWith('Head')||name.startsWith('Crown'),vortex=name.startsWith('Vortex')
+            const hand=(name.startsWith('Lower')?2:0)+(name.includes('L',5)?1:0)
+            stages[v*3]=(vortex?.02:wing?.8:arm?.57:head?.44:.25)+.15*y
+            stages[v*3+1]=(vortex?.02:wing?.83:arm?.39+hand*.087:head?.75:.22)+.11*y
+            stages[v*3+2]=(vortex?.02:wing?.82:arm?.65:head?.49:.29)+.12*y
+          }
+          skin.geometry.setAttribute('autumnOrder',new Float32BufferAttribute(stages,3))
+        }
+        const prepare=(base:MeshStandardMaterial)=>{
+          const material=i?base.clone():base
+          material.color.multiply(tint)
+          if(i){material.transparent=true;material.opacity=.88;material.forceSinglePass=true}
+          material.onBeforeCompile=shader=>{
+            shader.uniforms.autumnReveal=reveal;shader.uniforms.autumnHeat=heat;shader.uniforms.autumnMode=order
+            shader.vertexShader='attribute vec3 autumnOrder; uniform float autumnMode; varying float autumnY;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n autumnY=autumnMode<0.5?autumnOrder.x:autumnMode<1.5?autumnOrder.y:autumnMode<2.5?autumnOrder.z:1.0-position.y/12.3;')
+            shader.fragmentShader='uniform float autumnReveal; uniform float autumnHeat; varying float autumnY;\n'+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+              float edge=autumnReveal-autumnY+0.022*sin(gl_FragCoord.x*.75)*sin(gl_FragCoord.y*.63);
+              if(autumnReveal<1.0 && edge<0.0) discard;
+              if(autumnReveal<1.0) diffuseColor.rgb+=vec3(.8,.21,.025)*(1.0-smoothstep(0.,.075,edge));
+              diffuseColor.rgb=mix(diffuseColor.rgb,diffuseColor.rgb*vec3(1.4,.43,.48),autumnHeat);`)
+          }
+          return material
+        }
+        node.material=Array.isArray(node.material)?node.material.map(prepare):prepare(node.material)
+      })
+      const model=new MonsterModel({...data,motions,name:i?'分身'+(i===1?'A':'B'):data.name},asset,clips)
+      model.root.userData.autumn={reveal,heat,order}
+      return model
+    })
+  }
 
   static async load(data: MonsterData) {
     if(isDarkFlare(data)) {
@@ -108,7 +174,7 @@ export class MonsterModel {
     if(data.id==='utsumania-doll') asset.animations.push(new AnimationClip('idle',1,[]))
     if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
     if (isTarunruVariant(data)) prepareStarfellSkin(asset.scene)
-    if (data.id === 'revotenshi-variant') prepareVariant(asset.scene,asset.animations)
+    if (isRevotenshiVariant(data)) prepareVariant(asset.scene,asset.animations)
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined
     const veteranScars=data.id===veteran.id?prepareVeteranModel(asset.scene,asset.animations):undefined
@@ -126,8 +192,11 @@ export class MonsterModel {
 
   private constructor(readonly data: MonsterData, asset: Group, clips: AnimationClip[], private readonly rigidPivot?: Group, private readonly hippo?: ReturnType<typeof prepareKabamagia>, readonly veteranScars?: (on:boolean)=>void) {
     this.asset=asset
+    if(isMascute(data))this.ghostRig=new GhostRig(asset,clips)
+    if(isMakuaPenguin(data))this.makuaRig=new MakuaRig(asset,clips)
     if(isDosPou(data) || data.id===pou.id) this.pouRig=new PouRig(asset,isDosPou(data))
     if (isGaldhand(data)) this.hand = prepareGaldhand(asset)
+    if (isDokudoku(data)) this.kokko=prepareKokko(asset)
     if (data.id === manbunwaldo.id) this.wyvern = prepareWyvern(asset)
     this.root.add(this.visual)
     this.visual.add(asset)
@@ -142,8 +211,8 @@ export class MonsterModel {
     const bones: string[] = []
     asset.traverse(object => {
       if (object instanceof Mesh) {
-        if(!this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
-        object.castShadow = !data.id.startsWith('utsumania') && data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
+        if(data.id!==mr4Momimomi.id && !this.ghostRig && !this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
+        object.castShadow = data.id!==mr4Momimomi.id && !this.kokko && !this.ghostRig && !data.id.startsWith('utsumania') && data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {
           if (material instanceof MeshStandardMaterial && !this.materials.has(material)) {
@@ -195,7 +264,7 @@ export class MonsterModel {
       const clip = AnimationClip.findByName(clips,entry.clip)
       if (!clip) throw new Error(`GLBにクリップ「${entry.clip}」がありません`)
       // Walk, run and rush can share source data but must remain distinct actions.
-      this.actions.set(motion,this.mixer.clipAction(clip.clone()))
+      this.actions.set(motion,this.mixer.clipAction(data.id===mr4Momimomi.id?clip:clip.clone()))
     }
     for (const [name,clip] of Object.entries(custom)) {
       if (!this.actions.has(name as Motion)) this.actions.set(name as Motion,this.mixer.clipAction(clip))
@@ -260,7 +329,7 @@ export class MonsterModel {
     }
   }
 
-  dispose() {
+  dispose(sharedOwner=true) {
     this.mixer.stopAllAction()
     this.mixer.uncacheRoot(this.asset)
     const textures=new Set<Texture>()
@@ -273,13 +342,13 @@ export class MonsterModel {
       }
     })
     for(const skeleton of skeletons)skeleton.dispose()
-    for(const geometry of geometries) geometry.dispose()
+    if(sharedOwner) for(const geometry of geometries) geometry.dispose()
     for(const material of this.materials.keys()) {
       for(const property of Object.values(material)) if(property instanceof Texture) textures.add(property)
       if (material.userData.wyvernEmissive instanceof Texture) textures.add(material.userData.wyvernEmissive)
       material.dispose()
     }
-    for(const texture of textures) {
+    if(sharedOwner) for(const texture of textures) {
       if(typeof ImageBitmap!=='undefined' && texture.image instanceof ImageBitmap) texture.image.close()
       texture.dispose()
     }
@@ -345,7 +414,7 @@ export class MonsterModel {
         }
       }
     }
-    if (this.data.id === 'revotenshi-variant') {
+    if (isRevotenshiVariant(this.data)) {
       for (const [material] of this.materials) if (material.name === 'Copper wing lining') material.emissive.set(value ? 0xde580c : 0x281005)
     }
     if (!this.data.rig) return
@@ -377,12 +446,35 @@ export class MonsterModel {
     })
   }
 
+  poseKokko(time:number, pose:KokkoPose, lift:number) {
+    this.setFlightOffset(lift)
+    this.kokko?.(time,pose)
+    this.updateContact()
+  }
+
+  glowKokko(color:number, amount:number) {
+    for(const [material,original] of this.materials) {
+      if(!/mushroom|amethyst|dorsal|horn|plume/i.test(material.name)) continue
+      material.emissive.setHex(color).lerp(original.color,1-amount)
+      material.emissiveIntensity=original.intensity+amount*1.03
+    }
+  }
+
   poseWyvern(pose: WyvernPose) {
     this.wyvern?.(pose)
     this.updateContact()
   }
 
+  poseMakua(pose:MakuaPose) {
+    this.makuaRig?.pose(pose)
+    this.setFlightOffset(pose.lift)
+    this.updateContact()
+  }
+
   animate(motion: Motion, dt: number, progress?: number) {
+    if(this.kokko){this.rigidIdle=dt===0?0:this.rigidIdle+dt;this.poseKokko(this.rigidIdle,{},0);return}
+    if(this.ghostRig){this.poseGhost('idle',0,0,false,0,0,20,0);return}
+    if(this.makuaRig){ this.poseMakua({motion:'idle',t:0,age:0,demon:0,lift:0});return }
     if(this.pouRig) { this.posePou('idle',0,dt,0,0,0); return }
     if (this.hand) {
       this.poseGaldhand({ lift: .36 })
