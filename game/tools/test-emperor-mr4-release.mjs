@@ -25,7 +25,27 @@ try {
   const enter=async()=>{await cmd('quest-menu');await cmd('normal-entry');await click('[data-story="emperor-rule"]')}
   const rank4=page.locator('[data-guild-rank="4"]')
   const urgent=page.locator('[data-guild-quest="emperor-mr4-emergency-momimomi"]')
+  const premiere=page.locator('#premiere')
+  const premiereVideo=page.locator('#premiere-video')
+  const premiereClose=page.locator('#premiere-close')
+  const waitForMomimomiMovie=async()=>{
+    await premiere.waitFor({state:'visible',timeout:50000})
+    await page.waitForFunction(()=>{
+      const v=document.querySelector('#premiere-video')
+      return v.currentSrc.endsWith('/movies/premiere/momimomi-g.mp4')&&!v.paused&&!v.muted&&v.currentTime>.2
+    })
+  }
   await page.goto(url)
+  await cmd('movies')
+  const momimomiMovie='[data-movie="momimomi-g"]'
+  assert.match(await page.locator(momimomiMovie).innerText(),/モミモミG/)
+  await click(momimomiMovie)
+  await waitForMomimomiMovie()
+  assert.equal(await premiereClose.innerText(),'一覧に戻る')
+  assert.equal(await premiereVideo.evaluate(v=>v.controls),true)
+  await premiereClose.click()
+  await page.locator(momimomiMovie).waitFor()
+  await cmd('title')
   await enter()
   assert.equal(await rank4.isEnabled(),false,'A URL parameter must not unlock MR4')
   await page.locator("[data-guild-quest]").first().click()
@@ -74,6 +94,13 @@ try {
   await page.waitForFunction(()=>document.querySelector('#ranking-list')?.textContent?.includes('記録'))
   assert.ok(ranking.some(([op,args])=>op==='list_scores'&&args.p_boss==='emperor-mr4-momimomi'&&args.p_hunter==='tachi'))
   await cmd('ranking-back'); await cmd('start'); await click(tachi); await cmd('deploy')
+  await waitForMomimomiMovie()
+  assert.equal(await premiereClose.innerText(),'スキップ')
+  assert.equal(await premiereVideo.evaluate(v=>v.controls),false)
+  assert.ok(!ranking.some(([op,args])=>op==='begin_run'&&args.p_boss==='emperor-mr4-momimomi'))
+  assert.equal(await page.evaluate(()=>window.battleTracks.some(a=>a.src.endsWith('/thunder-of-the-final-ritual.m4a')&&!a.paused)),false)
+  await premiereVideo.evaluate(v=>{v.currentTime=v.duration-.35})
+  await premiere.waitFor({state:'hidden'})
   await page.waitForFunction(()=>window.huntTest?.battle.tachi&&window.battleTracks.some(a=>a.src.endsWith('/thunder-of-the-final-ritual.m4a')&&a.loop&&!a.paused&&a.currentTime>.1),null,{timeout:50000})
   const combat=await page.evaluate(()=>{
     const b=window.huntTest.battle,a=window.battleTracks.find(a=>a.src.endsWith('/thunder-of-the-final-ritual.m4a'))
@@ -85,5 +112,5 @@ try {
   await page.waitForFunction(()=>window.battleTracks.some(a=>a.src.endsWith('/thunder-of-the-final-ritual.m4a')&&!a.paused&&a.currentTime<3),null,{timeout:10000})
   assert.ok(ranking.some(([op,args])=>op==='begin_run'&&args.p_boss==='emperor-mr4-momimomi'&&args.p_hunter==='tachi'))
   assert.deepEqual(errors,[])
-  console.log('MR4 promotion, five unique clears, icons, new-save tachi, ranking request payloads, jungle encounter and BGM loop verified.')
+  console.log('MR4 progression, new-save Tachi, rankings, Momimomi premiere in gallery and quest, transition to jungle combat, and BGM loop verified.')
 } finally {await browser?.close();await server.close()}
