@@ -41,7 +41,10 @@ export class FootPlants {
     this.legs.forEach((leg,i)=>{
       const phase=(this.distance/2.0+i*.5)%1
       if(phase>=.48){leg.planted=false;return}
-      leg.thigh.getWorldPosition(this.hip);leg.shin.getWorldPosition(this.knee);leg.foot.getWorldPosition(this.ankle)
+      // The animation has already updated the skeleton, and aim() refreshes the changed subtree.
+      this.hip.setFromMatrixPosition(leg.thigh.matrixWorld)
+      this.knee.setFromMatrixPosition(leg.shin.matrixWorld)
+      this.ankle.setFromMatrixPosition(leg.foot.matrixWorld)
       if(!leg.planted){
         leg.planted=true;leg.anchor.copy(this.ankle)
         leg.anchor.y=this.root.position.y+Math.min(.25,Math.max(.08,this.ankle.y-this.root.position.y))
@@ -59,7 +62,8 @@ export class FootPlants {
         .addScaledVector(this.bend.normalize(),Math.sqrt(Math.max(0,upper*upper-along*along)))
       const weight=Math.min(1,phase/.07,(.48-phase)/.08)
       this.aim(leg.thigh,this.hip,this.knee,this.joint,weight)
-      leg.shin.getWorldPosition(this.knee);leg.foot.getWorldPosition(this.ankle)
+      this.knee.setFromMatrixPosition(leg.shin.matrixWorld)
+      this.ankle.setFromMatrixPosition(leg.foot.matrixWorld)
       this.aim(leg.shin,this.knee,this.ankle,this.goal,weight)
     })
   }

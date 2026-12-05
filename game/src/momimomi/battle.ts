@@ -321,7 +321,7 @@ export class MomimomiBattle extends Battle{
         this.visuals.leaf(this.chest.x+Math.cos(angle)*(1.4+f),this.chest.y*(1-f)+.12,this.chest.z+Math.sin(angle)*(1.4+f),.12,angle+f*4,f,tint)
       }
     }
-    for(const f of this.fields)this.visuals.field(f,this.elapsed,this.rage,this.formed)
+    for(const f of this.fields)this.visuals.field(f,this.elapsed,this.rage,this.formed,this.p)
     if(this.echoBurst){const t=this.elapsed-this.echoBurst.time;if(t<.8)this.visuals.stream(this.echoBurst.from,this.monster.parts[1].center,t,.12,wine);else this.echoBurst=undefined}
     this.refresh();this.visuals.finish()
   }
@@ -556,7 +556,7 @@ export class MomimomiBattle extends Battle{
   protected override animateBossDefeat(dt:number){
     const t=this.outcomeTime,a=this.actors[0];this.visuals.begin()
     a.model.root.userData.autumn.order.value=2;this.actorPose(a,dt,'defeat',t/7);a.model.root.userData.autumn.reveal.value=1-smooth((t-3.5)/1.55)
-    for(const f of this.fields)this.visuals.field(f,this.elapsed+t,false,1-smooth(t-6))
+    for(const f of this.fields)this.visuals.field(f,this.elapsed+t,false,1-smooth(t-6),this.p)
     if(t>2.5){const n=Math.round(150*smooth((t-2.5)/2));for(let i=0;i<n;i++){const r=3.9*Math.sqrt((i+.5)/150),angle=i*2.399;this.visuals.leaf(a.p.x+Math.cos(angle)*r,.08+1.4*(1-r/3.9),a.p.z+Math.sin(angle)*r,.38,angle,.26, i%3?ember:crimson)}}
     if(t>3&&t<6.3)this.visuals.vortex(a.p,t,2.4,3+t,60,wine)
     this.visuals.finish()

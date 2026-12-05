@@ -61,6 +61,7 @@ export class Arena {
   private readonly scenery = new Group()
   private cameraBatches: CameraBatch[] = []
   private readonly architecture: Box3[] = []
+  private sceneryTime = 0
   private prepared = false
   private animateScenery?: (dt: number) => void
 
@@ -124,6 +125,13 @@ export class Arena {
     } catch (error) {
       this.releaseScenery()
       throw error
+    }
+    // In these fields only textures move. Bake local transforms once.
+    if (typeof landscape === 'string' || !this.animateScenery) {
+      this.scenery.traverse(object => {
+        object.updateMatrix()
+        object.matrixAutoUpdate = false
+      })
     }
     this.prepared = true
     return true
@@ -193,7 +201,13 @@ export class Arena {
     }
   }
 
-  updateScenery(dt: number) { this.animateScenery?.(dt) }
+  updateScenery(dt: number, lowQuality=false) {
+    if (!this.animateScenery) return
+    this.sceneryTime += dt
+    if (lowQuality && this.sceneryTime + 1e-6 < 1/30) return
+    this.animateScenery(this.sceneryTime)
+    this.sceneryTime = 0
+  }
 
   warmTextures(renderer: WebGLRenderer) {
     for (const texture of this.textures()) renderer.initTexture(texture)
@@ -236,6 +250,7 @@ export class Arena {
     for (const material of materials) material.dispose()
     this.scenery.clear()
     this.animateScenery = undefined
+    this.sceneryTime = 0
     this.cameraBatches = []
     this.architecture.length = 0
     this.obstacles.length = 0

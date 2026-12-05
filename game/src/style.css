@@ -859,3 +859,17 @@ body[data-screen="movie"] #stick i {
 @keyframes spirit-pulse{to{color:#ffbd8a;text-shadow:0 0 4px #ff974c}}
 
 #mascute-count b{display:inline-flex;align-items:center;gap:2px}#mascute-count svg{width:1em;height:1em;fill:currentColor}
+
+.frame-meter {
+  position: absolute;
+  top: env(safe-area-inset-top, 0px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  padding: 2px 6px;
+  background: #10151ddd;
+  color: white;
+  font: 11px monospace;
+  white-space: nowrap;
+  pointer-events: none;
+}
