@@ -6,8 +6,15 @@ type Surface = { width: number; height: number; buttons: readonly Box[] }
 type Layout = { surface: Surface; area: Box; barriers: Box[]; home: Point; diameter: number }
 
 const baseInputRadius = 50
-const fullSpeed = .8
+const fullSpeed = .6
 const activationDiameter = { narrow: 128, standard: 186, wide: 250 }
+
+function fullSpeedDistance(sensitivity: number) {
+  const ratio = sensitivity < 1
+    ? fullSpeed + (1 - fullSpeed) * (1 - sensitivity) / .5
+    : fullSpeed / sensitivity
+  return baseInputRadius * ratio
+}
 
 const within = (point: Point, box: Box) =>
   point.x >= box.left && point.x <= box.right && point.y >= box.top && point.y <= box.bottom
@@ -80,6 +87,7 @@ export class Joystick {
   private pointer?: { id: number; x: number; y: number; captureLost: boolean; cancelled: boolean; touch?: number; type: string }
   private displacement: Point = { x: 0, y: 0 }
   private viewportScale = 1
+  private maxTravel = fullSpeedDistance(1)
 
   constructor(
     private readonly surface: HTMLElement,
@@ -132,6 +140,7 @@ export class Joystick {
     this.layout = layout
     this.settings = settings
     this.viewportScale = viewportScale
+    this.maxTravel = fullSpeedDistance(settings.sensitivity)
     this.visual.hidden = this.zone.hidden = !layout
     if (!layout) return
     this.center = this.pointer && this.center && settings.mode === 'semiFloating'
@@ -210,20 +219,20 @@ export class Joystick {
     const dy = this.displacement.y + y - pointer.y
     pointer.x = x; pointer.y = y
     const distance = Math.hypot(dx, dy)
-    // Lower settings move the full-speed point toward the edge of the same 50 px radius.
-    const maximum = settings.sensitivity < 1
-      ? fullSpeed + (1 - fullSpeed) * (1 - settings.sensitivity) / .5
-      : fullSpeed / settings.sensitivity
-    const ratio = distance / baseInputRadius
-    const strength = clamp((ratio - settings.deadZone) / (maximum - settings.deadZone), 0, 1)
+    // Discard overtravel even when the visible base is fixed or blocked at the edge.
+    // The next opposite delta can then reduce speed immediately.
+    const travel = Math.min(distance, this.maxTravel)
+    const fraction = distance ? travel / distance : 0
+    this.displacement.x = dx * fraction
+    this.displacement.y = dy * fraction
+    const deadTravel = settings.deadZone * baseInputRadius
+    const strength = clamp((travel - deadTravel) / (this.maxTravel - deadTravel), 0, 1)
     this.value.x = distance ? dx / distance * strength : 0
     this.value.y = distance ? dy / distance * strength : 0
-    if (settings.mode === 'semiFloating' && settings.followFinger && distance > baseInputRadius) {
-      const fraction = baseInputRadius / distance
-      this.displacement = { x: dx * fraction, y: dy * fraction }
+    if (settings.mode === 'semiFloating' && settings.followFinger && distance > this.maxTravel) {
       this.center = followCenter(center, (dx - this.displacement.x) / this.viewportScale,
         (dy - this.displacement.y) / this.viewportScale, layout)
-    } else this.displacement = { x: dx, y: dy }
+    }
     this.draw()
     this.changed?.(this.value)
   }
@@ -237,8 +246,7 @@ export class Joystick {
     if (!center || !layout) return
     this.visual.style.left = center.x + 'px'
     this.visual.style.top = center.y + 'px'
-    const distance = Math.hypot(this.displacement.x, this.displacement.y)
-    const travel = layout.diameter * .27 / Math.max(baseInputRadius, distance)
+    const travel = layout.diameter * .27 / this.maxTravel
     this.knob.style.transform = `translate(${this.displacement.x * travel}px, ${this.displacement.y * travel}px)`
   }
 }
