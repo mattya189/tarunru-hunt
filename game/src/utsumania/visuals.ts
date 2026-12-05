@@ -20,7 +20,8 @@ export class CurseVisuals {
   readonly clock=new GanmelWarnings()
   readonly fields=[new GanmelWarnings(),new GanmelWarnings()]
   readonly safes=Array.from({length:6},()=>new GanmelWarnings())
-  readonly orbs=Array.from({length:8},()=>new Mesh(new SphereGeometry(.24,10,7),solid(0xd677ff)))
+  private readonly orb=new Mesh(new SphereGeometry(.24,10,7),solid(0xd677ff))
+  readonly orbs=Array.from({length:8},()=>this.orb.clone())
   readonly arcs={sweep:sector(Math.PI),repel:sector(Math.PI*2/3),wave:sector(Math.PI/3),front:sector(Math.PI/3,.89,.8)}
   readonly hpBars=[this.bar(),this.bar()]
   private glyphs:Sprite[]=[]

@@ -157,11 +157,12 @@ export class UtsumaniaBattle extends Battle {
     // First try short straight walking routes from the hunter. Also check the boss body.
     const originGap=distance(this.p,this.m)
     const budget=this.weapon.walk*.75*Math.max(.2,moves.surge.wind-this.playerEvadeDelay-.45)
+    const sample=new Vector3()
     const reachable=(p:Vector3)=>{
       const length=distance(this.p,p),span=Math.ceil(length/.4)
       if(length-2.5>budget)return false
       for(let j=1;j<=span;j++){
-        const sample=this.p.clone().lerp(p,j/span)
+        sample.copy(this.p).lerp(p,j/span)
         if(this.arena.blocksGround(sample.x,sample.z,.45)||distance(sample,this.m)<Math.min(1.32,originGap)-.001)return false
       }
       return true

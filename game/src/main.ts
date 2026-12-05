@@ -1,3 +1,4 @@
+import { FrameMeter } from './frame-meter'
 import { PremierePlayer, premiereForBoss, publicPremieres } from './movies/premiere'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
 import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
@@ -112,6 +113,7 @@ import { checkForAppUpdate } from './app-update'
 import './style.css'
 
 const game=document.querySelector<HTMLElement>('#game')!
+const frameMeter=new URLSearchParams(location.search).has('perf') ? new FrameMeter(game) : undefined
 const landscape=matchMedia('(orientation: landscape)')
 let portraitBlocked=false
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
@@ -207,7 +209,13 @@ let rankingRun: RankingRun | undefined
 let rankingResult: Promise<number|null> | undefined
 let hunterShadow: ContactShadow, bossShadow: ContactShadow
 let partnerShadows:ContactShadow[]
-let dirty=true, frameCount=0
+let dirty=true, lastShadowUpdate=-Infinity
+function updateShadows(now:number, force=false) {
+  if (force || quality!=='low' || now-lastShadowUpdate>=1000/15-.5) {
+    renderer.shadowMap.needsUpdate=true
+    lastShadowUpdate=now
+  }
+}
 let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
 const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseSpecialQuest,watchMovie)
@@ -221,6 +229,7 @@ const targeting=new TargetControls(model => {
 }, () => controlsLayout.refresh())
 updateViewport()
 landscape.addEventListener('change',updateViewport)
+if(frameMeter) landscape.addEventListener('change',()=>frameMeter.reset())
 window.addEventListener('resize',updateViewport)
 window.visualViewport?.addEventListener('resize',updateViewport)
 const resetForRotation=()=>{ input.clear(); joystickEditor.resetInput() }
@@ -234,6 +243,7 @@ const atTitle=()=>screen==='title'
 const isLoading=()=>screen==='loading'
 
 function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>[0]) {
+  frameMeter?.reset()
   if((next===null || next==='movie') && landscape.matches) audio.resume()
   else {
     audio.pauseMusic()
@@ -1101,7 +1111,7 @@ function frame(now: number) {
       return
     }
     renderer.toneMappingExposure=1.17
-    if(quality!=='low'||frameCount++%2===0) renderer.shadowMap.needsUpdate=true
+    updateShadows(now)
     renderer.render(scene,shot.camera)
     return
   }
@@ -1111,6 +1121,7 @@ function frame(now: number) {
     else if(screen==='paused') switchTo(null)
   }
   if(screen===null) {
+    if(frameMeter && !document.hidden && !battle.outcome) frameMeter.sample(now)
     const lookX=battle.drinking||battle.sniperReloading||battle.tamaFatigue?0:input.lookX
     input.lookX=0
     audio.setListener(battle.p,camera.yaw)
@@ -1199,18 +1210,19 @@ function frame(now: number) {
   if(battle instanceof KouperBattle || battle instanceof DuoBattle || battle instanceof EmperorTemplePaperBattle) battle.frame(dt,screen===null && !battle.outcome)
   const moving=screen===null||screen==='movie'&&!!activeMovie&&!activeMovie.paused&&!document.hidden||screen==='title'||screen==='help'&&helpFrom==='title'
   if (dirty||moving) {
-    if (moving) arena.updateScenery(dt)
+    if (moving) arena.updateScenery(dt,quality==='low')
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
     hunterShadow.follow(battle.p,.64)
+    const shadowModels=battle.shadowModels
     for(const [index,shadow] of partnerShadows.entries()) {
-      const partner=battle.shadowModels[index+1]
+      const partner=shadowModels[index+1]
       shadow.mesh.visible=!!partner && partner.root.visible
       if(partner) shadow.follow(partner.root.position,battle instanceof DosPouBattle ? .49 : .72)
     }
-    const shadowBoss=battle.shadowModels[0]??battle.monster
+    const shadowBoss=shadowModels[0]??battle.monster
     bossShadow.mesh.visible=shadowBoss.root.visible
     bossShadow.follow(shadowBoss.root.position,battle instanceof ShikoukiBattle ? 1.18 : battle.bossState==='attack' && battle.callout==='跳躍プレス'?.46:.72)
-    if (quality!=='low'||frameCount++%2===0||dirty) renderer.shadowMap.needsUpdate=true
+    updateShadows(now,dirty)
     const runtimes=battle instanceof CactusRevengeBattle || battle instanceof EmperorShoreTrioBattle ? battle.attackRuntimes :
       battle instanceof SabotBattle ? [battle.attacksRuntime] : []
     const glowing=runtimes.filter(runtime=>runtime.glowing)
