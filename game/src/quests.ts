@@ -123,7 +123,7 @@ export const quests: readonly HuntQuest[] = [
     advice:['通常のガンベルが3体同時に出現する。予告線を横に避け、1体ずつ頭部を狙おう。'],
   },
   {
-    monster:earthTarunruVariant,name:'短足はかわいい',difficulty:3,icon:'tarunru',
+    monster:earthTarunruVariant,name:'短足はかわいい',difficulty:3,icon:'tarunru-variant',
     targets:[earthTarunruVariant.name+'1体'],clearCondition:earthTarunruVariant.name+'1体の討伐',
     attacks:Object.values(starfallMoves).map(move=>move.label).join('、'),
     advice:['魔弾や波動は横へ。星牢落としは光る継ぎ目を壊して脱出し、着地後の衝撃波にも備えよう。'],
