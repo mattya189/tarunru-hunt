@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+  <meta name="theme-color" content="#141a17">
+  <meta name="apple-mobile-web-app-title" content="メガネハント">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
+  <title>メガネハント</title>
+</head>
+<body>
+  <div id="game">
+    <canvas id="view" aria-label="3D闘技場"></canvas>
+    <section id="hud" hidden aria-label="戦闘情報">
+      <div class="battle-top">
+        <div class="battle-gauges">
+          <div class="gauge life" id="hp" role="meter" aria-label="体力"><i></i></div>
+          <div class="gauge stamina" id="stamina" role="meter" aria-label="スタミナ"><i></i></div>
+          <div id="flare-status" hidden>
+            <div class="gauge energy" id="energy" role="meter" aria-label="エネルギー"><i></i></div>
+            <span id="energy-value"></span>
+          </div>
+          <div class="boss-status">
+            <span id="boss-name"></span>
+            <div class="gauge boss-health" id="boss-hp" role="meter" aria-label="敵の体力"><i></i></div>
+          </div>
+          <div id="makua-hud" hidden><span id="makua-form"></span><div class="gauge" id="makua-pride" role="meter" aria-label="自尊心崩壊ゲージ"><i></i></div><span id="makua-value"></span></div>
+          <div id="mascute-hud" hidden>
+            <div class="mascute-line"><span aria-label="霊装力" id="mascute-souls"><i></i><i></i><i></i><i></i><i></i></span><span id="mascute-count"><b aria-label="拳"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 10V6q1-2 3 0V4q2-2 3 0q2-2 3 0v1q2-1 2 1v5l-3 4H6l-2-3-2-2q-1-3 1-2z"/></svg><span>0</span></b><b aria-label="剣"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2 13l2 2 3-4 2 1 1-1-2-2 7-7-1-1-8 6-2-1-1 1 1 2z"/></svg><span>0</span></b><b aria-label="銃"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1 5l4-2 3 1h6v4H8L6 9l-1 5H2l1-6-2-1z"/></svg><span>0</span></b></span></div>
+            <span id="mascute-note"></span><div id="mascute-progress" class="gauge" hidden><i></i></div>
+          </div>
+          <div id="curse-hud" hidden><span id="curse-state"></span><div class="gauge" id="curse-fill" role="meter" aria-label="精神汚染"><i></i></div><span id="curse-marks" aria-label="呪いの日記"></span></div>
+          <div id="attention" hidden>
+            <span>注目度</span><div class="gauge" id="attention-fill" role="meter" aria-label="注目度"><i></i></div><span id="attention-value"></span>
+          </div>
+          <div id="mud-power" hidden>
+            <span>泥力</span><div class="gauge" id="mud-fill" role="meter" aria-label="泥力"><i></i></div><span id="mud-value"></span>
+          </div>
+          <div class="boss-status" id="second-boss-status" hidden>
+            <span id="second-boss-name"></span>
+            <div class="gauge boss-health" id="second-boss-hp" role="meter" aria-label="2体目の敵の体力"><i></i></div>
+          </div>
+          <div class="boss-status" id="third-boss-status" hidden>
+            <span id="third-boss-name"></span>
+            <div class="gauge boss-health" id="third-boss-hp" role="meter" aria-label="3体目の敵の体力"><i></i></div>
+          </div>
+        </div>
+      </div>
+      <div class="battle-alerts">
+        <span id="rage" hidden>怒り</span>
+        <span id="mud-dirty" hidden><i aria-hidden="true"></i><span id="mud-time"></span></span>
+        <div id="callout" aria-live="polite"></div>
+      </div>
+      <div id="charge-meter" hidden><i></i><b>溜め</b></div>
+      <div id="quest-banner" hidden></div>
+      <div id="numbers"></div>
+      <div id="key-hint">WASD 移動　 J 攻撃　 K 溜め　 E 踏み込み　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン</div>
+    </section>
+    <section id="touch" hidden aria-label="タッチ操作">
+      <div id="stick-zone" class="joystick-zone"></div>
+      <div id="stick" class="joystick-base" role="img" aria-label="移動スティック"><i></i></div>
+      <div id="target-controls" data-control="lock" role="group" aria-label="照準"></div>
+      <button data-action="guard" data-control="guard">ガード</button>
+      <button data-action="attack" data-control="attack">斬撃</button>
+      <button data-action="dodge" data-control="dodge">回避</button>
+      <button data-action="skill" data-control="skill" aria-label="踏み込み斬り">踏み込み<small></small></button>
+      <button type="button" data-action="mark" data-control="skill" hidden>断命の刻印<small>HP 7%消費</small></button>
+      <button data-action="charge" data-control="charge">溜め斬り<small>長押し</small></button>
+      <button type="button" id="potion" data-action="potion" data-control="potion" aria-label="回復薬 残り5回" aria-disabled="true"><span>回復薬</span><small>残り5</small></button>
+      <button id="pause" data-control="pause" aria-label="一時停止"></button>
+    </section>
+    <section id="movie-toolbar" aria-label="ムービー操作" hidden>
+      <button id="movie-close" type="button" aria-label="ムービー一覧に戻る"><span aria-hidden="true">×</span></button>
+      <div class="movie-playback-actions">
+        <button id="movie-toggle" type="button" aria-label="一時停止"><span aria-hidden="true"></span></button>
+        <button id="movie-restart" type="button" aria-label="最初から再生"><span aria-hidden="true">↻</span></button>
+      </div>
+      <progress id="movie-progress" aria-label="再生位置" value="0"></progress>
+    </section>
+    <div id="shade"></div>
+    <section id="monster-intro" aria-label="モンスター登場シーン" hidden>
+      <h2 id="monster-intro-name">コウゴボン</h2>
+      <button type="button" id="monster-intro-play-sound" hidden>音声つきで再生</button>
+      <button type="button" id="monster-intro-skip">スキップ <span aria-hidden="true">››</span></button>
+    </section>
+    <section id="premiere" aria-label="ムービー" hidden>
+      <video id="premiere-video" playsinline preload="metadata"></video>
+      <button type="button" id="premiere-close">スキップ</button>
+      <button type="button" id="premiere-play" hidden>タップして再生</button>
+      <p id="premiere-status" role="status"></p>
+    </section>
+    <main id="menu">
+      <div class="menu-card" id="panel"></div>
+    </main>
+    <section id="control-editor" aria-labelledby="layout-title" data-edge="top" hidden>
+      <div class="layout-header">
+        <h2 id="layout-title" tabindex="-1">ボタン配置</h2>
+        <div class="layout-panel-buttons">
+          <button type="button" class="secondary" id="layout-panel-side">パネルを下へ</button>
+          <button type="button" class="secondary" id="layout-panel-toggle" aria-expanded="true">たたむ</button>
+        </div>
+      </div>
+      <p>ボタンをドラッグして移動。</p>
+      <label for="control-item">調整するボタン</label>
+      <select id="control-item"></select>
+      <label for="control-size">大きさ</label>
+      <div class="layout-size"><input id="control-size" type="range" min="65" max="160" step="5"><output for="control-size"></output></div>
+      <div class="menu-actions">
+        <button type="button" class="secondary" id="layout-default">標準に戻す</button>
+        <button type="button" class="secondary" id="layout-cancel">キャンセル</button>
+        <button type="button" class="primary" id="layout-save">保存</button>
+      </div>
+    </section>
+  </div>
+  <section id="rotate-device" role="status" aria-labelledby="rotate-message">
+    <span class="rotate-icon" aria-hidden="true"></span>
+    <h1 id="rotate-message">画面を横にしてください</h1>
+    <p>端末を横向きにするとプレイできます。</p>
+  </section>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
