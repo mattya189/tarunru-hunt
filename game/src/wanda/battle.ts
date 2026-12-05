@@ -8,6 +8,7 @@ import type { HunterModel } from '../hunter'
 import type { BattleInput } from '../battle'
 import { clamp, damp, flatDistance, forward, mix, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
+import { assistedContactScore, normalDamageGraze } from '../player-contact'
 import type { Arena } from '../world'
 import { attacks, damage, normal, type NormalAttack, type WandaAttack } from './config'
 import { WandaVisuals, ice, violet } from './visuals'
@@ -187,15 +188,18 @@ export class WandaBattle extends Battle {
   override get targetingPoint() { return this.groundTarget() }
   protected override magicLockPoint() { return this.groundTarget() }
   protected override magicBossDamage(damage:number) { return Math.round(damage*flareDamageScale) }
-  override opponentContact(_part:MonsterModel['parts'][number],volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
+  override opponentContact(part:MonsterModel['parts'][number],volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
     const point=this.groundTarget()
-    return volume?.(point,projectionRadius)??distanceSquared(point)/projectionRadius**2
+    return assistedContactScore(part)??volume?.(point,projectionRadius)??distanceSquared(point)/projectionRadius**2
   }
-  protected override findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=(p:Vector3)=>this.strikeDistanceSquared(p)) {
-    const p=this.groundTarget()
-    if(volume) return volume(p,projectionRadius)<=1?monster.parts[0]:undefined
-    if(flatDistance(this.p,p)>4.8) return
-    return distanceSquared(p)<=projectionRadius**2 ? monster.parts[0] : undefined
+  protected override findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=this.bladeStrikeDistance) {
+    const p=this.groundTarget(), part=monster.parts[0]
+    if(!part || !volume&&flatDistance(this.p,p)>4.8) return
+    const exact=volume?.(p,projectionRadius)??distanceSquared(p)/projectionRadius**2
+    if(exact<=1) return part
+    const assist=volume?volume.graze:distanceSquared.graze
+    const score=assist?.(p,projectionRadius)
+    if(score!==undefined&&score<=1) return normalDamageGraze(part,score)
   }
 
   private wipe() {
