@@ -1,0 +1,11 @@
+<!doctype html><html lang="ja"><meta charset="utf-8"><title>テラキュラーレイヴン</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#050509;overflow:hidden}canvas{display:block;width:100vw;height:100vh}
+#grade,#fade,#flash,#cards{position:fixed;inset:0;pointer-events:none}
+#grade{background:radial-gradient(ellipse at 52% 44%,transparent 44%,#0805148c 100%),linear-gradient(180deg,#000 0 5.6%,transparent 5.8% 94.2%,#000 94.4%);}
+#fade{background:#05040a;opacity:1}#flash{background:#ffe0f2;opacity:0}
+#cards{color:#fff2e8;font-family:"Noto Serif CJK JP","Yu Mincho",serif}
+.card{position:absolute;opacity:0;text-shadow:0 1px 9px #17081a,0 2px 22px #180b1a}
+#title{bottom:12.5%;width:100%;text-align:center;font-size:4.6vw;font-weight:800;letter-spacing:.07em}
+</style><div id="grade"></div><div id="flash"></div><div id="cards"><div class="card" id="title">テラキュラーレイヴン</div></div><div id="fade"></div>
+<script type="module" src="./raven-intro.ts"></script></html>

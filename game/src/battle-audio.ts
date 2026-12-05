@@ -1,7 +1,9 @@
+import { ravenFullVoices, ravenVoiceCues } from './raven/voice'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
 import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
 import type { MonsterData } from './config'
 const cues = {
+  ...Object.fromEntries(ravenVoiceCues.map(cue=>[cue,.88])) as Record<typeof ravenVoiceCues[number],number>,
   ...Object.fromEntries(pouVoiceCues.map(cue=>[cue,.86])) as Record<typeof pouVoiceCues[number],number>,
   ...Object.fromEntries(galdhandVoiceCues.map(cue=>[cue,.87])) as Record<typeof galdhandVoiceCues[number],number>,
   'wraith-voice-intro':.88,'wraith-voice-ambush':.78,'wraith-voice-drop':.79,'wraith-voice-claws':.79,
@@ -65,6 +67,7 @@ type Bus = 'bgm' | 'sfx'
 type Point = { x: number; z: number }
 type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; cue: SoundCue }
 const recordedVoiceGroup = (cue:SoundCue) => {
+  if(cue.startsWith('raven-voice-') || cue.startsWith('raven-emperor-voice-')) return 'raven'
   if(cue.startsWith('wraith-voice-')) return 'wraith'
   if(cue.startsWith('galdhand-voice-')) return 'galdhand'
   if(cue.startsWith('dos-pou-voice-boss-')) return 'dos-pou-boss'
@@ -76,7 +79,7 @@ const recordedVoiceGroup = (cue:SoundCue) => {
   if(cue.startsWith('kouencho-voice-')) return 'kouencho'
   if(cue.startsWith('ganmel-voice-')) return 'ganmel'
 }
-const playsInFull = (cue:SoundCue) => cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
+const playsInFull = (cue:SoundCue) => ravenFullVoices.some(item=>item===cue) || cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
   || cue==='kouencho-voice-intro' || cue==='kouencho-voice-defeat'
   || cue==='ganmel-voice-intro' || cue==='ganmel-voice-defeat'
   || cue==='wraith-voice-intro' || cue==='wraith-voice-defeat'
@@ -84,6 +87,7 @@ const playsInFull = (cue:SoundCue) => cue==='revotenshi-voice-intro' || cue==='r
   || cue===galdhandVoice.intro || cue===galdhandVoice.defeat
   || cue===pouVoice.intro || cue===pouVoice.defeat
 export const newMonsterFullVoices:readonly SoundCue[]=[
+  ...ravenFullVoices,
   'wraith-voice-intro','wraith-voice-defeat','utsu-voice-intro','utsu-voice-defeat',
   galdhandVoice.intro,galdhandVoice.defeat,pouVoice.intro,pouVoice.defeat,
 ]
@@ -135,6 +139,7 @@ export class BattleAudio {
   private readonly buffers = new Map<SoundCue, AudioBuffer>()
   private readonly voiceDownloads = new Map<SoundCue,Promise<void>>()
   private readonly voices = new Set<Voice>()
+  private ravenDefeatQueue?: object
   private readonly recent = new Map<SoundCue, number>()
   private readonly listener = { x: 0, z: 0, yaw: 0 }
   private preparing?: Promise<void>
@@ -254,6 +259,21 @@ export class BattleAudio {
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
     const group=recordedVoiceGroup(cue)
+    // A fast kill can occur while the opening clip is still speaking. Let both
+    // Raven roars complete in order rather than mixing or cutting either one.
+    if(group==='raven' && cue.endsWith('-defeat')) {
+      const opening=[...this.voices].find(voice=>recordedVoiceGroup(voice.cue)===group && voice.cue.endsWith('-intro'))
+      if(opening) {
+        const queued=this.ravenDefeatQueue={}
+        const position=at?{x:at.x,z:at.z}:undefined
+        opening.source.addEventListener('ended',()=>{
+          if(this.ravenDefeatQueue!==queued) return
+          this.ravenDefeatQueue=undefined
+          this.play(cue,position,intensity)
+        },{once:true})
+        return
+      }
+    }
     if(group && !playsInFull(cue) && newMonsterFullVoices.some(item=>recordedVoiceGroup(item)===group && this.isPlaying(item))) return
     if(group) for(const voice of this.voices) {
       if(recordedVoiceGroup(voice.cue)===group && !playsInFull(voice.cue)) this.fade(voice,now)
@@ -313,6 +333,7 @@ export class BattleAudio {
   }
 
   stopEffects(...keep:(SoundCue|undefined)[]) {
+    if(!ravenFullVoices.some(cue=>keep.includes(cue))) this.ravenDefeatQueue=undefined
     if (this.context) for (const voice of this.voices) {
       if(!keep.includes(voice.cue)) this.fade(voice, this.context.currentTime)
     }

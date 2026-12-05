@@ -2,6 +2,7 @@ import { darkFlareWon } from '../hunter-skins'
 
 type Premiere = { id:string; title:string; icon:string; bossIds?:readonly string[]; note:string; hiddenUntilDarkFlare?:true }
 export const premieres:readonly Premiere[]=[
+  {id:'raven',title:'テラキュラーレイヴン',icon:'terracular-raven',bossIds:['terracular-raven'],note:'登場ムービー · 音声あり'},
   {id:'ochimegane',title:'オチメガネ',icon:'wraith',bossIds:['wraith','earth-wraith'],note:'登場ムービー · 音声あり'},
   {id:'galdhand',title:'ガルドハンド',icon:'galdhand',bossIds:['galdhand','earth-galdhand'],note:'登場ムービー · 音声あり'},
   {id:'dos-pou',title:'ドスπ・na・ポウ',icon:'dos-pou',bossIds:['dos-pou','earth-dos-pou'],note:'登場ムービー · 音声あり'},

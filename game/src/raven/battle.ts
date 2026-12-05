@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
-import { Battle } from '../battle'
+import { Battle, type BossState } from '../battle'
 import { clamp, flatDistance, forward, pointSegmentSquared, wrap, yawTo } from '../math'
 import { attacks, baseDamage, circle, decisionDelay, feather, laser, normalWeights, rageDuration, ragePower, type NormalAttack, type RavenAttack } from './config'
+import { ravenEmperorId, ravenVoiceDuration, ravenVoices } from './voice'
 import { RavenVisuals } from './visuals'
 
 const markInterval=.55
@@ -42,7 +43,21 @@ export class RavenBattle extends Battle {
   private movingAside=0
   private activeCompleted=false
 
-  override get defeatDuration() { return 2.5 }
+  private openingTime=0
+  private openingSpoken=false
+  private heavyVoiceReady=0
+  private get variant() { return this.monster.data.id===ravenEmperorId?'emperor':'normal' }
+  private get voices() { return ravenVoices[this.variant] }
+  override get defeatDuration() { return ravenVoiceDuration[this.variant].defeat }
+
+  protected override setBoss(state:BossState) {
+    const previous=this.bossState
+    super.setBoss(state)
+    if(previous===state) return
+    if(state==='defeat') this.fx.sound(this.voices.defeat,this.m,1)
+    if(state==='rage') this.fx.sound(this.voices.rage,this.m,.94)
+    if(state==='stagger' || state==='fall') this.fx.sound(this.voices.stagger,this.m,.83)
+  }
 
   override reset() {
     this.monster.groundHeight=this.arena.height
@@ -50,6 +65,8 @@ export class RavenBattle extends Battle {
     this.current=this.last=undefined
     this.streak=this.rearTime=this.ultimateReady=this.nextDecisionAt=this.movingAside=0
     this.terminated=false
+    this.openingTime=this.heavyVoiceReady=0
+    this.openingSpoken=false
     this.readyAt?.clear()
     this.visuals?.clear()
     this.monster.setEyeGlow(0,false)
@@ -70,13 +87,23 @@ export class RavenBattle extends Battle {
   }
 
   protected override canInterruptBoss() {
-    return !this.current && this.bossState!=='rage' && this.bossState!=='recovery'
+    return this.openingSpoken && this.openingTime>=ravenVoiceDuration[this.variant].intro && !this.current && this.bossState!=='rage' && this.bossState!=='recovery'
   }
 
   protected override updateBoss(dt:number) {
     this.playerFlat.set(this.p.x,0,this.p.z)
     this.updateObjects(dt)
     if(this.outcome) return
+    const opening=ravenVoiceDuration[this.variant].intro
+    if(this.openingTime<opening) {
+      if(!this.openingSpoken) {
+        this.openingSpoken=true
+        this.fx.sound(this.voices.intro,this.m,1)
+      }
+      this.openingTime+=dt
+      this.monster.animate('enrage',dt,clamp(this.openingTime/opening,0,1))
+      return
+    }
     if(this.rage) this.visuals.rage(this.m,this.bossYaw,this.elapsed)
     if(this.current) {
       this.runAttack(this.current,dt)
@@ -177,7 +204,13 @@ export class RavenBattle extends Battle {
       this.last=id
     }
     this.setBoss('windup')
-    this.callout=attacks[id].name+' · '+attacks[id].hint
+    if(id==='ultimate') this.fx.sound(this.voices.ultimate,this.m,1)
+    else if((id==='laser'||id==='charge'||id==='spin') && this.elapsed>=this.heavyVoiceReady) {
+      this.heavyVoiceReady=this.elapsed+8
+      this.fx.sound(this.voices.heavy,this.m,.86)
+    }
+    const name=id==='ultimate'&&this.variant==='emperor'?'千眼黒翼陣《皇令》':attacks[id].name
+    this.callout=name+' · '+attacks[id].hint
     this.monster.animate(this.motion(id),0,0)
     this.warn(id,0)
   }
@@ -187,7 +220,11 @@ export class RavenBattle extends Battle {
   }
 
   private windup(id:RavenAttack) {
-    return attacks[id].windup/(this.rage?this.monster.data.rage.tempo:1)
+    return attacks[id].windup/((this.rage?this.monster.data.rage.tempo:1)*this.attackTempo(id))
+  }
+
+  private attackTempo(id:RavenAttack) {
+    return this.variant==='emperor'?(id==='ultimate'?1.23:1.07):1
   }
 
   private activeDuration(id:RavenAttack) {
@@ -221,9 +258,10 @@ export class RavenBattle extends Battle {
     }
     if(this.bossState==='attack') {
       const duration=this.activeDuration(id)
-      const time=Math.min(this.bt,duration)
+      const tempo=this.attackTempo(id)
+      const time=Math.min(this.bt*tempo,duration)
       if(id==='spin') this.monster.root.rotation.y=this.heading+time/duration*Math.PI*2
-      if(id==='charge') this.charge(Math.min(dt,Math.max(0,duration-this.bt+dt)))
+      if(id==='charge') this.charge(Math.min(dt*tempo,Math.max(0,duration-this.bt*tempo+dt*tempo)))
       this.monster.animate(motion,dt,this.actionFrame(id,time,duration))
       if(id!=='charge') this.execute(id,time)
       if(time>=duration || this.activeCompleted) {
@@ -242,7 +280,7 @@ export class RavenBattle extends Battle {
     if(this.bt>=attack.recovery) {
       if(id!=='ultimate') this.readyAt.set(id,this.elapsed+attack.cooldown)
       this.current=undefined
-      this.nextDecisionAt=this.elapsed+decisionDelay
+      this.nextDecisionAt=this.elapsed+decisionDelay*(this.variant==='emperor'?.88:1)
       this.idle()
     }
   }
