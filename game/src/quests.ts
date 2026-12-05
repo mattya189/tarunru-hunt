@@ -93,13 +93,13 @@ export const earthGanmelTrio:MonsterData={
 export const quests: readonly HuntQuest[] = [
   {
     monster: { ...tidebeast, id: 'moonlit-tarunru', fieldId: 'FIELD_009' },
-    name: '月夜の潮鳴り', difficulty: 2, icon: 'tarunru-standard', event: true,
+    name: '月夜の潮鳴り', difficulty: 2, icon: 'tarunru', event: true,
     clearCondition: 'タルンルソルク1体の討伐',
     attacks: '腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
     advice: ['跳躍プレスを横にかわしたら、着地したところに反撃しよう。'],
   },
   {
-    monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru-standard',companionIcon:'tarunru-standard',
+    monster:earthTarunruDuo,name:'かわいいプロレス',difficulty:2,icon:'tarunru',companionIcon:'tarunru',
     targets:['タルンルソルク2体'],clearCondition:'タルンルソルク2体の討伐',
     attacks:'腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
     advice:['2体同時に出現する。照準を切り替え、片方ずつ倒して数を減らそう。'],
@@ -123,7 +123,7 @@ export const quests: readonly HuntQuest[] = [
     advice:['通常のガンベルが3体同時に出現する。予告線を横に避け、1体ずつ頭部を狙おう。'],
   },
   {
-    monster:earthTarunruVariant,name:'短足はかわいい',difficulty:3,icon:'tarunru',
+    monster:earthTarunruVariant,name:'短足はかわいい',difficulty:3,icon:'tarunru-variant',
     targets:[earthTarunruVariant.name+'1体'],clearCondition:earthTarunruVariant.name+'1体の討伐',
     attacks:Object.values(starfallMoves).map(move=>move.label).join('、'),
     advice:['魔弾や波動は横へ。星牢落としは光る継ぎ目を壊して脱出し、着地後の衝撃波にも備えよう。'],
@@ -194,7 +194,7 @@ export const quests: readonly HuntQuest[] = [
     ],
   },
   {
-    monster: tidebeast, name: tidebeast.name, difficulty: 2, icon: 'tarunru-standard',
+    monster: tidebeast, name: tidebeast.name, difficulty: 2, icon: 'tarunru',
     attacks: '腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
     advice: [
       '片腕を引いたら腕薙ぎ、身をかがめたら突進。横にかわして、攻撃が終わってから近づく。',

@@ -57,7 +57,7 @@ const categories: GuideCategory[] = [
 function controlVisual({label,visual,hint,style}:GuideEntry) {
   if(visual==='stick') return '<span class="guide-stick joystick-base" role="img" aria-label="移動"><i></i></span>'
   if(!visual) return label
-  const face=visual==='lock' ? `<img src="${import.meta.env.BASE_URL}icons/tarunru-standard.webp" alt="">`
+  const face=visual==='lock' ? `<img src="${import.meta.env.BASE_URL}icons/tarunru.webp" alt="">`
     : visual==='pause' ? '' : visual==='guard' ? 'ガード' : label
   return `<span class="guide-control ${style??''}" data-visual="${visual}" role="img" aria-label="${label}">${face}${hint?`<small>${hint}</small>`:''}</span>`
 }
