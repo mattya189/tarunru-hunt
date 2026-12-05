@@ -1,5 +1,6 @@
 import { Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Vector3 } from 'three'
 import { clamp, flatDistance, forward, pointSegmentSquared } from '../math'
+import { withContactAssist, type ContactVolume } from '../player-contact'
 import type { Arena } from '../world'
 
 export const emberHop = {
@@ -17,7 +18,7 @@ export type Spell = (typeof flareSpells)[number]
 type Cast = {
   clip: 'EnergyShot' | Spell['clip']; release:number; duration:number; dodgeDelay:number; spell?:Spell; aimed?:boolean
 }
-export type HitVolume = (center:Vector3,radius:number)=>number
+export type HitVolume = ContactVolume
 
 const shotRange = 8
 const shotSpeed = 25
@@ -104,7 +105,7 @@ export class FlareCombat {
     }
     const falloff=clamp((this.traveled-shotFullDamageRange)/(shotRange-shotFullDamageRange),0,1)
     const damage=Math.round(shotMaxDamage-(shotMaxDamage-shotMinDamage)*falloff)
-    const dealt=hit((center,radius)=>pointSegmentSquared(center,this.previous,p)/(radius+.19)**2,damage)
+    const dealt=hit(withContactAssist((center,radius)=>pointSegmentSquared(center,this.previous,p)/(radius+.19)**2,'shot'),damage)
     if(dealt>=0 || this.traveled>=shotRange) this.shot.visible=false
     if(dealt>0) this.energy=Math.min(maxEnergy,this.energy+dealt*.375)
   }
