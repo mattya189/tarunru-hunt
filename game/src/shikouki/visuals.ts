@@ -1,6 +1,6 @@
 import {
   BoxGeometry, CircleGeometry, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Mesh, MeshBasicMaterial,
-  MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, RingGeometry, type BufferGeometry,
+  MeshStandardMaterial, Object3D, OctahedronGeometry, PlaneGeometry, RingGeometry, SphereGeometry, type BufferGeometry,
 } from 'three'
 import type { Hazard, ShikoukiAttacks } from './attacks'
 import { crystal } from './config'
@@ -29,6 +29,7 @@ export class ShikoukiVisuals {
     color:0x7831ba, roughness:.31, metalness:.26, emissive:0x310d66, emissiveIntensity:.48,
   }),crystal.limit*3)
   private readonly bullets=this.batch(this.shards,new MeshBasicMaterial({color:0xe69cfb,toneMapped:false}),144)
+  private readonly bolts=this.batch(new SphereGeometry(1,8,6),new MeshBasicMaterial({color:0xf5c3ff,toneMapped:false}),96)
   private readonly transform=new Object3D()
 
   private batch(geo:BufferGeometry, material:MeshBasicMaterial|MeshStandardMaterial, capacity:number) {
@@ -43,7 +44,7 @@ export class ShikoukiVisuals {
   clear() {
     for(const g of this.decals.values()) g.removeFromParent()
     this.decals.clear()
-    this.bullets.count=this.pillars.count=0
+    this.bolts.count=this.bullets.count=this.pillars.count=0
   }
 
   update(attacks:ShikoukiAttacks) {
@@ -73,16 +74,22 @@ export class ShikoukiVisuals {
     this.pillars.count=count
     this.pillars.instanceMatrix.needsUpdate=count>0
     count=0
+    let energyCount=0
     for(const bullet of attacks.shots) {
-      if(count>=this.bullets.instanceMatrix.count) break
+      const batch=bullet.energy?this.bolts:this.bullets
+      const index=bullet.energy?energyCount:count
+      if(index>=batch.instanceMatrix.count)continue
       transform.position.copy(bullet.center)
       transform.rotation.set(0,bullet.angle,0)
-      transform.scale.set(.21,.21,.52)
+      transform.scale.set(.21,.21,bullet.energy?.65:.52)
       transform.updateMatrix()
-      this.bullets.setMatrixAt(count++,transform.matrix)
+      batch.setMatrixAt(index,transform.matrix)
+      if(bullet.energy)energyCount++;else count++
     }
     this.bullets.count=count
     this.bullets.instanceMatrix.needsUpdate=count>0
+    this.bolts.count=energyCount
+    this.bolts.instanceMatrix.needsUpdate=energyCount>0
   }
 
   private addDecal(h:Hazard) {

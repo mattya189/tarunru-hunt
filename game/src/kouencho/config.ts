@@ -70,3 +70,13 @@ export const kouencho: MonsterData = {
   ai: { wake: 24, turnSpeed: 3.1, stagger: Infinity, topple: Infinity, enabledAttacks: [] },
   rage: { hpRatio: .40, speed: 1.15, tempo: 1.10, chainDelay: 0 },
 }
+
+export const enen: MonsterData = {
+  ...kouencho, id:'kouencho-enen', name:'コウエン鳥〈炎炎〉', fieldId:'FIELD_002',
+  hp:4900, speed:2.52, rage:{...kouencho.rage, tempo:1.12},
+}
+
+export const mr4Enen:MonsterData={...enen,id:'emperor-mr4-enen',hp:3550}
+export const isEnen=(data:MonsterData)=>data.id===enen.id||data.id===mr4Enen.id
+export const mr4EnenDamage={shot:44,dive:44,spin:44,outer:44,feathers:44,breath:66,ultimate:66,scorch:11} as const
+export type EnenContact=keyof typeof mr4EnenDamage

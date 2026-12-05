@@ -15,6 +15,7 @@ export const moves = {
 } as const
 export const dollFieldRadius = { normal: 11, enraged: 13 }
 export const dollProjectile = { normalSpeed: 12, enragedSpeed: 15, damage: 16 }
+export const threadBuff = { duration:8, damage:1.25 } as const
 
 export type Move = keyof typeof moves
 export const clips: Record<Move,Motion> = {
@@ -40,8 +41,7 @@ export const earthUtsumania:MonsterData={...utsumania,id:'earth-utsumania',hp:18
 export const isUtsumania=(data:MonsterData)=>data.id===utsumania.id||data.id===earthUtsumania.id
 export const earthCurseTuning={
   targetClearSeconds:70,
-  threadBuff:{duration:8,damage:1.25},
-  hunterDamage:{greatsword:1,flare:.97,reaper:.72,prankster:.98,mimic:.94,sniper:.80,naganotama:.86} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:1,flare:.97,reaper:.72,prankster:.98,mimic:.94,sniper:.80,naganotama:.86,tachi:1} satisfies Record<HunterId,number>,
 }
 
 export const dollData:MonsterData={...utsumania,id:'utsumania-doll',name:'呪いの人形',model:'models/utsumania/doll.glb',

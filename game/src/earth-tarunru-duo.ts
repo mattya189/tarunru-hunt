@@ -10,7 +10,7 @@ export const earthTarunruDuo:MonsterData={
 }
 export const earthTarunruTuning={
   targetClearSeconds:90,
-  hunterDamage:{greatsword:1.50,flare:1.06,reaper:1.28,prankster:.87,mimic:.66,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:1.50,flare:1.06,reaper:1.28,prankster:.87,mimic:.66,sniper:1,naganotama:1,tachi:1} satisfies Record<HunterId,number>,
 }
 
 export class EarthTarunruDuoBattle extends MultiBattle {
@@ -22,7 +22,7 @@ export class EarthTarunruDuoBattle extends MultiBattle {
 
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hits?:Set<object>,spell?:string,context?:SecondaryStrike) {
     const scale=earthTarunruTuning.hunterDamage
-    const multiplier=this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword
+    const multiplier=this.tachi?scale.tachi:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword
     return super.strikeSecondary(damage*multiplier,volume,area,hits,spell,context)
   }
 }

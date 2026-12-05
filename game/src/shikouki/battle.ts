@@ -3,14 +3,17 @@ import { Battle, type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import type { WeaponData } from '../config'
 import type { Effects } from '../effects'
+import { mr4ShoreDuoDamage, mr4ShoreShikouki } from '../emperor-mr4/shore-duo-config'
 import type { HunterModel } from '../hunter'
 import type { BattleInput } from '../battle'
 import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
 import { clamp, flatDistance, wrap } from '../math'
 import { ShikoukiAttacks, type Crystal } from './attacks'
-import { phases } from './config'
+import { damageScale, moves, phases } from './config'
 import { ShikoukiVisuals } from './visuals'
+
+const duoBerserkAt=.48
 
 export class ShikoukiBattle extends Battle {
   attacks!:ShikoukiAttacks
@@ -28,14 +31,28 @@ export class ShikoukiBattle extends Battle {
     this.attacks=new ShikoukiAttacks(this.m,this.arena.data.radius,{
       ground:this.arena.height,
       resolve:p=>this.arena.resolve(p,this.monster.data.radius),
-      damage:(damage,source,knockdown,scale)=>!this.outcome && this.damagePlayer({damage,knockdown},source,this.monster.data.power,scale),
+      damage:(damage,source,knockdown,scale,foresight=true,energy=false)=> {
+        if(this.outcome) return false
+        if(!this.shoreDuo) return this.damagePlayer({damage,knockdown,foresight},source,this.monster.data.power,scale)
+        const id=this.attacks.action?.id
+        const crystal=scale===damageScale.crystal
+        const category=crystal?'crystal':scale===damageScale.melee && id==='leg_pierce'?'light':'main'
+        const label=energy?'紫煌天獄・光弾':crystal?'紫煌機・クリスタル':id && id!=='phase'?moves[id].label:'紫煌機'
+        return this.damagePlayer({damage:mr4ShoreDuoDamage[category],knockdown,foresight,fixedImpact:crystal,
+          lightReaction:{stun:.21,immunity:.66}},source,1,1,undefined,label)
+      },
       ring:(p,size,color)=>this.fx.ring(p,.4,size,.52,color),
       sound:(cue,p,level)=>this.fx.sound(cue,p,level),
-    }, {maxHp:this.monster.data.hp,tactical:this.tactical,ultimate:!this.tactical})
+    }, {maxHp:this.monster.data.hp,tactical:this.tactical,ultimate:!this.tactical,
+      ...(this.shoreDuo?{ultimatePillars:false,berserkAt:duoBerserkAt,bonusRecovery:.32}:{})})
     this.visuals?.clear()
   }
 
   override get rageLabel() { return phases[this.attacks.phase].name }
+  private get shoreDuo() { return this.monster.data.id===mr4ShoreShikouki.id }
+  get ultimatePending() {
+    return this.shoreDuo && !this.outcome && !this.attacks.ultimateUsed && this.bossHp<=this.monster.data.hp*duoBerserkAt
+  }
   get reservesAttackWindow() {
     return !this.outcome && (this.attacks.hazards.some(h=>h.damage>0) ||
       this.attacks.shots.some(shot=>shot.end-this.attacks.time>3.6))
@@ -53,8 +70,12 @@ export class ShikoukiBattle extends Battle {
   }
 
   protected override acceptBossDamage() { return !this.attacks.airborne }
+  protected override preserveBossHealth(damage:number) {
+    // A burst cannot skip this hunt's required ultimate before the first cast.
+    return this.shoreDuo && !this.attacks.ultimateUsed?Math.min(damage,Math.max(0,this.bossHp-1)):damage
+  }
   protected override canInterruptBoss() {
-    return !this.attacks.action && !this.attacks.isRecovering
+    return !this.ultimatePending && !this.attacks.action && !this.attacks.isRecovering
   }
 
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,context?:SecondaryStrike) {

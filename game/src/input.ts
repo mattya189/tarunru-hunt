@@ -43,6 +43,7 @@ export class Controls {
   private pressed = new Set<BufferedAction>()
   private buffered = new Map<BufferedAction, number>()
   private holds = new Map<HoldAction,number>()
+  tachiMode = false
   reaperMode = false
   private chargeCancelled = false
   private chargeReleased = false
@@ -155,7 +156,7 @@ export class Controls {
       if(!this.holds.has(action) && !this.held(action)) this.holds.set(action,performance.now())
       return
     }
-    if (action==='attack' || action==='charge' || action==='dodge' || action==='mark') {
+    if (action==='attack' || action==='charge' || action==='dodge' || action==='mark' || (this.tachiMode && action==='skill')) {
       this.buffered.set(action,performance.now()+combatBufferMs)
     } else this.pressed.add(action)
   }

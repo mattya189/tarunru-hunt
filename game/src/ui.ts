@@ -11,6 +11,10 @@ import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
 import { bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
 import { clamp } from './math'
+import { MascuteBattle } from './mascute/battle'
+import { moves as ghostMoves, multiples, royalIds } from './mascute/config'
+import { MakuaBattle } from './makua/battle'
+import { EmperorShoreTrioBattle } from './emperor-mr4/battle'
 import { UtsumaniaBattle } from './utsumania/battle'
 import { bestClearTime } from './clear-times'
 import { darkFlareWon, hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
@@ -25,7 +29,7 @@ export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
-const hunterLabels: Record<HunterId,string> = {greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
+const hunterLabels: Record<HunterId,string> = {tachi:'太刀',greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
 const clock = (seconds: number) => {
@@ -34,6 +38,15 @@ const clock = (seconds: number) => {
 }
 
 export class Interface {
+  private readonly ghostHud=select('mascute-hud')
+  private readonly ghostNote=select('mascute-note')
+  private readonly ghostProgress=select('mascute-progress')
+  private readonly ghostIcons=Array.from(select('mascute-souls').children)
+  private readonly ghostCounts=Array.from(select('mascute-count').children)
+  private readonly makuaHud=select('makua-hud')
+  private readonly makuaPride=select('makua-pride')
+  private readonly makuaForm=select('makua-form')
+  private readonly makuaValue=select('makua-value')
   private readonly curseHud=document.getElementById('curse-hud')!
   private readonly curseMarks=document.getElementById('curse-marks')!
   private readonly curseState=document.getElementById('curse-state')!
@@ -151,8 +164,11 @@ export class Interface {
     const mimic=!!battle?.mimic && (!screen || screen==='paused' || watching)
     const prankster=!!battle?.prankster && (!screen || screen==='paused' || watching)
     const sniper=!!battle?.sniper && (!screen || screen==='paused' || watching)
+    const tachi=!!battle?.tachi && (!screen || screen==='paused' || watching)
+    this.flareStatus.classList.toggle('tachi-status',tachi)
+    this.specialButton.classList.remove('tachi-ready')
     const tama=!!battle?.naganotama && (!screen || screen==='paused' || watching)
-    this.flareStatus.hidden=!flare && !reaper && !mimic && !sniper && !tama
+    this.flareStatus.hidden=!flare && !reaper && !mimic && !sniper && !tama && !tachi
     this.flareStatus.classList.toggle('tama-status',tama)
     this.specialButton.hidden=tama
     this.write(this.dodgeButton,'回避')
@@ -160,7 +176,7 @@ export class Interface {
     this.dodgeButton.removeAttribute('aria-disabled')
     this.skillButton.classList.toggle('tama-button',tama)
     this.flareStatus.classList.toggle('sniper-status',sniper)
-    this.energy.setAttribute('aria-label',tama?'劇毒フィールド':sniper?'射撃チャージ':mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
+    this.energy.setAttribute('aria-label',tachi?'剣気':tama?'劇毒フィールド':sniper?'射撃チャージ':mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
     this.skillButton.hidden=reaper
     this.markButton.hidden=!reaper
@@ -174,21 +190,21 @@ export class Interface {
     this.specialButton.classList.remove('soul-full','blood-active')
     this.specialButton.style.removeProperty('--soul')
     this.specialButton.removeAttribute('aria-label')
-    this.skillLabel.textContent=tama?'劇毒':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
-    this.skillButton.setAttribute('aria-label',tama?'劇毒フィールド、長押し':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
+    this.skillLabel.textContent=tachi?'見切り':tama?'劇毒':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
+    this.skillButton.setAttribute('aria-label',tachi?'見切り斬り':tama?'劇毒フィールド、長押し':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
     this.write(this.skillTimer,'')
     this.skillButton.removeAttribute('aria-disabled')
-    this.attackButton.innerHTML=tama?'眼鏡光線<small>長押し</small>':sniper?'速射':mimic?'噛みつき':reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
+    this.attackButton.innerHTML=tachi?'三連<br>斬り':tama?'眼鏡光線<small>長押し</small>':sniper?'速射':mimic?'噛みつき':reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
     if(reaper) this.attackButton.setAttribute('aria-label','大鎌。長押しで魂啜り')
     else this.attackButton.removeAttribute('aria-label')
-    this.specialButton.innerHTML=sniper?'<span>見極め<br>ショット</span><small>長押し</small>':mimic?'大噛みつき<small>長押し</small>':reaper?'血装<small>HP 10%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
+    this.specialButton.innerHTML=tachi?'断月斬':sniper?'<span>見極め<br>ショット</span><small>長押し</small>':mimic?'大噛みつき<small>長押し</small>':reaper?'血装<small>HP 10%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
     this.skillButton.classList.remove('firecracker-armed','firecracker-ready')
     this.skillButton.classList.toggle('mimic-return',mimic)
     delete this.skillButton.dataset.technique
-    this.keyHint.textContent=tama?'WASD 移動　 J 眼鏡光線（長押し）　 E 劇毒フィールド（長押し）　 Space 回避／毒噴き　 L ガード　 H 回復薬　 Q 照準':sniper?'WASD 移動　 J 速射　 K 見極めショット（発射後はタップで装填）　 E 仕切り直し　 Space 回避　 L ガード　 H 回復薬　 Q 照準':mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.keyHint.textContent=tachi?'WASD 移動　 J 三連斬り／回避後に抜刀一閃　 K 断月斬　 E 見切り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':tama?'WASD 移動　 J 眼鏡光線（長押し）　 E 劇毒フィールド（長押し）　 Space 回避／毒噴き　 L ガード　 H 回復薬　 Q 照準':sniper?'WASD 移動　 J 速射　 K 見極めショット（発射後はタップで装填）　 E 仕切り直し　 Space 回避　 L ガード　 H 回復薬　 Q 照準':mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
     if (!screen || screen==='layout' || screen==='intro' || watching) return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -295,7 +311,7 @@ export class Interface {
     }
     const extra=state.extraHunt
     const onslaught=onslaughtQuests.find(quest=>quest.monster.id===this.data.id)
-    const selected=onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id))!
+    const selected=state.guildQuest?.hunt??onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id))!
     const event=selected?.event
     const ranked=!!selected && !extra && isRankedQuest(selected)
     const reward=event?skinReward(selected.monster.id):undefined
@@ -337,8 +353,8 @@ export class Interface {
       const rewardText=(quest:GuildQuest)=>{
         const promotion=promotionRank(quest,story)
         if(promotion) return `MR${promotion}昇格（初回）`
-        if(quest.emergency) return earth?'ストーリー進行':'監視塔への道を確保（初回）'
-        if(earth) return hasEmergency?'緊急解放に必要':'—'
+        if(quest.emergency) return earth?'ストーリー進行':quest.rank===4?'密林の封印跡を確保（初回）':'監視塔への道を確保（初回）'
+        if(earth || quest.rank===4) return hasEmergency?'緊急解放に必要':'—'
         return quest.rank===1?'MR1全クリアでキャラ解放':quest.rank===2?'キー2件でミミック解放':'緊急解放に必要'
       }
       const personalBest=(id:string)=>{
@@ -374,7 +390,7 @@ export class Interface {
                 <h3>${quest.title}</h3>
                 <dl id="guild-info" data-guild-content="info">
                     <div><dt>フィールド</dt><dd>${fieldFor(quest.hunt.monster.fieldId).name}</dd></div>
-                    <div><dt>クリア条件</dt><dd>${targets(quest)}を討伐</dd></div>
+                    <div><dt>クリア条件</dt><dd>${quest.hunt.clearCondition??targets(quest)+'を討伐'}</dd></div>
                     <div><dt>おすすめ</dt><dd>${quest.recommended?hunterLabels[quest.recommended]:'全操作キャラ'}</dd></div>
                     <div><dt>注意</dt><dd>${quest.note}</dd></div>
                   </dl>
@@ -396,7 +412,7 @@ export class Interface {
         <h2>世界ランキング</h2>
         <div class="ranking-filters"><div class="ranking-target">
           ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
-            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(isRankedQuest),...onslaughtQuests.filter(quest=>quest!==darkFlareOnslaughtQuest||darkFlareWon())].map(quest=>
+            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${[...quests.filter(isRankedQuest),...guildStories[0].quests.filter(q=>q.rank===4).map(q=>q.hunt),...onslaughtQuests.filter(quest=>quest!==darkFlareOnslaughtQuest||darkFlareWon())].map(quest=>
               `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}</option>`).join('')}</select>`}
           <span class="player-count-note">${count(selected.monster.id)} · 自分を除く</span>
         </div>
@@ -637,6 +653,12 @@ export class Interface {
       this.write(this.energyValue,`${energy} / ${maxEnergy}`)
       this.write(this.specialButton,spell?.name??'フレア')
       this.specialButton.setAttribute('aria-disabled',String(!spell))
+    } else if(b.tachi && this.current!=='layout'){
+      const ki=b.tachi.ki
+      this.gauge(this.energy,ki,100);this.write(this.energyValue,`剣気 ${ki} / 100`)
+      this.specialButton.classList.toggle('tachi-ready',ki>=60)
+      this.flareStatus.classList.toggle('tachi-charged',ki>=60)
+      this.specialButton.setAttribute('aria-disabled',String(ki<60 || !!b.outcome))
     } else if(b.naganotama && this.current!=='layout') {
       const left=b.tamaFieldSeconds
       const next=b.tamaFieldCooldown
@@ -736,14 +758,45 @@ export class Interface {
     const mudTime=Math.ceil(b.mudSeconds)
     this.mudDirty.hidden=mudTime===0 || this.current==='layout'
     if(mudTime) this.write(this.mudTime,`泥汚れ ${mudTime}秒`)
+    const ghost=b instanceof MascuteBattle?b:undefined
+    this.ghostHud.hidden=!ghost||this.current==='layout'
+    if(ghost&&!this.ghostHud.hidden){
+      this.ghostIcons.forEach((icon,i)=>{
+        const on=i<ghost.armor
+        if(!on&&icon.classList.contains('lit'))icon.classList.add('broken')
+        if(on)icon.classList.remove('broken')
+        icon.classList.toggle('lit',on)
+      })
+      royalIds.forEach((key,i)=>{
+        const left=multiples[key]-ghost.hits%multiples[key],el=this.ghostCounts[i]
+        const value=el.lastElementChild!,label=String(left)
+        if(value.textContent!==label)value.textContent=label
+        el.classList.toggle('next',left===1);el.classList.toggle('queued',ghost.reserved===key)
+      })
+      const note=ghost.fistWindow?`霊王の拳 ${ghost.fistRemaining.toFixed(1)}秒　${ghost.interruptDamage}/151　防御・回避不可`:
+        ghost.active?.id==='break'?'必殺技阻止':ghost.reserved?'予約 '+ghostMoves[ghost.reserved].name:''
+      this.write(this.ghostNote,note);this.ghostProgress.hidden=!ghost.fistWindow
+      if(ghost.fistWindow)this.gauge(this.ghostProgress,ghost.interruptDamage,151)
+    }
+    const makua=b instanceof MakuaBattle?b:undefined
+    this.makuaHud.hidden=!makua||this.current==='layout'
+    this.hud.classList.toggle('makua-hud-active',!this.makuaHud.hidden)
+    if(makua && !this.makuaHud.hidden){
+      this.gauge(this.makuaPride,makua.pride,100)
+      this.write(this.makuaForm,makua.formName)
+      this.write(this.makuaValue,Math.floor(makua.pride)+'%')
+      this.makuaHud.dataset.form=makua.form
+    }
     const curse=this.curseHud
-    curse.hidden=!(b instanceof UtsumaniaBattle) || this.current==='layout'
+    const curseStatus=b instanceof UtsumaniaBattle?b:b instanceof EmperorShoreTrioBattle?b.curseStatus:undefined
+    curse.hidden=!curseStatus || this.current==='layout'
     this.hud.classList.toggle('curse-hud-active',!curse.hidden)
-    if(b instanceof UtsumaniaBattle && !curse.hidden){
-      this.gauge(this.curseFill,b.pollution,100)
-      this.write(this.curseMarks,'📖 '+'●'.repeat(b.stacks)+'○'.repeat(3-b.stacks))
-      this.write(this.curseState,b.illness?'☁ 鬱 '+Math.ceil(b.illness)+'秒':b.stacks===2?'次で必殺':'精神汚染')
-      curse.classList.toggle('danger',b.stacks>=2)
+    if(curseStatus && !curse.hidden){
+      const {pollution,stacks,illness}=curseStatus
+      this.gauge(this.curseFill,pollution,100)
+      this.write(this.curseMarks,'📖 '+'●'.repeat(stacks)+'○'.repeat(3-stacks))
+      this.write(this.curseState,illness?'☁ 鬱 '+Math.ceil(illness)+'秒':stacks===2?'次で必殺':'精神汚染')
+      curse.classList.toggle('danger',stacks>=2)
     }
     const second=b.secondaryBossHealth
     this.secondBoss.hidden=!second

@@ -1,8 +1,18 @@
 import { ravenFullVoices, ravenVoiceCues } from './raven/voice'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
 import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
+import { kokkoFullVoices, kokkoVoiceCues } from './dokudoku/voice'
+import { mascuteFullVoices, mascuteVoiceCues, mascuteVoicePriority } from './mascute/voice'
+import { makuaVoice, makuaFullVoices } from './makua/voice'
+import { momimomiFullVoices, momimomiVoiceCues } from './momimomi/voice'
 import type { MonsterData } from './config'
 const cues = {
+  ...Object.fromEntries(momimomiVoiceCues.map(cue=>[cue,.86])) as Record<typeof momimomiVoiceCues[number],number>,
+  'maple-rustle':.62,'maple-omen':.73,'maple-impact':.78,'maple-echo-a':.62,'maple-echo-b':.62,
+  ...Object.fromEntries(kokkoVoiceCues.map(cue=>[cue,.82])) as Record<typeof kokkoVoiceCues[number],number>,
+  'mascute-head':.72,'mascute-hands':.72,'mascute-shot':.72,'mascute-warp':.72,'mascute-absorb':.72,'mascute-counter':.72,'mascute-sword':.72,'mascute-gun':.72,'mascute-fist':.72,'mascute-rage':.72,'mascute-break':.72,
+  ...Object.fromEntries(mascuteVoiceCues.map(cue=>[cue,.86])) as Record<typeof mascuteVoiceCues[number],number>,
+  ...Object.fromEntries(Object.values(makuaVoice).map(cue=>[cue,.88])) as Record<typeof makuaVoice[keyof typeof makuaVoice],number>,
   ...Object.fromEntries(ravenVoiceCues.map(cue=>[cue,.88])) as Record<typeof ravenVoiceCues[number],number>,
   ...Object.fromEntries(pouVoiceCues.map(cue=>[cue,.86])) as Record<typeof pouVoiceCues[number],number>,
   ...Object.fromEntries(galdhandVoiceCues.map(cue=>[cue,.87])) as Record<typeof galdhandVoiceCues[number],number>,
@@ -18,6 +28,7 @@ const cues = {
   'utsu-voice-diary':.85,
   'utsu-voice-defeat':.93,
   'utsu-sigh':.52, 'utsu-cloth':.48,
+  'tachi-cut':.72,'tachi-moon':.83,'tachi-parry':.85,'tachi-draw':.7,'tachi-sheathe':.63,
   'sword-light': .61, 'sword-heavy': .72, 'sword-charge': .48, footstep: .31, dodge: .56,
   'guard-raise': .38, 'guard-hit': .79, 'just-guard': .95, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
   'magic-charge': .46, 'magic-shot': .64, 'magic-hit': .62,
@@ -67,6 +78,10 @@ type Bus = 'bgm' | 'sfx'
 type Point = { x: number; z: number }
 type Voice = { source: AudioBufferSourceNode; gain: GainNode; pan?: StereoPannerNode; cue: SoundCue }
 const recordedVoiceGroup = (cue:SoundCue) => {
+  if(cue.startsWith('momimomi-voice-')) return 'momimomi'
+  if(cue.startsWith('dokudoku-voice-')) return 'dokudoku'
+  if(cue.startsWith('mascute-voice-')) return 'mascute'
+  if(cue.startsWith('makua-voice-')) return 'makua'
   if(cue.startsWith('raven-voice-') || cue.startsWith('raven-emperor-voice-')) return 'raven'
   if(cue.startsWith('wraith-voice-')) return 'wraith'
   if(cue.startsWith('galdhand-voice-')) return 'galdhand'
@@ -79,7 +94,7 @@ const recordedVoiceGroup = (cue:SoundCue) => {
   if(cue.startsWith('kouencho-voice-')) return 'kouencho'
   if(cue.startsWith('ganmel-voice-')) return 'ganmel'
 }
-const playsInFull = (cue:SoundCue) => ravenFullVoices.some(item=>item===cue) || cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
+const playsInFull = (cue:SoundCue) => momimomiFullVoices.some(item=>item===cue) || kokkoFullVoices.some(item=>item===cue) || mascuteFullVoices.some(item=>item===cue) || makuaFullVoices.some(item=>item===cue) || ravenFullVoices.some(item=>item===cue) || cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
   || cue==='kouencho-voice-intro' || cue==='kouencho-voice-defeat'
   || cue==='ganmel-voice-intro' || cue==='ganmel-voice-defeat'
   || cue==='wraith-voice-intro' || cue==='wraith-voice-defeat'
@@ -87,11 +102,11 @@ const playsInFull = (cue:SoundCue) => ravenFullVoices.some(item=>item===cue) || 
   || cue===galdhandVoice.intro || cue===galdhandVoice.defeat
   || cue===pouVoice.intro || cue===pouVoice.defeat
 export const newMonsterFullVoices:readonly SoundCue[]=[
-  ...ravenFullVoices,
+  ...momimomiFullVoices,...kokkoFullVoices,...mascuteFullVoices,...makuaFullVoices,...ravenFullVoices,
   'wraith-voice-intro','wraith-voice-defeat','utsu-voice-intro','utsu-voice-defeat',
   galdhandVoice.intro,galdhandVoice.defeat,pouVoice.intro,pouVoice.defeat,
 ]
-const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue))
+const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-'))
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
@@ -117,7 +132,8 @@ async function loadClip(cue: SoundCue) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), 7000)
   try {
-    const response = await fetch(base + 'sfx/' + cue + (recordedVoiceGroup(cue)?'.mp3':'.wav'), { signal: controller.signal })
+    const group=recordedVoiceGroup(cue)
+    const response = await fetch(base + 'sfx/' + cue + (group==='makua'||group==='momimomi'?'.m4a':group?'.mp3':'.wav'), { signal: controller.signal })
     return response.ok ? await response.arrayBuffer() : undefined
   } catch { return undefined }
   finally { clearTimeout(timeout) }
@@ -261,7 +277,7 @@ export class BattleAudio {
     const group=recordedVoiceGroup(cue)
     // A fast kill can occur while the opening clip is still speaking. Let both
     // Raven roars complete in order rather than mixing or cutting either one.
-    if(group==='raven' && cue.endsWith('-defeat')) {
+    if((group==='raven'||group==='makua'||group==='mascute'||group==='dokudoku') && (cue.endsWith('-defeat')||group==='mascute'&&cue.endsWith('-victory'))) {
       const opening=[...this.voices].find(voice=>recordedVoiceGroup(voice.cue)===group && voice.cue.endsWith('-intro'))
       if(opening) {
         const queued=this.ravenDefeatQueue={}
@@ -275,6 +291,8 @@ export class BattleAudio {
       }
     }
     if(group && !playsInFull(cue) && newMonsterFullVoices.some(item=>recordedVoiceGroup(item)===group && this.isPlaying(item))) return
+    if(group==='mascute'&&!playsInFull(cue)&&[...this.voices].some(voice=>recordedVoiceGroup(voice.cue)===group
+      &&mascuteVoicePriority(voice.cue)>mascuteVoicePriority(cue)))return
     if(group) for(const voice of this.voices) {
       if(recordedVoiceGroup(voice.cue)===group && !playsInFull(voice.cue)) this.fade(voice,now)
     }
@@ -333,7 +351,7 @@ export class BattleAudio {
   }
 
   stopEffects(...keep:(SoundCue|undefined)[]) {
-    if(!ravenFullVoices.some(cue=>keep.includes(cue))) this.ravenDefeatQueue=undefined
+    if(![...ravenFullVoices,...makuaFullVoices,...mascuteFullVoices,...kokkoFullVoices].some(cue=>keep.includes(cue))) this.ravenDefeatQueue=undefined
     if (this.context) for (const voice of this.voices) {
       if(!keep.includes(voice.cue)) this.fade(voice, this.context.currentTime)
     }

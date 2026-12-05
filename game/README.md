@@ -364,3 +364,11 @@ HUNT_TARGET=raven HUNT_SEEDS='[123,456,789,1285,3187,9121]' node tools/benchmark
 node tools/test-naganotama.mjs
 HUNT_TARGET=ganmel HUNT_POLICY='{"firstStep":true}' node tools/record-naganotama.mjs
 ```
+
+## 皇帝支配編 MR4
+
+MR3の緊急「嵐の上の監視塔」をクリアするとMR4が開く。公開前に同クエストをクリアしているデータは、そのままMR4へ進める。MR4の通常10件のうち異なる5件をクリアすると緊急「終秋の封印」が出現する。緊急では深緑の密林のモミモミG本体を討伐する。専用曲「Thunder of the Final Ritual」は戦闘中ループする。
+
+太刀は進行度に関係なく最初から選択可能。他のキャラクターの解放条件は従来通り。MR4の全11件は太刀を含む操作キャラ別の世界ランキングに対応する。
+
+配信前にランキングデータベースの `emperor_mr4_tachi_rankings` マイグレーションを適用すること。

@@ -558,7 +558,7 @@ export class KabamagiaBattle extends Battle {
     if (!this.hit && previous <= distance + .36 && this.waveRadius >= distance - .36 && distance <= ultimate.radius + .05) {
       this.hit = true
       const multiplier = this.monster.data.power*(this.rage ? rage.damage : 1)
-      if (this.damagePlayer({ damage: Math.round(this.weapon.hp * ultimate.damage), knockdown: true },
+      if (this.damagePlayer({ damage: Math.round(this.weapon.hp * ultimate.damage), knockdown: true, foresight:false },
         this.m, multiplier, this.mudSeconds ? mudRules.damage : 1, undefined, '泥魔大崩壊')) this.dirty()
     }
     this.visuals.wave(this.m, this.waveRadius, this.arena)

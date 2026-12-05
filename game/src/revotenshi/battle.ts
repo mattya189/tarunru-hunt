@@ -1,5 +1,6 @@
 import { Vector3, type Scene } from 'three'
 import { Battle, type BossState, type SecondaryStrike } from '../battle'
+import { heianDuoDamage, mr4HeianRevotenshi } from '../emperor-mr4/heian-duo-config'
 import type { HitVolume } from '../flare/combat'
 import type { Motion } from '../config'
 import type { BattleInput } from '../battle'
@@ -8,6 +9,7 @@ import type { MonsterModel } from '../monster-model'
 import { combat, cues, revotenshiVoices, veteran } from './config'
 import { barrierTime, dodgeTrend, lineHits, veteranGuardDamage, veteranMoves, veteranTornadoSpeed, VeteranWarnings, type VeteranMove } from './veteran-moves'
 import { createEffects } from './vfx.js'
+import { RevotenshiTactics } from './tactical'
 
 const attacks = {
   beam: { label:'天裂光線', tell:'横へ避けろ', motions:['beamPrep','beamFire','beamRecover'], range:combat.beamLength, min:3.6, cooldown:7 },
@@ -71,10 +73,16 @@ export class RevotenshiBattle extends Battle {
   private cloneTurn=0
   private nextCloneAt=0
   private get isVeteran() { return this.monster.data.id===veteran.id }
+  private readonly tacticsAI=this.monster.data.id===mr4HeianRevotenshi.id?new RevotenshiTactics():undefined
+  private tacticalFxCleared=false
+
+  private readTactics() {
+    return {boss:this.m,player:this.p,yaw:this.bossYaw,state:this.playerState,guarding:this.guarding}
+  }
 
   attach(scene:Scene, models:MonsterModel[]) {
     this.scene=scene
-    if(this.isVeteran) {
+    if(this.isVeteran||this.tacticsAI) {
       this.warnings=new VeteranWarnings(this.arena.height)
       scene.add(this.warnings.root)
     }
@@ -113,6 +121,8 @@ export class RevotenshiBattle extends Battle {
     this.clonesAppeared=false
     // The Battle constructor invokes reset before the encounter is attached.
     if(!this.effects) return
+    this.tacticsAI?.reset()
+    this.tacticalFxCleared=false
     this.clearEncounter()
     this.veteranCooldowns.clear()
     this.dodges.length=0
@@ -130,6 +140,7 @@ export class RevotenshiBattle extends Battle {
 
   private clearEncounter() {
     this.effects?.dispose()
+    this.warnings?.clear()
     this.tornadoActive=false; this.reverseMovement=0
     for(const tornado of this.veteranTornadoes) tornado.active=false
     this.stopVeteranAttack()
@@ -161,9 +172,17 @@ export class RevotenshiBattle extends Battle {
   }
 
   protected override onDodge(direction:Vector3) {
+    this.tacticsAI?.dodge(this.m,this.p,direction,this.elapsed)
     if(!this.isVeteran) return
     if(this.dodges.length===4) this.dodges.shift()
     this.dodges.push({at:this.elapsed,direction:dodgeTrend(this.m,this.p,direction)})
+  }
+
+  override stepAsOpponent(...args:Parameters<Battle['stepAsOpponent']>) {
+    super.stepAsOpponent(...args)
+    if(!this.tacticsAI)return
+    if(!this.outcome)this.effects.update(args[1])
+    else if(!this.tacticalFxCleared){this.tacticalFxCleared=true;this.clearEncounter()}
   }
 
   private get veteranThreshold() {
@@ -219,7 +238,8 @@ export class RevotenshiBattle extends Battle {
     }
     if (this.activeAttack && (state==='fall'||state==='stagger'||state==='defeat')) {
       this.effects.stop('charge'); this.effects.stop('beam'); this.effects.stop('spin')
-      this.readyAt[this.activeAttack]=this.elapsed+attacks[this.activeAttack].cooldown
+      this.warnings?.clear()
+      this.readyAt[this.activeAttack]=this.elapsed+this.cooldown(this.activeAttack)
       this.activeAttack=undefined
     }
     super.setBoss(state)
@@ -228,6 +248,7 @@ export class RevotenshiBattle extends Battle {
   }
 
   protected override updateBoss(dt:number) {
+    this.tacticsAI?.observe(dt,this.readTactics(),this.elapsed)
     this.tickTornado(dt)
     if(this.isVeteran) this.tickVeteranTornadoes(dt)
     if (this.outcome) return
@@ -289,7 +310,7 @@ export class RevotenshiBattle extends Battle {
         if (this.play(this.bossState,dt)) this.approach()
         break
       case 'approach': {
-        if (!this.summoned && this.bossHp<=data.hp*(this.isVeteran?.65:combat.summonHpRatio)) {
+        if (!this.tacticsAI && !this.summoned && this.bossHp<=data.hp*(this.isVeteran?.65:combat.summonHpRatio)) {
           this.summoned=true
           this.setBoss('attack')
           this.callout='分身召喚 · バリアを展開する'
@@ -312,7 +333,8 @@ export class RevotenshiBattle extends Battle {
           return
         }
         turn(data.ai.turnSpeed)
-        const ready=(kind:Attack)=>this.elapsed>=this.readyAt[kind] &&
+        const cooled=(kind:Attack)=>this.elapsed>=this.readyAt[kind]
+        const ready=(kind:Attack)=>cooled(kind) &&
           distance>=attacks[kind].min && distance<=attacks[kind].range
         const aligned=Math.abs(wrap(angle-this.bossYaw))<.45
         if(this.isVeteran) {
@@ -327,20 +349,32 @@ export class RevotenshiBattle extends Battle {
           } else this.monster.animate(this.rage?'rageIdle':'idle',dt)
           break
         }
-        const kind=ready('spin') && distance<3.5 ? 'spin' :
+        const kind=!this.mayStartAttack?undefined:this.tacticsAI?
+          this.tacticsAI.choose(this.readTactics(),kind=>cooled(kind)&&(kind!=='tornado'||!this.tornadoActive)):
+          ready('spin') && distance<3.5 ? 'spin' :
           aligned && ready('tornado') && !this.tornadoActive ? 'tornado' :
           aligned && ready('beam') ? 'beam' :
           aligned && ready('spin') ? 'spin' : undefined
         if (kind) {
           this.activeAttack=kind; this.landed=false
+          this.tacticsAI?.used(kind)
           this.callout=`${attacks[kind].label} · ${attacks[kind].tell}`
           this.setBoss('windup')
+          if(this.tacticsAI)this.showTacticalWarning(kind)
           this.fx.sound(revotenshiVoices[kind],this.m)
           if (kind==='beam') { this.fx.sound('beam-charge',this.m); this.effects.charge() }
           if (kind==='spin') {
             const radius=combat.spinRadius
             this.fx.ring(this.m,radius,radius,this.monster.duration('spinPrep'),0xff9edc)
           }
+        } else if (this.tacticsAI) {
+          const room=!cooled('spin')&&(cooled('beam')||cooled('tornado')&&!this.tornadoActive)
+          const yaw=this.tacticsAI.approachYaw(this.readTactics(),(x,z)=>this.arena.blocksGround(x,z,data.radius),room)
+          if(yaw!==undefined) {
+            const speed=data.speed*(this.rage?data.rage.speed:1)*(room&&distance<4.6?.73:1)
+            this.moveEntity(this.m,forward(yaw,this.delta),speed*dt,data.radius,this.p,.44)
+            this.monster.animate('walk',dt)
+          } else this.monster.animate(this.rage?'rageIdle':'idle',dt)
         } else if (aligned && distance>2.2) {
           const speed=data.speed*(this.rage?data.rage.speed:1)
           this.moveEntity(this.m,forward(this.bossYaw,this.delta),speed*dt,data.radius,this.p,.44)
@@ -694,7 +728,7 @@ export class RevotenshiBattle extends Battle {
   }
 
   private veteranHit(damage:number,source:Vector3,label:string,knockdown=false) {
-    return this.damagePlayer({damage,knockdown,guardDamageRatio:veteranGuardDamage,
+    return this.damagePlayer({damage,knockdown,foresight:!['beam','sweepBeam','judgment','mark','tornado'].includes(this.veteranAttack??'') && !label.includes('光線') && !label.includes('竜巻'),guardDamageRatio:veteranGuardDamage,
       lightReaction:{stun:.21,immunity:.48}},source,1,1,undefined,label)
   }
 
@@ -705,11 +739,27 @@ export class RevotenshiBattle extends Battle {
     return age+1e-5>=duration
   }
 
+  private cooldown(kind:Attack) { return attacks[kind].cooldown*(this.tacticsAI?.82:1) }
+
+  private showTacticalWarning(kind:Attack) {
+    if(kind==='spin')return
+    this.warnings?.line(0,this.m,this.bossYaw,kind==='beam'?combat.beamLength:combat.tornadoDuration*combat.tornadoSpeed+1.26,
+      kind==='beam'?(combat.beamWidth+.29)*2:(combat.tornadoRadius+.30)*2)
+  }
+
   private tickAttack(kind:Attack,dt:number,turn:(rate:number)=>void) {
     const [windup,active,recover]=attacks[kind].motions
     if (this.bossState==='windup') {
-      if (this.bt<this.monster.duration(windup)*.72) turn(2.8)
+      if (this.tacticsAI) {
+        if(this.bt<this.monster.duration(windup)*.59) {
+          const aim=this.tacticsAI.aim(this.readTactics(),kind)
+          this.bossYaw+=clamp(wrap(aim-this.bossYaw),-5.1*dt,5.1*dt)
+          this.monster.root.rotation.y=this.bossYaw
+          this.showTacticalWarning(kind)
+        }
+      } else if (this.bt<this.monster.duration(windup)*.72) turn(2.8)
       if (this.play(windup,dt)) {
+        if(this.tacticsAI)this.warnings?.clear()
         this.setBoss('attack')
         this.callout=attacks[kind].label
         if (kind==='beam') { this.fx.sound('beam-release',this.m); this.effects.beam() }
@@ -719,19 +769,19 @@ export class RevotenshiBattle extends Battle {
     }
     if (this.bossState==='recovery') {
       if (this.play(recover,dt)) {
-        this.readyAt[kind]=this.elapsed+attacks[kind].cooldown
+        this.readyAt[kind]=this.elapsed+this.cooldown(kind)
         this.activeAttack=undefined
         this.approach()
       }
       return
     }
-    if (kind==='beam') turn(.50)
+    if (kind==='beam'&&!this.tacticsAI) turn(.50)
     if (kind==='spin' && this.bt<.75) {
       const data=this.monster.data
       this.moveEntity(this.m,forward(this.bossYaw,this.delta),(this.rage?data.rage.speed:1)*3.8*dt,data.radius,this.p,.44)
     }
     const finished=this.play(active,dt)
-    if (kind==='beam' && !this.landed && this.beamHits()) this.landed=this.hitPlayer(combat.beamDamage,true,this.m)
+    if (kind==='beam' && !this.landed && this.beamHits()) this.landed=this.hitPlayer(combat.beamDamage,true,this.m,1,false)
     if (kind==='spin' && !this.landed && flatDistance(this.m,this.p)<=combat.spinRadius+.30) {
       this.landed=this.hitPlayer(combat.spinDamage,true,this.m)
     }
@@ -759,8 +809,14 @@ export class RevotenshiBattle extends Battle {
       Math.abs(offset.x*this.beamAim.z-offset.z*this.beamAim.x)<combat.beamWidth+.29
   }
 
-  private hitPlayer(damage:number,knockdown:boolean,source:Vector3,power=1) {
-    return this.damagePlayer({damage,knockdown},source,power*(this.rage?combat.ragePower:1))
+  private hitPlayer(damage:number,knockdown:boolean,source:Vector3,power=1,foresight=true) {
+    if(this.tacticsAI) {
+      const weak=damage===combat.tornadoDamage
+      const label=weak?attacks.tornado.label:damage===combat.beamDamage?attacks.beam.label:attacks.spin.label
+      return this.damagePlayer({damage:weak?heianDuoDamage.revWeak:heianDuoDamage.revMain,knockdown,foresight,
+        fixedImpact:true,lightReaction:{stun:.22,immunity:.60}},source,1,1,undefined,label)
+    }
+    return this.damagePlayer({damage,knockdown,foresight},source,power*(this.rage?combat.ragePower:1))
   }
 
   private tickTornado(dt:number) {
@@ -770,7 +826,7 @@ export class RevotenshiBattle extends Battle {
     if (this.tornadoAge>=combat.tornadoDuration) {
       this.stopTornado()
     } else if (flatDistance(this.tornadoPosition,this.p)<=combat.tornadoRadius+.30 &&
-      this.hitPlayer(combat.tornadoDamage,false,this.tornadoPosition)) {
+      this.hitPlayer(combat.tornadoDamage,false,this.tornadoPosition,1,false)) {
       this.reverseMovement=combat.reverseDuration
       this.stopTornado()
     }

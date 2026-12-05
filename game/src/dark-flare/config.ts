@@ -27,7 +27,7 @@ export const darkFlareSummons=[kabamagia,pou,variant,kouencho,tarunruVariant,tid
 }))
 export const darkFlareTuning={
   targetSeconds:130,
-  hunterDamage:{greatsword:1.24,flare:1.19,reaper:.98,prankster:1.92,mimic:1.29,sniper:2.38,naganotama:.94} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:1.24,flare:1.19,reaper:.98,prankster:1.92,mimic:1.29,sniper:2.38,naganotama:.94,tachi:1} satisfies Record<HunterId,number>,
 }
 export const darkFlareMoves={
   bolt:{label:'黒魔弾',wind:.58,rest:.76,damage:13},

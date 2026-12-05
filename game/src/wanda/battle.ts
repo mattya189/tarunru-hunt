@@ -479,7 +479,7 @@ export class WandaBattle extends Battle {
         const ray=this.ray(this.origin,yaw,.74,true,beamNear)
         if(this.elapsed>=this.beamHitAt && ray<=.74**2) {
           this.beamHitAt=this.elapsed+.85
-          this.hit(damage.beam,this.origin)
+          this.hit(damage.beam,this.origin,false)
         }
         if(this.bt>=this.released*.12) {
           this.released++
@@ -626,11 +626,11 @@ export class WandaBattle extends Battle {
   }
 
   private lineHit(a:Point,b:Point) { return lineDistanceSquared(this.p.x,this.p.z,a.x,a.z,b.x,b.z) }
-  private hit(power:number,from:Point) {
+  private hit(power:number,from:Point,foresight=true) {
     if(this.outcome) return false
     this.source.set(from.x,0,from.z)
     if(length(this.source,this.p)<.22) this.source.copy(this.m)
-    return this.damagePlayer({damage:power,knockdown:false},this.source,this.attackDamageMultiplier)
+    return this.damagePlayer({damage:power,knockdown:false,foresight:foresight && this.current!=='collapse' && this.current!=='judgment'},this.source,this.attackDamageMultiplier)
   }
 
   private explode(center:Point,radius:number,power:number,color=violet) {
@@ -787,7 +787,7 @@ export class WandaBattle extends Battle {
             h.x=this.sample.x; h.z=this.sample.z
             if(length(h,this.p)<=r && this.elapsed>=h.next) {
               h.next=this.elapsed+1.25
-              this.hit(h.damage,h)
+              this.hit(h.damage,h,false)
             }
           }
           this.visuals.cyclone(h.x,h.z,r,5*mix(.15,1,phase),this.elapsed+h.born,h.color)
@@ -798,7 +798,7 @@ export class WandaBattle extends Battle {
           if(this.elapsed>=this.scorchHitAt &&
             lineDistanceSquared(this.p.x,this.p.z,h.x,h.z,h.dx,h.dz)<=h.radius**2) {
             this.scorchHitAt=this.elapsed+.76
-            this.hit(h.damage,h)
+            this.hit(h.damage,h,false)
           }
           break
         case 'burst': {

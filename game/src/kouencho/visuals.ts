@@ -1,7 +1,8 @@
 import {
-  BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh,
+  AdditiveBlending, CanvasTexture, Sprite, SpriteMaterial, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh,
   Mesh, MeshBasicMaterial, Object3D, Shape, ShapeGeometry, Vector3,
 } from 'three'
+import { EnenFireEffects } from './fire-effects'
 import { clamp } from '../math'
 import { GroundWarning } from '../raven/visuals'
 import { breathHalfAngle, fireColor, fireWave } from './config'
@@ -51,6 +52,9 @@ export class KouenchoVisuals {
   readonly root = new Group()
   readonly warning: GroundWarning
   readonly marks: {center: Vector3; from: Vector3; warning: GroundWarning; feather: Mesh; armed: boolean}[]
+  private plumeTexture?:CanvasTexture
+  private plumes:Sprite[]=[]
+  readonly fire?:EnenFireEffects
   readonly shots: FireBall[]
   private readonly wave: Mesh<BufferGeometry,MeshBasicMaterial>
   private readonly breath: Mesh<BufferGeometry,MeshBasicMaterial>
@@ -59,7 +63,7 @@ export class KouenchoVisuals {
   private readonly transform = new Object3D()
   private readonly breathEnd = new Vector3()
 
-  constructor(private height: (x: number,z: number)=>number, private arenaRadius: number) {
+  constructor(private height: (x: number,z: number)=>number, private arenaRadius: number, private enen=false) {
     this.warning=new GroundWarning(height)
     this.warning.mesh.renderOrder=2
     const sphere=new IcosahedronGeometry(1,1)
@@ -102,7 +106,7 @@ export class KouenchoVisuals {
       shader.vertexShader=shader.vertexShader.replace('#include <common>','#include <common>\nvarying vec2 arenaPosition;')
         .replace('#include <begin_vertex>','#include <begin_vertex>\narenaPosition = position.xz;')
       shader.fragmentShader=shader.fragmentShader.replace('#include <common>','#include <common>\nvarying vec2 arenaPosition;')
-        .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>\nif (dot(arenaPosition, arenaPosition) > ${(this.arenaRadius**2).toFixed(4)}) discard;`)
+        .replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>\nif (dot(arenaPosition, arenaPosition) > ${(this.enen?2*this.arenaRadius**2:this.arenaRadius**2).toFixed(4)}) discard;`)
     }
 
     const breathGeometry=new BufferGeometry()
@@ -111,13 +115,59 @@ export class KouenchoVisuals {
     this.breath.frustumCulled=false
     this.breath.renderOrder=3
 
-    this.sparks=new InstancedMesh(sphere,material(0xffffff,.78),52)
+    this.sparks=new InstancedMesh(sphere,material(0xffffff,.78),this.enen?94:52)
     this.sparks.instanceMatrix.setUsage(DynamicDrawUsage)
     this.sparks.frustumCulled=false
     this.sparks.renderOrder=5
     this.root.add(this.warning.mesh,this.wave,this.breath,this.sparks,...this.shots.map(shot=>shot.mesh))
     for(const {warning,feather} of this.marks) this.root.add(warning.mesh,feather)
+    if(this.enen) {
+      this.createPlumes()
+      this.fire=new EnenFireEffects(height)
+      this.root.add(this.fire.root)
+    }
     this.clear()
+  }
+
+  private createPlumes() {
+    const canvas=document.createElement('canvas')
+    canvas.width=96; canvas.height=160
+    const ctx=canvas.getContext('2d')!
+    const colors=ctx.createLinearGradient(0,26,0,157)
+    colors.addColorStop(0,'rgba(255,55,8,0.16)')
+    colors.addColorStop(.52,'rgba(255,96,12,0.72)')
+    colors.addColorStop(.83,'#ffc348')
+    colors.addColorStop(1,'#ffefab')
+    ctx.fillStyle=colors
+    ctx.beginPath()
+    ctx.moveTo(47,155)
+    ctx.bezierCurveTo(13,148,31,111,16,82)
+    ctx.quadraticCurveTo(36,95,32,117)
+    ctx.bezierCurveTo(50,88,19,65,50,14)
+    ctx.bezierCurveTo(43,57,78,67,57,109)
+    ctx.quadraticCurveTo(73,99,75,75)
+    ctx.bezierCurveTo(91,122,61,160,47,155)
+    ctx.fill()
+    this.plumeTexture=new CanvasTexture(canvas)
+    for(let i=0;i<5;i++) {
+      const plume=new Sprite(new SpriteMaterial({map:this.plumeTexture,blending:AdditiveBlending,depthWrite:false,toneMapped:false}))
+      plume.center.set(.5,.08)
+      plume.renderOrder=4
+      this.plumes.push(plume)
+      this.root.add(plume)
+    }
+  }
+
+  overflow(left:Vector3,right:Vector3,body:Vector3,time:number,rage:boolean) {
+    this.plumes.forEach((plume,i)=>{
+      const wing=i<2?left:right
+      const strength=rage?1.27:1
+      plume.position.copy(body).lerp(wing,i===4?0:i%2===0?.72:1)
+      const flicker=Math.sin(time*11+i*2.3)
+      plume.scale.set((.76+.09*flicker)*strength,(1.36+.26*flicker)*strength,1)
+      plume.material.rotation=.15*Math.sin(time*5+i)+(i<2?.12:-.12)
+      plume.visible=true
+    })
   }
 
   droplets(from: Vector3, to: Vector3, time: number, count: number, spread: number, size: number, seed=0) {
@@ -140,17 +190,18 @@ export class KouenchoVisuals {
     }
   }
 
-  startFrame() { this.sparkCursor=0 }
+  startFrame(time=0) { this.sparkCursor=0;this.fire?.start(time) }
   endFrame() {
+    this.fire?.finish()
     this.sparks.count=this.sparkCursor
     if(!this.sparkCursor) return
     this.sparks.instanceMatrix.needsUpdate=true
     if(this.sparks.instanceColor) this.sparks.instanceColor.needsUpdate=true
   }
 
-  waveAt(center: Vector3,radius: number,time: number) {
+  waveAt(center: Vector3,radius: number,time: number,width:number=fireWave.halfWidth) {
     const position=this.wave.geometry.attributes.position
-    const inner=Math.max(0,radius-fireWave.halfWidth), outer=radius+fireWave.halfWidth
+    const inner=Math.max(0,radius-width), outer=radius+width
     const write=(vertex: number,distance: number,direction: {x:number;z:number},lift: number)=>{
       const x=center.x+direction.x*distance,z=center.z+direction.z*distance
       position.setXYZ(vertex,x,this.height(x,z)+lift,z)
@@ -167,6 +218,11 @@ export class KouenchoVisuals {
   }
 
   showBreath(from: Vector3,ground: Vector3,yaw: number,range: number,time: number) {
+    if(this.fire) {
+      this.warning.sector(ground,yaw,range,breathHalfAngle,.28,0,fireColor)
+      this.fire.breath(from,ground,yaw,range,breathHalfAngle)
+      return
+    }
     const position=this.breath.geometry.attributes.position
     let vertex=0
     const endpoint=(angle: number)=>{
@@ -199,14 +255,16 @@ export class KouenchoVisuals {
     mark.feather.visible=true
   }
 
-  hideAttack() {
+  hideAttack(keepFeathers=false) {
     this.warning.hide()
     this.breath.visible=false
     this.wave.visible=false
-    for(const mark of this.marks) { mark.warning.hide(); mark.feather.visible=false; mark.armed=false }
+    if(!keepFeathers) for(const mark of this.marks) { mark.warning.hide(); mark.feather.visible=false; mark.armed=false }
   }
 
   clear() {
+    for(const plume of this.plumes) plume.visible=false
+    this.fire?.clear()
     this.hideAttack()
     this.startFrame()
     this.endFrame()
@@ -214,6 +272,9 @@ export class KouenchoVisuals {
   }
 
   dispose() {
+    this.fire?.releaseNoise()
+    this.plumeTexture?.dispose()
+    for(const plume of this.plumes) plume.material.dispose()
     const geometries=new Set<BufferGeometry>()
     const materials=new Set<MeshBasicMaterial>()
     this.root.traverse(object=>{

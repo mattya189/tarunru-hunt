@@ -81,3 +81,8 @@ export const veteran:MonsterData = {
     leapHit:{clip:'VeteranDive'}, fissurePrep:{clip:'VeteranJudgment'},
   },
 }
+
+export const mr4JungleVariant:MonsterData={
+  ...variant,id:'emperor-mr4-jungle-revotenshi-variant',fieldId:'FIELD_005',hp:1020,
+}
+export const isRevotenshiVariant=(data:MonsterData)=>data.id===variant.id||data.id===mr4JungleVariant.id

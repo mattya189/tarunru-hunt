@@ -11,7 +11,7 @@ export const tarunruVariant: MonsterData = {
 export const earthTarunruVariant: MonsterData = {...tarunruVariant,id:'earth-tarunru-variant',hp:2200}
 export const earthStarfellTuning={
   targetClearSeconds:65,
-  hunterDamage:{greatsword:1.25,flare:.88,reaper:1.25,prankster:1.18,mimic:1.56,sniper:1,naganotama:1} satisfies Record<HunterId,number>,
+  hunterDamage:{greatsword:1.25,flare:.88,reaper:1.25,prankster:1.18,mimic:1.56,sniper:1,naganotama:1,tachi:1} satisfies Record<HunterId,number>,
 }
 export const isTarunruVariant=(data:MonsterData)=>data.id===tarunruVariant.id||data.id===earthTarunruVariant.id
 

@@ -4,6 +4,10 @@ import type { HunterId } from './rankings'
 import { sniper } from './sniper/combat'
 
 const hunters = {
+  tachi: {
+    name:'太刀',difficulty:'上級者向け',trait:'紅薔薇の剣姫。妖刀「紅月」で相手の一撃を読み、剣気を積む高速近接型。',
+    controls:'三連斬りと見切りで剣気を溜め、60で断月斬。回避直後の攻撃で抜刀一閃。見切り失敗には硬直がある。',
+  },
   greatsword: {
     name:'大剣', difficulty:'初心者向け',
     trait:'大きな隙に溜め斬りを叩き込む近接型。',

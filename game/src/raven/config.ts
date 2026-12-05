@@ -39,6 +39,14 @@ export const ravenEmperor: MonsterData = {
   rage:{...raven.rage,tempo:1.30},
 }
 
+export const mr4RavenEmperor:MonsterData={
+  ...ravenEmperor,id:'emperor-mr4-raven',name:'テラキュラーレイヴン・エンペラー',hp:3850,
+}
+export const isRavenEmperor=(data:MonsterData)=>data.id===ravenEmperorId||data.id===mr4RavenEmperor.id
+export const mr4RavenDamage={arms:34,slam:44,spin:44,laser:48,feathers:34,charge:47,marks:34,
+  royalBeam:46,royalFeathers:34,royalBlast:53} as const
+export type RavenContact=keyof typeof mr4RavenDamage
+
 export const baseDamage = 20
 export const ragePower = 1.3
 export const rageDuration = 1.12
