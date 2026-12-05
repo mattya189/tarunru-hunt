@@ -16,6 +16,7 @@ import { emberHop, flareSpells, FlareCombat, type HitVolume, type Spell } from '
 import type { FlareModel } from './flare/model'
 import { MonsterModel } from './monster-model'
 import { clamp, flatDistance, forward, pointSegmentSquared, smooth, wrap, yawTo } from './math'
+import { assistedContactScore, findPlayerHurtbox, meleeContactPadding, sweptBladeDistanceSquared, withContactAssist, type StrikeDistance } from './player-contact'
 import { healingPotion } from './potion'
 import { bloodCost, bloodDuration, deathline, lowHealthPower, markCost, markReap, markSlash, reapCombo, ReaperCombat, shadowReap, soulSiphon } from './reaper/combat'
 import type { ReaperModel } from './reaper/model'
@@ -100,6 +101,12 @@ export class Battle {
   private bladeB = new Vector3()
   private previousA = new Vector3()
   private previousB = new Vector3()
+  private previousBladeSwing = false
+  private continuousBlade = false
+  protected readonly bladeStrikeDistance:StrikeDistance=Object.assign(
+    (center:Vector3)=>this.strikeDistanceSquared(center),
+    {graze:(center:Vector3,radius:number)=>this.bladeGrazeScore(center,radius,0)},
+  )
   private attackAim = new Vector3()
   private hitPoint = new Vector3()
   private waveTime = 0
@@ -382,13 +389,15 @@ export class Battle {
   get targetableOpponent() { return this.acceptBossDamage() }
 
   opponentContact(part:MonsterModel['parts'][number],volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
+    const graze=assistedContactScore(part)
+    if(graze!==undefined) return graze
     const radius=part.config.radius*this.monster.data.scale+.18
     return volume?.(part.center,radius)??distanceSquared(part.center)/(radius*radius)
   }
 
   // Mounted opponents can contribute their own hurtboxes while using the
   // host's blade/shot geometry.
-  opponentHurtbox(volume:HitVolume|undefined,distanceSquared:(p:Vector3)=>number) {
+  opponentHurtbox(volume:HitVolume|undefined,distanceSquared:StrikeDistance) {
     return this.findStrike(this.monster,volume,distanceSquared)
   }
   protected get usesPrimaryHurtbox() { return true }
@@ -512,6 +521,7 @@ export class Battle {
       this.flareModel?.hidePotion()
     }
     this.playerState=state
+    this.previousBladeSwing=this.continuousBlade=false
     if(state==='swing'||state==='cast'||state==='skill'&&(this.mimic||!this.sniper&&!this.flare))this.onPlayerAttack()
     if (state==='hit') this.playerHitDuration=.42
     this.pt=0
@@ -846,6 +856,8 @@ export class Battle {
     if(mimic || this.sniper) return
     this.previousA.copy(this.bladeA); this.previousB.copy(this.bladeB)
     this.hunter.blade(this.bladeA,this.bladeB)
+    this.continuousBlade=this.previousBladeSwing && pose==='swing'
+    this.previousBladeSwing=pose==='swing'
     if (!this.prankster && pose==='swing' && phase>.98 && phase<1.99) {
       const tint=reaper && (reaper.strike===deathline || this.hunter.reaperBlood ? 0xff416c : reaper.strike===soulSiphon ? 0xc38cf2 : 0xf9bdc9)
       this.fx.blade(this.bladeA,this.bladeB,this.charged && this.power>1,tint)
@@ -1002,7 +1014,7 @@ export class Battle {
       const start=this.tamaOrigin
       this.fx.pellet(start,beam.end,beam.ratio>=.65,tama.blastColor)
       this.fx.sound('beam-release',start)
-      const volume:HitVolume=(center,r)=>pointSegmentSquared(center,start,beam.end)/(r+(beam.ratio>=.65?.24:.10))**2
+      const volume=withContactAssist((center,r)=>pointSegmentSquared(center,start,beam.end)/(r+(beam.ratio>=.65?.24:.10))**2,'shot')
       this.tamaStrike(volume,Math.round(tama.beamMin+(tama.beamMax-tama.beamMin)*beam.ratio**1.25),'眼鏡光線',tama.blastColor)
     }
     const field=this.tamaZone
@@ -1116,12 +1128,13 @@ export class Battle {
     if(!t.action || this.outcome || this.playerState!=='tachi')return
     const action=t.action, move=tachiMoves[action]
     const index=move.beats.findIndex(([from,to])=>this.pt>=from && this.pt<=to)
-    if(index<0){this.fx.endBlade();return}
+    if(index<0){this.continuousBlade=false;this.fx.endBlade();return}
     const [from,to,damage]=move.beats[index]!
     const p=clamp((this.pt-from)/(to-from),0,1)
     const sign=action==='Slash2' || index===1 ? -1:1
     const direction=this.playerYaw+sign*(p*2-1)*1.04
     const newBeat=index!==t.beat
+    this.continuousBlade=!newBeat
     this.previousA.copy(this.bladeA);this.previousB.copy(this.bladeB)
     this.bladeB.copy(this.p).addScaledVector(forward(direction,this.delta),move.reach)
     this.bladeB.y+=action==='Slash2'?.68+1.55*p:1.45+.45*sign*(p-.5)
@@ -1134,7 +1147,7 @@ export class Battle {
       if(action==='Slash3'||action==='Moon'&&index===2)this.hunter.tachiModel?.petalsBurst()
     }
     this.fx.blade(this.bladeA,this.bladeB,action==='Moon',action==='Moon'&&index===2?0xff75ca:0xe842a7)
-    const volume:HitVolume=(center,radius)=>this.strikeDistanceSquared(center)/((radius+.15)**2)
+    const volume=this.bladeContactVolume(.15)
     const part=this.usesPrimaryHurtbox&&!t.targets.has(this.monster)?this.findStrike(this.monster,volume):undefined
     let dealt=0
     if(part && this.acceptBossDamage()){
@@ -1247,7 +1260,7 @@ export class Battle {
       }
     }
     const end=prankster.shotEnd.copy(start).addScaledVector(direction,distance)
-    const volume:HitVolume=(center,radius)=>pointSegmentSquared(center,start,end)/((radius+.16)**2)
+    const volume=withContactAssist((center,radius)=>pointSegmentSquared(center,start,end)/(radius+.16)**2,'shot')
     const target=this.reticleTargets.filter(model=>this.findStrike(model,volume))
       .sort((a,b)=>flatDistance(start,a.root.position)-flatDistance(start,b.root.position))[0]
     const part=target?this.findStrike(target,volume):undefined
@@ -1310,7 +1323,7 @@ export class Battle {
       if(distance>0) position.addScaledVector(offset,Math.min(1,speed*dt/distance))
       const yaw=yawTo(shot.previous,aim)
       if(shot.age>.10) shot.model.rotation.y+=wrap(yaw-shot.model.rotation.y)*Math.min(1,dt*22)
-      const volume:HitVolume=(center,radius)=>pointSegmentSquared(center,shot.previous,position)/(radius+.32)**2
+      const volume=withContactAssist((center,radius)=>pointSegmentSquared(center,shot.previous,position)/(radius+.32)**2,'shot')
       if(!this.findStrike(shot.target,volume)) continue
 
       const {label,color,burstDamage}=megane[shot.color]
@@ -1347,7 +1360,7 @@ export class Battle {
     if(this.outcome || this.playerState!=='swing' || this.struck ||
       this.pt<this.strike.windup || this.pt>this.strike.windup+this.strike.active) return
     mimic.origin.copy(this.p).y+=.94
-    const volume=biteVolume(mimic.origin,this.playerYaw)
+    const volume=withContactAssist(biteVolume(mimic.origin,this.playerYaw),'melee')
     const damage=this.strike.damage*this.power
     const label=this.charged?'大噛みつき':'噛みつき'
     this.skillTargets.clear()
@@ -1364,7 +1377,7 @@ export class Battle {
   private strikeWithAdvancingSlash() {
     const { windup,activeUntil,reach,halfAngle,damageRatio }=advancingSlash
     if(this.outcome || this.pt<windup || this.pt>activeUntil) return
-    const volume:HitVolume=(center,radius)=>{
+    const volume=withContactAssist((center,radius)=>{
       const bearing=Math.abs(wrap(yawTo(this.p,center)-this.playerYaw))
       const distance=flatDistance(this.p,center)
       const edgeAngle=Math.max(0,bearing-halfAngle)
@@ -1373,7 +1386,7 @@ export class Battle {
       const low=Math.min(this.bladeA.y,this.bladeB.y), high=Math.max(this.bladeA.y,this.bladeB.y)
       const vertical=center.y-clamp(center.y,low,high)
       return (horizontal**2+vertical**2)/radius**2
-    }
+    },'melee')
     const damage=this.weapon.swings[0].damage*damageRatio
     const best=!this.usesPrimaryHurtbox || this.skillTargets.has(this.monster) ? undefined : this.findStrike(this.monster,volume)
     const accepted=best && this.acceptBossDamage()
@@ -1496,7 +1509,7 @@ export class Battle {
   private strikeWithScythe(reaper:ReaperCombat) {
     const strike=reaper.strike
     if(this.outcome || this.playerState!=='swing' || this.pt<strike.windup || this.pt>strike.windup+strike.active) return
-    const volume:HitVolume=(center,radius)=>this.strikeDistanceSquared(center)/((radius+.16)**2)
+    const volume=this.bladeContactVolume(.16)
     const mark=this.activeReaperMark
     if(strike===markReap && !mark) return
     const target=strike===markSlash ? reaper.markTarget : strike===markReap ? mark?.target : undefined
@@ -1587,19 +1600,22 @@ export class Battle {
   protected strikeSecondary(_damage:number,_volume?:HitVolume,_area=false,_hitTargets?: Set<object>,_spell?:string,_context?:SecondaryStrike) { return 0 }
   protected acceptBossDamage() { return true }
 
-  protected findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=(p:Vector3)=>this.strikeDistanceSquared(p)) {
-    if(!volume && flatDistance(this.p,monster.root.position)>5) return
-    let best: MonsterModel['parts'][number] | undefined
-    let bestScore=Infinity
-    for(const part of monster.parts) {
-      if(monster===this.monster&&!this.bossPartEnabled(part))continue
-      const center=part.center
-      const radius=part.config.radius*monster.data.scale+.18
-      const contact=volume?volume(center,radius):distanceSquared(center)/(radius*radius)
-      const score=contact - (volume?0:(part.config.multiplier-1)*.32)
-      if (contact <= 1 && score < bestScore) { best=part; bestScore=score }
-    }
-    return best
+  protected findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=this.bladeStrikeDistance) {
+    // Test world-space parts, not root distance: a large enemy's wing or limb can be much closer.
+    return findPlayerHurtbox(monster.parts,monster.data.scale,distanceSquared,volume,
+      part=>monster!==this.monster||this.bossPartEnabled(part))
+  }
+
+  private bladeGrazeScore(point:Vector3,radius:number,weaponWidth:number) {
+    const margin=meleeContactPadding(radius)
+    const base=radius+weaponWidth
+    return sweptBladeDistanceSquared(point,this.bladeA,this.bladeB,this.previousA,this.previousB,
+      this.continuousBlade,base,margin)/(base+margin)**2
+  }
+
+  private bladeContactVolume(width:number) {
+    const score=(center:Vector3,radius:number)=>this.strikeDistanceSquared(center)/(radius+width)**2
+    return Object.assign(score,{graze:(center:Vector3,radius:number)=>this.bladeGrazeScore(center,radius,width)})
   }
 
   protected strikeDistanceSquared(point: Vector3) {

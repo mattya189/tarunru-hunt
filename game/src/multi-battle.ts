@@ -116,7 +116,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
 
   protected override findStrike(model:MonsterModel,volume?:HitVolume) {
     const boss=this.activeOpponents.find(boss=>boss.monster===model)
-    return boss?.targetableOpponent?boss.opponentHurtbox(volume,p=>this.strikeDistanceSquared(p)):undefined
+    return boss?.targetableOpponent?boss.opponentHurtbox(volume,this.bladeStrikeDistance):undefined
   }
 
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,spell?:string,context?:SecondaryStrike) {
@@ -136,7 +136,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
         total+=dealt
         continue
       }
-      const score=boss.opponentContact(part,volume,p=>this.strikeDistanceSquared(p))
+      const score=boss.opponentContact(part,volume,this.bladeStrikeDistance)
       if(!nearest || score<nearest.score) nearest={boss,part,score}
     }
     if(nearest) return this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell)
