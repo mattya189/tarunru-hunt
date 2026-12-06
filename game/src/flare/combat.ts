@@ -9,6 +9,8 @@ export const emberHop = { distanceRatio:1, moveDuration:.36, duration:.42, coold
 export const maxEnergy = 300
 export const focusCooldown = 8.5
 const flareFollowupGrace=.60
+const quickSpellPower=.75
+const boltNearDamage=49, boltFarDamage=10
 export const flareSpells = [
   { name:'フレアⅠ', sound:'flare-1', clip:'Flare1', cost:75, damage:180, radius:2.5, release:.20, duration:.50, dodgeDelay:.18, color:0xff792c },
   { name:'フレアⅡ', sound:'flare-2', clip:'Flare2', cost:180, damage:500, radius:4, release:.60, duration:1.20, dodgeDelay:.30, color:0xef183b },
@@ -16,7 +18,7 @@ export const flareSpells = [
 ] as const
 export type Spell = {name:string;sound:(typeof flareSpells)[number]['sound'];clip:string;cost:number;damage:number;radius:number;release:number;duration:number;dodgeDelay:number;color:number}
 export const quickSpells:Spell[]=flareSpells.map((s,i)=>({...s,name:s.name.replace('フレア','速詠フレア'),clip:'Quick'+(i+1),
-  damage:Math.round(s.damage*1.03),radius:[2.25,3.6,5.4][i],release:[.15,.4,.8][i],duration:[.42,.92,1.72][i]}))
+  damage:Math.round(s.damage*quickSpellPower),radius:[2.25,3.6,5.4][i],release:[.15,.4,.8][i],duration:[.42,.92,1.72][i]}))
 export type FlareAction='charge'|'skill'|'focus'
 type Shot='bolt'|'focus'|'left'|'right'
 type Cast={clip:string;release:number;duration:number;dodgeDelay:number;spell?:Spell;aimed?:boolean}
@@ -116,7 +118,7 @@ export class FlareCombat {
       this.ground.copy(s.p);arena.resolve(this.ground,.05)
       if(this.ground.y>=s.p.y || flatDistance(this.ground,s.p)>.02 || s.kind!=='bolt' && arena.blocksFireball(this.previous,s.p,.12)){s.active=false;continue}
       const base=s.kind==='bolt',focus=s.kind==='focus',r=focus?.29:.19
-      const damage=base?Math.round(62-45*clamp((s.travel-2)/6,0,1)):focus?68:42
+      const damage=base?Math.round(boltNearDamage+(boltFarDamage-boltNearDamage)*clamp((s.travel-2)/6,0,1)):focus?68:42
       const dealt=hit(withContactAssist((c,radius)=>pointSegmentSquared(c,this.previous,s.p)/(radius+r)**2,'shot'),damage,base?undefined:focus?'集火弾':'連火弾')
       this.fire.orb(s.p,r,elapsed,s.kind==='left'?-1:1,s.dir)
       if(dealt>=0 || s.travel>=8)s.active=false
