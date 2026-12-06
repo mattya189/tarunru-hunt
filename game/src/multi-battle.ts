@@ -131,7 +131,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
       if(!part) continue
       if(area) {
         hitTargets?.add(model)
-        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined),context?.precision,context?.periodic)
+        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined),context?.precision,context?.periodic,context?.ranged)
         if(dealt>0) context?.onDamage(model,part.center,dealt)
         total+=dealt
         continue
@@ -139,7 +139,12 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
       const score=boss.opponentContact(part,volume,this.bladeStrikeDistance)
       if(!nearest || score<nearest.score) nearest={boss,part,score}
     }
-    if(nearest) return this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell)
+    if(nearest) {
+      context?.onContact?.()
+      const dealt=this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell)
+      if(dealt>0)context?.onDamage(nearest.boss.monster,nearest.part.center,dealt)
+      return dealt
+    }
     return total
   }
 
@@ -155,8 +160,8 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
     }
   }
 
-  private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string,precision=false,periodic=false) {
-    const dealt=boss.hitOpponent(part,damage,magic,label,precision,periodic)
+  private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string,precision=false,periodic=false,ranged=false) {
+    const dealt=boss.hitOpponent(part,damage,magic,label,precision,periodic,ranged)
     if(boss.outcome==='victory') {
       this.lastDefeated=boss
       const index=this.living.indexOf(boss.monster)

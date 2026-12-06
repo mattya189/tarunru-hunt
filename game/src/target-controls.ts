@@ -64,6 +64,8 @@ export class TargetControls {
       const model=this.models[index]
       const pressed=String(model===focused)
       if(button.getAttribute('aria-pressed')!==pressed) button.setAttribute('aria-pressed',pressed)
+      button.toggleAttribute('data-flare-marked',!!battle.flare && model!==focused && battle.isFlareMarked(model) && living.includes(model))
+      button.toggleAttribute('data-analyzed',battle.sniper && battle.scannedTarget===model)
       button.disabled=!living.includes(model)
       button.toggleAttribute('data-unrevealed',!battle.isTargetSlotVisible(model))
     }

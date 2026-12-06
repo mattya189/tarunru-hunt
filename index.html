@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-BnfJNR7b.js"></script>
-  <link rel="modulepreload" crossorigin href="./assets/three-B9ZL85Iv.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-eH1mAIFr.css">
-  <meta name="game-build" content="mxaimzar">
+  <script type="module" crossorigin src="./assets/index-41onEfNy.js"></script>
+  <link rel="modulepreload" crossorigin href="./assets/three-8c9obVrw.js">
+  <link rel="stylesheet" crossorigin href="./assets/index-BzcwbrUI.css">
+  <meta name="game-build" content="mxblhjzf">
 </head>
 <body>
   <div id="game">
@@ -68,9 +68,16 @@
       <button data-action="guard" data-control="guard">ガード</button>
       <button data-action="attack" data-control="attack">斬撃</button>
       <button data-action="dodge" data-control="dodge">回避</button>
+      <button type="button" data-action="focus" data-control="focus" hidden><span>集火弾</span><small></small></button>
       <button data-action="skill" data-control="skill" aria-label="踏み込み斬り">踏み込み<small></small></button>
+      <button type="button" id="sword-counter" data-action="mark" data-control="counter" hidden>反撃斬り<small></small></button>
+      <button type="button" data-action="analyze" data-control="analyze" hidden><span>弱点解析</span><small></small></button>
       <button type="button" data-action="mark" data-control="skill" hidden>断命の刻印<small>HP 7%消費</small></button>
+      <button type="button" id="mimic-leap" data-action="mark" data-control="leap" hidden><span>飛び噛み</span><small></small></button>
+      <button data-action="scatter" data-control="scatter" hidden><span>ばら撒き弾</span><small></small></button>
+      <button type="button" data-action="mark" data-control="flight" hidden><span>飛翔斬り</span><small></small></button>
       <button data-action="charge" data-control="charge">溜め斬り<small>長押し</small></button>
+      <button hidden type="button" class="tama-tech" data-control="condense" data-action="condense"><i>◇</i><span>凝縮</span><small></small></button>
       <button type="button" id="potion" data-action="potion" data-control="potion" aria-label="回復薬 残り5回" aria-disabled="true"><span>回復薬</span><small>残り5</small></button>
       <button id="pause" data-control="pause" aria-label="一時停止"></button>
     </section>

@@ -1,6 +1,8 @@
 const endpoint='https://rncgojznjoreexjcpgwq.supabase.co/rest/v1/rpc/hunt_'
 // This publishable key grants access only to public ranking and player-count RPCs.
 const apiKey='sb_publishable_DFU6z0RkXapoX8w_K_UnaQ_dPIDQTze'
+export const offlineHunt=import.meta.env?.VITE_OFFLINE_HUNT==='1' || import.meta.env?.MODE==='combo-trial' ||
+  !!import.meta.env?.DEV && new URLSearchParams(location.search).has('test')
 const playerKey='shiosai-ranking-player'
 let player:string|undefined
 
@@ -13,6 +15,16 @@ export interface RankingRun {boss:string; hunter:HunterId; player:string; ticket
 export interface RankingSave {time_ms:number; personal_best:boolean}
 
 async function rpc<T>(operation:string, body:Record<string,string|null>):Promise<T> {
+  if(import.meta.env.MODE==='sword-test') {
+    if(operation==='list_scores' || operation==='monster_player_counts') return [] as T
+    throw new Error('テスト版では全国記録を送信しません')
+  }
+  if(offlineHunt) throw new Error('テスト戦闘ではランキングを使用できません')
+  if(import.meta.env?.VITE_MIMIC_TRIAL==='1')throw new Error('テスト版ではランキングはオフラインです')
+  if(import.meta.env.MODE==='prankster-test') throw new Error('テスト環境ではランキング通信を停止しています')
+  if(import.meta.env?.VITE_SNIPER_TRIAL==='1')throw new Error('試遊版はローカル記録のみ対応')
+  if(import.meta.env.MODE==='tama-test')throw new Error('ローカル検証中')
+  if(import.meta.env?.VITE_TACHI_TRIAL==='1')throw new Error('ローカル試遊版')
   const controller=new AbortController()
   const timeout=setTimeout(()=>controller.abort(),5000)
   try {
@@ -34,11 +46,13 @@ function existingPlayer() {
 }
 
 export async function monsterPlayerCounts() {
+  if(offlineHunt) return new Map<string,number>()
   const rows=await rpc<{boss:string;player_count:number}[]>('monster_player_counts',{p_player:existingPlayer()??null})
   return new Map(rows.map(row=>[row.boss,row.player_count]))
 }
 
 export function listScores(boss:string,hunter:HunterId) {
+  if(offlineHunt) return Promise.resolve<RankingEntry[]>([])
   return rpc<RankingEntry[]>('list_scores',{p_boss:boss,p_hunter:hunter})
 }
 export async function beginRun(boss:string,hunter:HunterId):Promise<RankingRun> {

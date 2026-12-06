@@ -76,7 +76,7 @@ import { hunterUnlockHint, isHunterId } from './hunter-selection'
 import { clearEvent, darkFlareWon, hunterSkins, savedSkin, saveSkin, skinUnlocked, type HunterSkin } from './hunter-skins'
 import { Controls } from './input'
 import { MonsterModel } from './monster-model'
-import { beginRun, finishRun, type HunterId, type RankingRun } from './rankings'
+import { beginRun, finishRun, offlineHunt, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { maxTargetSlots, TargetControls } from './target-controls'
 import { clearGuildQuest, guildQuestAvailable, guildStories, readGuildProgress, storyProgress, type GuildQuest, type GuildStory } from './guild'
@@ -103,7 +103,7 @@ import { kogobonEmperor, kogobonVoices } from './kogobon/emperor-config'
 import { noIntroCues, type MonsterIntro } from './monster-intro'
 import { IntroSoundtrack } from './intro-soundtrack'
 import { RavenBattle } from './raven/battle'
-import { raven, isRavenEmperor } from './raven/config'
+import { raven, mr4RavenEmperor, isRavenEmperor } from './raven/config'
 import { ravenFullVoices, ravenVoices } from './raven/voice'
 import { KouenchoBattle } from './kouencho/battle'
 import { kouencho, kouenchoVoices, mr4Enen } from './kouencho/config'
@@ -204,6 +204,7 @@ const battles=new Map<string,Battle>()
 let camera: HuntCamera
 let fx: Effects
 let battle: Battle
+input.captureReaper=button=>battle?.reaperIntent(button)
 let titleBattle: Battle
 let rankingRun: RankingRun | undefined
 let rankingResult: Promise<number|null> | undefined
@@ -220,7 +221,14 @@ let latest=performance.now(), titleTime=0, accumulator=0, uiTimer=0
 const step=battleStep
 const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseSpecialQuest,watchMovie)
 ui.show(screen,quality)
+const swordTest=import.meta.env.MODE==='sword-test' || import.meta.env.MODE==='combo-trial'
+const swordOpponents=[tidebeast,mr4Makua,mr4Mascute,raven,mr4RavenEmperor,mr4Enen,utsumania,mr4Dokudoku,mr4Momimomi]
+const testOpponent=(swordTest || import.meta.env.DEV) && swordOpponents.find(m=>m.id===new URLSearchParams(location.search).get('opponent'))
+const privateTrial=import.meta.env.VITE_MIMIC_TRIAL==='1'
+const sniperTrial=import.meta.env.VITE_SNIPER_TRIAL==='1'
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
+const flarePrototype=import.meta.env.MODE==='flare-prototype'
+const templeTrial=(testMode || flarePrototype) && new URLSearchParams(location.search).get('field')==='temple'
 const controlsLayout=new ControlLayout(() => switchTo('control-menu'),joystickPreferences,joystick)
 const joystickEditor=new JoystickEditor(joystickPreferences,controlsLayout,()=>switchTo('control-menu'))
 const targeting=new TargetControls(model => {
@@ -232,7 +240,7 @@ landscape.addEventListener('change',updateViewport)
 if(frameMeter) landscape.addEventListener('change',()=>frameMeter.reset())
 window.addEventListener('resize',updateViewport)
 window.visualViewport?.addEventListener('resize',updateViewport)
-const resetForRotation=()=>{ input.clear(); joystickEditor.resetInput() }
+const resetForRotation=()=>{ battle?.flare?.cancelCombo();input.clear(); joystickEditor.resetInput() }
 window.screen.orientation?.addEventListener('change',resetForRotation)
 window.addEventListener('orientationchange',resetForRotation)
 window.addEventListener('blur',()=>joystickEditor.resetInput())
@@ -242,6 +250,25 @@ document.addEventListener('visibilitychange',()=>{ if(document.hidden) joystickE
 const atTitle=()=>screen==='title'
 const isLoading=()=>screen==='loading'
 
+function mountSniperTrial() {
+  const choices=[ganmel,raven,mr4Enen,mr4Momimomi,earthGanmelTrio]
+  const select=document.createElement('select')
+  select.setAttribute('aria-label','スナイパー試遊クエスト')
+  for(const data of choices) {
+    const label=data===earthGanmelTrio?'ガンベル3体（憎いハンマー達）':data.name
+    select.add(new Option(label,data.id))
+  }
+  select.value=choices.find(data=>data.id===new URLSearchParams(location.search).get('hunt'))?.id??ganmel.id
+  const play=document.createElement('button')
+  play.id='trial-start'; play.className='primary'; play.textContent='スナイパーで試遊'
+  play.onclick=()=>{
+    audio.unlock()
+    guildQuest=undefined;extraHunt=undefined;extraOffer=undefined
+    selectedMonster=choices.find(data=>data.id===select.value)??ganmel
+    selectedHunter='sniper';ui.selectMonster(selectedMonster);switchTo('paused');void startHunt('retry')
+  }
+  document.querySelector('#panel')!.prepend(select,play)
+}
 function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>[0]) {
   frameMeter?.reset()
   if((next===null || next==='movie') && landscape.matches) audio.resume()
@@ -254,7 +281,10 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
         ? ganmelVoices.intro:undefined)
   }
   screen=next
-  input.clear(); input.reaperMode=!!battle?.reaper; input.tachiMode=!!battle?.tachi; input.enabled=next===null && landscape.matches
+  battle?.flare?.cancelCombo()
+  input.flareInput=battle?.flare?action=>battle.captureFlareInput(action,input.held('attack')):undefined
+  battle?.mimic?.forget(); input.mimicMode=!!battle?.mimic
+  input.clear(); input.greatswordMode=!!battle?.isGreatsword; input.pranksterMode=!!battle?.prankster; input.sniperMode=!!battle?.sniper; input.tamaMode=!!battle?.naganotama; input.reaperMode=!!battle?.reaper; input.tachiMode=!!battle?.tachi; input.enabled=next===null && landscape.matches
   accumulator=0
   dirty=true
   targeting.clear()
@@ -262,7 +292,25 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   joystickEditor.close()
   const titleRanking=next==='rankings'&&rankingFrom==='title'
   const shownHunter=titleRanking?'greatsword':selectedHunter
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon()})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,guideHunter:next==='help'?(helpFrom==='hunters'?previewHunter:helpFrom==='paused'?selectedHunter:undefined):undefined,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon()})
+  if(next==='title' && privateTrial) {
+    const targets=[ganmel,kouencho,mr4Enen,mr4Momimomi,earthGanmelTrio,raven,kabamagia,utsumania,mr4Mascute]
+    const options=document.createElement('select')
+    options.className='ranking-field';options.setAttribute('aria-label','ミミック試遊の討伐対象')
+    for(const data of targets)options.add(new Option(data===earthGanmelTrio?'ガンベル3体':data.name,data.id))
+    const requested=new URLSearchParams(location.search).get('hunt')
+    if(targets.some(target=>target.id===requested))options.value=requested!
+    const play=document.createElement('button')
+    play.textContent='ミミックで挑戦';play.id='trial-start';play.className='primary'
+    play.onclick=()=>{
+      audio.unlock();selectedMonster=targets.find(target=>target.id===options.value)??ganmel
+      selectedHunter='mimic';ui.selectMonster(selectedMonster);switchTo('paused');void startHunt('retry')
+    }
+    const selection=document.createElement('div')
+    selection.className='trial-selection';selection.append(options,play)
+    document.querySelector('#panel')!.prepend(selection)
+  }
+  if(next==='title' && sniperTrial)mountSniperTrial()
   if (next==='layout') {
     targeting.renderPreview()
     controlsLayout.open()
@@ -683,7 +731,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     mode==='start' ? screen!=='hunters' || changingSkin :
     extraHunt || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
-  if(hunterUnlockHint(hunterId,storyProgress(guildStory,guildProgress))) return
+  if(!(privateTrial && hunterId==='mimic') && !(sniperTrial && hunterId==='sniper') && hunterUnlockHint(hunterId,storyProgress(guildStory,guildProgress))) return
   const pendingExtra=mode==='extra'?offer:undefined
   if(!guildQuest && selectedOnslaught() && !onslaughtReady()) return
   if(pendingExtra) {
@@ -700,16 +748,17 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start(battleTrack(selectedMonster))
-  const premiere=mode!=='retry'?premiereForBoss(selectedMonster.id):undefined
-  const intro = mode!=='retry' && introLoaders.has(selectedMonster.id)
+  const premiere=!testOpponent && mode!=='retry'?premiereForBoss(selectedMonster.id):undefined
+  const intro = !testOpponent && mode!=='retry' && introLoaders.has(selectedMonster.id)
   if (intro||premiere||selectedMonster.id===mr4Momimomi.id) audio.pauseMusic()
   const trackFile=intro?introTracks[selectedMonster.id]:undefined
   const sfxVolume=audio.volume('sfx')
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
   try {
-    const field=arenaFor(selectedMonster.fieldId)
+    const field=arenaFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId)
     const fieldReady=field.prepare()
     const voiceCues=Object.values(selectedMonster.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
+    if(selectedHunter==='mimic')voiceCues.push('mimic-snap','mimic-counter','mimic-charge','mimic-launch')
     if(isUtsumania(selectedMonster)||selectedMonster.id===mr4ShoreTrio.id)voiceCues.push(...Object.values(curseVoices))
     if(selectedMonster.id===mr4Dokudoku.id)voiceCues.push(...kokkoVoiceCues)
     if(selectedMonster.id===mr4Momimomi.id)voiceCues.push(...momimomiVoiceCues,'maple-rustle','maple-omen','maple-impact','maple-echo-a','maple-echo-b')
@@ -729,7 +778,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(selectedMonster.id===ganmel.id || selectedMonster.id===earthGanmelTrio.id) voiceCues.push(...Object.values(ganmelVoices))
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
-      selectedHunter==='flare'?flareModel ?? FlareModel.load():undefined,
+      selectedHunter==='flare'?flareModel ?? FlareModel.load(quality==='low'):undefined,
       fieldReady,
       intro ? loadMonsterIntro(selectedMonster.id) : undefined,
       selectedHunter==='reaper'?reaperModel ?? ReaperModel.load():undefined,
@@ -784,7 +833,8 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting}})
-    rankingRun=selectedEvent()||extraHunt?undefined:await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
+
+    rankingRun=testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingResult=undefined
     clearResult=undefined
@@ -1014,7 +1064,12 @@ function command(action: Command) {
     case 'joystick':
       if(screen==='control-menu') switchTo(action)
       break
-    case 'help': helpFrom=screen==='paused'?'paused':'title'; switchTo('help'); break
+    case 'help':
+      if(screen==='title' || screen==='paused' || (screen==='hunters' && !changingSkin)) {
+        helpFrom=screen
+        switchTo('help')
+      }
+      break
     case 'settings':
       if(screen==='title' || screen==='paused') {
         settingsFrom=screen
@@ -1128,8 +1183,8 @@ function frame(now: number) {
     accumulator+=dt
     while(accumulator>=step) {
       accumulator-=step
-      if(fx.hitstop>0) fx.hitstop=Math.max(0,fx.hitstop-step)
-      else { battle.update(step,input,camera.yaw); input.endFrame() }
+      if(fx.hitstop>0) { input.freezeMimicBuffer(Math.min(step,fx.hitstop));fx.hitstop=Math.max(0,fx.hitstop-step) }
+      else { input.atStep(now-accumulator*1000); battle.update(step,input,camera.yaw); input.endFrame(); input.atStep() }
     }
     if(battle.outcome) audio.pauseMusic()
     if(battle.outcome==='victory' && selectedEvent() && !handledEventVictory) {
@@ -1247,8 +1302,59 @@ function fail(error: unknown) {
   targeting.clear(); controlsLayout.close(); joystickEditor.close()
   ui.show('error',quality,undefined,error instanceof Error?error.message:'3Dデータを読み込めなかった。')
 }
+// The balance runner uses the same encounter factory, assets and Controls as a hunt.
+async function openBalanceHarness() {
+  quality='low'
+  scene=new Scene()
+  fx=new Effects()
+  fx.limit=8
+  hunter=new HunterModel()
+  scene.add(hunter.root,fx.root)
+  const encounters=new Map([...quests,...onslaughtQuests,...guildStories.flatMap(story=>story.quests.map(q=>q.hunt))]
+    .map(q=>[q.monster.id,{monster:q.monster,quest:q.name,difficulty:q.difficulty}] as const))
+  const fixedId='balance-fixed'
+  let mimicModels:Awaited<ReturnType<typeof loadMeganesama>>|undefined
+  input.enabled=true
+  Object.assign(window,{huntBalance:{
+    catalog:[...encounters.values()].map(({monster,quest,difficulty})=>({id:monster.id,name:monster.name,quest,difficulty,hp:monster.hp,model:monster.model})),
+    async load(id:string){
+      const data=id===fixedId?{...tidebeast,id:fixedId,hp:1e7}:encounters.get(id)?.monster
+      if(!data)throw new Error('Unknown balance scenario '+id)
+      const field=arenaFor(data.fieldId)
+      const ready=field.prepare()
+      if(battle){
+        battle.selectHunter()
+        for(const m of battle.sceneModels)m.root.removeFromParent()
+      }
+      battle=await loadBattle(data,field,ready)
+      await ready
+      scene.add(...battle.sceneModels.map(m=>m.root))
+      if(id===fixedId){
+        battle['updateBoss']=dt=>{battle.monster.animate('idle',dt)}
+        battle['canInterruptBoss']=()=>false
+      }
+    },
+    async equip(id:HunterId){
+      if(id==='flare')flareModel??=await FlareModel.load(true)
+      if(id==='reaper')reaperModel??=await ReaperModel.load()
+      if(id==='mimic')mimicModels??=await loadMeganesama()
+      if(id==='sniper')await hunter.prepareSniper()
+      if(id==='tachi')await hunter.prepareTachi()
+      battle.selectHunter(id==='flare'?flareModel:undefined,id==='reaper'?reaperModel:undefined,id==='prankster',
+        id==='mimic'?mimicModels:undefined,id==='sniper',id==='naganotama',id==='tachi')
+      input.clear()
+      input.flareInput=battle.flare?action=>battle.captureFlareInput(action,input.held('attack')):undefined
+      input.greatswordMode=battle.isGreatsword;input.pranksterMode=!!battle.prankster;input.reaperMode=!!battle.reaper
+      input.mimicMode=!!battle.mimic;input.sniperMode=battle.sniper;input.tamaMode=battle.naganotama;input.tachiMode=!!battle.tachi
+      return {battle,input,fx}
+    }
+  }})
+}
 async function init() {
   try {
+    if(import.meta.env.DEV && new URLSearchParams(location.search).has('balance-harness')){
+      await openBalanceHarness();return
+    }
     renderer=new WebGLRenderer({canvas,antialias:!input.coarse,powerPreference:'high-performance'})
     renderer.outputColorSpace=SRGBColorSpace
     renderer.toneMapping=ACESFilmicToneMapping
@@ -1292,12 +1398,56 @@ async function init() {
     })
     document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&landscape.matches&&!battle.outcome) switchTo('paused') })
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting}})
+    if(testMode) Object.assign(window,{huntTestStart:async (id:HunterId)=>{
+      if(!isHunterId(id)) throw new Error('Unknown hunter '+id)
+      selectedHunter=previewHunter=id
+      selectedMonster=tidebeast
+      guildQuest=undefined;extraHunt=undefined;extraOffer=undefined
+      ui.selectMonster(tidebeast)
+      switchTo('paused')
+      await startHunt('retry')
+    }})
     const recoverAudio=()=>{
       if (screen===null && landscape.matches && !battle.outcome) audio.resume()
     }
     window.addEventListener('pointerup',recoverAudio)
     window.addEventListener('keydown',recoverAudio)
-    switchTo('title')
+    if(testOpponent) {
+      selectedMonster=testOpponent;ui.selectMonster(testOpponent)
+      switchTo('hunters')
+    } else switchTo('title')
+    if(import.meta.env.MODE==='prankster-test') {
+      const requested=new URLSearchParams(location.search).get('trial')
+      const trial=[tidebeast,mr4Enen,earthGanmelTrio,mr4Momimomi].find(monster=>monster.id===requested)
+      if(trial) {
+        selectedHunter=previewHunter='prankster'
+        selectedMonster=trial
+        ui.selectMonster(trial)
+        switchTo('paused')
+        await startHunt('retry')
+      }
+    }
+    if(import.meta.env.MODE==='tama-test'){
+      const id=new URLSearchParams(location.search).get('trial')
+      const monster=[...quests.map(q=>q.monster),mr4Enen,mr4Momimomi,mr4Dokudoku,mr4Mascute,mr4Makua,earthGanmelTrio].find(m=>m.id===id)
+      if(monster){
+        selectedHunter=previewHunter='naganotama';selectedMonster=monster
+        ui.selectMonster(monster);switchTo('paused');await startHunt('retry')
+      }
+    }
+    if(import.meta.env.VITE_TACHI_TRIAL==='1'){
+      const huntId=new URLSearchParams(location.search).get('hunt')
+      const target=[mr4Enen,earthGanmelTrio,mr4Momimomi].find(monster=>monster.id===huntId)
+      if(target){
+        const play=document.createElement('button')
+        play.id='trial-start';play.className='primary';play.textContent='太刀で挑戦 · '+target.name
+        play.onclick=()=>{
+          audio.unlock();selectedMonster=target;selectedHunter='tachi';ui.selectMonster(target)
+          switchTo('paused');void startHunt('retry')
+        }
+        document.querySelector('#panel')!.prepend(play)
+      }
+    }
     audio.preload()
     requestAnimationFrame(frame)
   } catch(error) { fail(error) }

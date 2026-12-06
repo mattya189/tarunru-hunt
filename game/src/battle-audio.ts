@@ -7,6 +7,7 @@ import { makuaVoice, makuaFullVoices } from './makua/voice'
 import { momimomiFullVoices, momimomiVoiceCues } from './momimomi/voice'
 import type { MonsterData } from './config'
 const cues = {
+  'sniper-ready':.54,'sniper-hum':.46,'sniper-scan':.59,'sniper-cell':.57,'sniper-blast':.77,'sniper-snap':.61,
   ...Object.fromEntries(momimomiVoiceCues.map(cue=>[cue,.86])) as Record<typeof momimomiVoiceCues[number],number>,
   'maple-rustle':.62,'maple-omen':.73,'maple-impact':.78,'maple-echo-a':.62,'maple-echo-b':.62,
   ...Object.fromEntries(kokkoVoiceCues.map(cue=>[cue,.82])) as Record<typeof kokkoVoiceCues[number],number>,
@@ -28,11 +29,14 @@ const cues = {
   'utsu-voice-diary':.85,
   'utsu-voice-defeat':.93,
   'utsu-sigh':.52, 'utsu-cloth':.48,
+  'tachi-kiai-ha':.68,'tachi-kiai-sei':.72,
   'tachi-cut':.72,'tachi-moon':.83,'tachi-parry':.85,'tachi-draw':.7,'tachi-sheathe':.63,
+  'mimic-snap':.75,'mimic-counter':.89,'mimic-charge':.62,'mimic-launch':.77,
+  'tama-draw':.57,'tama-collapse':.85,
   'sword-light': .61, 'sword-heavy': .72, 'sword-charge': .48, footstep: .31, dodge: .56,
   'guard-raise': .38, 'guard-hit': .79, 'just-guard': .95, 'hit-flesh': .74, 'hit-armor': .68, 'hit-player': .80,
   'magic-charge': .46, 'magic-shot': .64, 'magic-hit': .62,
-  'flare-1': .69, 'flare-2': .77, 'flare-3': .86,
+  'flare-embers':.55, 'flare-1': .69, 'flare-2': .77, 'flare-3': .86,
   'beast-swipe': .63, 'beast-rush': .68, 'beast-spin': .65, 'earth-slam': .74,
   shockwave: .68, 'emperor-impact': .84, 'elastic-slam': .68, 'air-pressure': .71,
   'thorn-volley': .62, 'thorn-explode': .66, 'breath-fire': .68, 'flame-shot': .61,

@@ -1,158 +1,297 @@
-import type { Action } from './input'
+import type { HunterId } from './rankings'
+import overviewUrl from './controls-overview.webp?url'
 
-type GuideEntry = {
-  label: string
-  detail: string
-  key?: string
-  visual?: Action | 'stick'
-  hint?: string
-  style?: 'reaper-button'
+// [技名, スマホの操作, PCのキー, 効果・条件]
+type Row = readonly [name:string, touch:string, key:string, detail:string]
+type Section = { label:string; rows:readonly Row[] }
+type Category = { name:string; tip:string; sections:readonly Section[] }
+type CategoryId = HunterId | 'general'
+const basic = (rows:readonly Row[]):Section => ({label:'基本技',rows})
+const branches = (rows:readonly Row[]):Section => ({label:'派生技',rows})
+
+const categories:Record<CategoryId,Category> = {
+  general:{name:'基本操作',tip:'「→」は順番に押す。派生は、技ボタンの名前が変わるか、縁が光ったときが目印。',sections:[
+    {label:'移動・視点',rows:[
+      ['移動','左下スティック','WASD / 矢印','倒した方向へ移動。倒し具合で速さが変わる。'],
+      ['視点','画面の空いた所を左右にドラッグ','マウスでドラッグ','左右に視点を回す。'],
+      ['照準','右上の敵アイコン','Q','敵を追う。別の敵アイコンで切り替え、同じアイコンで解除。'],
+      ['回避','回避','Space','移動入力の方向へ避ける。無入力なら後ろへ。'],
+    ]},
+    {label:'防御・設定',rows:[
+      ['ガード','ガードを長押し','L 長押し','全方向を防ぐ（一部の技を除く）。成功ごとに最大スタミナの40％を消費。'],
+      ['ジャストガード','当たる直前にガード','L','通常は被弾の0.22秒以内、ミミックは1秒以内。通常ガードより被ダメージとスタミナ消費が少ない。'],
+      ['回復薬','回復薬','H','1戦5回。1.5秒でHPを最大40回復する。服用中の被弾で中断。'],
+      ['一時停止・配置','右上の一時停止','Esc / P','一時停止から操作方法を開ける。タイトルの「操作配置」でボタンの位置や大きさを変更。'],
+    ]},
+  ]},
+  greatsword:{name:'大剣',tip:'短い隙は斬撃、長い隙は溜め斬り。多くの派生は動作終了後0.60秒まで。',sections:[
+    basic([
+      ['斬撃','斬撃を連続で押す','J','最大3連撃。'],
+      ['溜め斬り','溜め斬りを長押し → 離す','K 長押し','最大まで溜めると高威力。'],
+      ['踏み込み斬り','踏み込み','E','移動方向へ間合いを詰めて斬る。無入力なら正面。'],
+      ['反撃斬り','反撃斬り','R','構えが出てからガード可能な一撃を受けると反撃。'],
+    ]),
+    branches([
+      ['連携溜め斬り','斬撃か追撃斬り → 溜め斬りを長押し','J → K 長押し','最大0.95秒で溜まる。離して斬る。'],
+      ['旋回斬り','斬撃 → 踏み込み','J → E','スティックの左右で軌道を選び、前を広く薙ぐ。'],
+      ['受け流し斬り','斬撃 → 反撃斬り','J → R','通常の反撃斬りより早く構える。'],
+      ['追撃斬り','踏み込み斬りか旋回斬り → 斬撃','E → J','すぐに斬り返す。さらに溜め技にもつなげられる。'],
+      ['突進溜め斬り','踏み込み斬りか旋回斬り → 溜め斬りを長押し','E → K 長押し','着地から素早く溜める。最大0.95秒。'],
+      ['引き戻し斬り','最大溜めで振り下ろす → 斬撃','K 最大溜め → J','大剣を低い位置から斬り上げる。'],
+      ['剛刃反撃','ジャストガード成功 → 反撃斬り','L 成功 → R','成功後0.80秒以内。構え直さず反撃する。'],
+      ['回避斬り','回避の終わり → 斬撃','Space → J','回避終了後0.65秒以内に横薙ぎ。'],
+    ]),
+  ]},
+  flare:{name:'フレア（魔法使い）',tip:'魔弾を長押し中は通常技。離すと最後の魔弾から派生できる。',sections:[
+    basic([
+      ['魔弾','魔弾を押す／長押しで連射','J','近いほど強く、命中でエネルギーが貯まる。'],
+      ['フレア','フレア','K','エネルギー75／180／300でⅠ／Ⅱ／Ⅲ。出せる最上位の魔法を放つ。'],
+      ['残火跳び','残火','E','移動入力の方向へ跳び、元の位置に爆発を残す。無入力なら後ろ。'],
+      ['集火弾','集火弾','F','大きな火球を撃つ。命中でエネルギー15回収。再使用8.5秒。'],
+    ]),
+    branches([
+      ['速詠フレア','魔弾が出たら指を離す → フレア','J を離す → K','最後の魔弾の動作終了後0.60秒まで。詠唱は短く、範囲は狭い。'],
+      ['交差残火','魔弾が出たら指を離す → 残火','J を離す → E','同じ受付中に入力。跳んで通った道を爆発させる。'],
+      ['連火弾','魔弾が出たら指を離す → 集火弾','J を離す → F','同じ受付中に入力。2発撃つ。複数を照準すると撃ち分けられる。'],
+    ]),
+  ]},
+  reaper:{name:'死神',tip:'HPを使って強化し、大鎌の長押しで回復。命中からの派生は硬直明け0.60秒まで。',sections:[
+    basic([
+      ['大鎌／魂啜り','大鎌を連打／長押し','J','連打は最大3連撃。長押しの魂啜りは命中で最大HPの12％回復。'],
+      ['血装','血装を短く押す','K タップ','最大HPの8％を消費し、4秒間、通常斬りと影刈りを強化。'],
+      ['断命の刻印','断命の刻印 → 同じ敵を斬る → 再入力','R → J → R','最大HPの7％で刻印。同じ敵に当てて段階を上げ、5秒以内に回収する。'],
+      ['死線断ち','魂100で死線断ち、または血装を長押し','E / K 長押し','魂ゲージを使った強攻撃。命中でHP回復。'],
+    ]),
+    branches([
+      ['影刈り','回避の終わり → 大鎌','Space → J','回避方向へ斬り込む。'],
+      ['血鎌斬り','通常斬りを当てる → 血装を短く押す','J 命中 → K タップ','血装を発動しながら前を薙ぐ。血装中は再発動不可。'],
+      ['追命刻印','通常斬りを当てる → 断命の刻印','J 命中 → R','命中した敵に追撃し、当たると刻印。'],
+      ['魂葬刈り','刻印の敵に通常3段目を当てる → 断命の刻印','J 3段目命中 → R','刻印を回収。段階が高いほどダメージと回復量が増す。'],
+      ['影縫い','影刈りを当てる → 断命の刻印','Space → J 命中 → R','踏み込んで斬り上げ、刻印を付ける。'],
+      ['冥界断ち','魂100で通常3段目を当てる → 死線断ち','J 3段目命中 → E','斜めに斬り上げ、命中で最大HPの10％回復。血装は不要。'],
+    ]),
+  ]},
+  prankster:{name:'スケベなガキ',tip:'爆竹を貼ってから最大溜めのデカ玉で大爆発。',sections:[
+    basic([
+      ['パチンコ','パチンコを押す','J','最大3連射。爆竹を貼った敵に当てると起爆する。'],
+      ['デカ玉撃ち','デカ玉撃ちを長押し → 離す','K 長押し','移動しながら溜められる。最大溜めで爆竹を撃つと大爆発。'],
+      ['爆竹貼り','爆竹貼り','E','敵に飛び込んで爆竹を貼る。背後かジャスト回避後4秒以内なら強化。'],
+      ['ばら撒き弾','ばら撒き弾','R','扇状に5発。派生と再使用4.5秒を共有。'],
+    ]),
+    branches([
+      ['早引きデカ玉','パチンコ発射 → デカ玉撃ちを長押し','J → K 長押し','いつもより短い時間で最大まで溜まる。'],
+      ['横入り爆竹','パチンコ発射 → 爆竹貼り','J → E','横から回り込んで貼る。スティックの左右で方向を選ぶ。'],
+      ['速射三連弾','パチンコ発射 → ばら撒き弾','J → R','正面に素早く3発撃つ。'],
+      ['すれ違い撃ち','回避の終わり → ばら撒き弾','Space → R','回避終了後0.65秒以内。すれ違いざまに2発撃つ。'],
+      ['即起爆散弾','爆竹を貼る → ばら撒き弾','E 成功 → R','飛び退きながら散弾で即起爆する。'],
+      ['デカ玉起爆','爆竹を貼る → デカ玉撃ちを長押し','E 成功 → K 長押し','最大まで溜め、貼った敵を撃って大爆発。強化爆竹なら早く溜まる。'],
+    ]),
+  ]},
+  mimic:{name:'ミミック',tip:'ジャストガードで召喚ポイントを貯めて「メガネ様」。',sections:[
+    basic([
+      ['噛みつき','噛みつきを連続で押す','J','最大3連撃。'],
+      ['大噛みつき','大噛みつきを長押し → 離す','K 長押し','溜めて強く噛む。'],
+      ['ガード','被弾直前にガード','L','押して1秒以内に防ぐとジャストガード。召喚ポイントが1〜3増える。'],
+      ['メガネ様','メガネ様','E','1ポイントで1体召喚。5体出すと8秒待つ。緑は吸収回復、青は高火力、紫は毒。'],
+      ['飛び噛み','飛び噛み','R','正面へ飛びかかる。Rの全派生と再使用7秒を共有。'],
+    ]),
+    branches([
+      ['連続噛み','噛みつき命中 → 大噛みつきを短く押す','J 命中 → K タップ','2回噛む。0.18秒以上押すと溜め技になる。'],
+      ['追撃召喚','噛みつき命中 → メガネ様','J 命中 → E','すばやく召喚する。'],
+      ['強襲召喚','大噛みつき命中 → メガネ様','K 命中 → E','初速の速いメガネ様を召喚する。'],
+      ['即応召喚','ジャストガード成功 → ガードを離す → メガネ様','L 成功・離す → E','ガード直後から素早く召喚する。'],
+      ['巻き込み噛み','噛みつき命中 → 飛び噛み','J 命中 → R','前方を広く噛み薙ぐ。'],
+      ['潜り噛み','回避の終わり → 飛び噛み','Space → R','回避終了後0.65秒以内。低く飛び込んで噛む。'],
+      ['怨返し','ジャストガード成功 → ガードを離す → 飛び噛み','L 成功・離す → R','成功後0.80秒以内に強い噛みつきで反撃。'],
+    ]),
+  ]},
+  sniper:{name:'スナイパー',tip:'敵から6〜8mが適正。大きな隙だけ見極めショットを溜める。',sections:[
+    basic([
+      ['速射','速射','J','すぐ撃てる。発射後0.8秒は各固有技に派生できる。'],
+      ['見極めショット','見極めショットを長押し → 離す','K 長押し','最大3秒で必中。構え中は移動・ガード・通常回避不可。'],
+      ['手動装填','見極めショットの発射後、同じボタンをタップ','K タップ','0.7秒で装填。次の発射までの待機時間は溜め量で変わる。'],
+      ['仕切り直し','仕切り直し','E','移動方向へ退避。構え中なら現在威力の半分で撃ち、溜めを70ポイント消費。'],
+      ['弱点解析','弱点解析','F','照準中の1体を解析。途中溜めの命中率が8秒間、10ポイント上がる。'],
+    ]),
+    branches([
+      ['連携照準','速射 → 見極めショットを長押し','J → K 長押し','途中溜めの命中率が5ポイント上がる。弱点解析とは高い方が適用される。'],
+      ['再照準','仕切り直しの終了 → 見極めショットを長押し','E → K 長押し','終了後0.8秒以内。残った溜めを引き継ぐ。'],
+      ['反動ステップ','速射 → 仕切り直し','J → E','追加の一発を撃って距離を取る。'],
+      ['観測弾','速射 → 弱点解析','J → F','弾が当たった敵に解析を付ける。'],
+      ['回避離脱','回避の終わり → 仕切り直し','Space → E','0.8秒以内に入力。通常より遠くへ退避する。'],
+      ['回避観測','回避の終わり → 弱点解析','Space → F','0.8秒以内に入力。短い動作で解析する。'],
+    ]),
+  ]},
+  naganotama:{name:'長野玉',tip:'劇毒は長押し中に追従。指を離すとその場所に残る。',sections:[
+    basic([
+      ['眼鏡光線','眼鏡光線を長押し → 離す','J 長押し','溜めて直線に撃つ。発射後は次の固有技を1件先行入力できる。'],
+      ['劇毒フィールド','劇毒を0.7秒長押し','E 長押し','毒の範囲を展開。長押し中は追従し、離すと固定。最後に爆発する。'],
+      ['毒玉射出','毒玉','K','前方へ毒玉を撃つ。'],
+      ['毒素凝縮','凝縮','R','周囲の毒素を弾けさせる。'],
+    ]),
+    branches([
+      ['毒光追撃','眼鏡光線の発射 → 毒玉','J 発射 → K','毒玉を2連射する。'],
+      ['毒線破裂','眼鏡光線の発射 → 凝縮','J 発射 → R','前方に直線状の毒攻撃を放つ。'],
+      ['反転毒弾','回避の終わり → 毒玉','Space → K','避けた直後に撃ち返す。'],
+      ['毒返し／劇毒反発','ジャストガード成功 → 毒玉／凝縮','L 成功 → K / R','毒玉は毒返し。凝縮は周囲へ広い反撃。'],
+      ['毒玉凝縮','毒玉が当たる → 凝縮','K 命中 → R','命中した敵を1秒以内に遠隔爆破する。'],
+      ['劇毒拡散弾','フィールド展開中 → 毒玉','E 展開中 → K','フィールドを固定し、広がる毒弾を放つ。'],
+      ['劇毒大凝縮','フィールド展開中 → 凝縮','E 展開中 → R','設置地点でフィールドを早めに爆発させる。'],
+      ['毒噴きステップ','フィールド追従中 → 回避','E 長押し中 → Space','追従中に1回だけ毒を噴きながらステップ。'],
+    ]),
+  ]},
+  tachi:{name:'太刀',tip:'通常斬りの命中と見切り成功で剣気を貯め、60で断月斬。',sections:[
+    basic([
+      ['三連斬り','三連斬りを続けてタップ','J','横斬り → 斬り上げ → 踏み込み斬り。命中で剣気が貯まる。'],
+      ['見切り斬り','被弾直前に見切り','E','構え中に攻撃を受けると反撃して剣気＋30。失敗すると隙ができる。'],
+      ['断月斬','剣気60以上で断月斬','K','剣気を60消費して3連斬り。派生でも60消費する。'],
+      ['飛翔斬り','飛翔斬り','R','前に飛び込んで2回斬る。Rの派生と再使用7秒を共有。'],
+    ]),
+    branches([
+      ['連月斬','三連斬りの3段目 → 断月斬','J 3段目 → K','剣気60以上で2連斬りに変化。'],
+      ['返し断月斬','見切り成功後の反撃斬り → 断月斬','E 成功 → K','剣気60以上で3連の追撃。'],
+      ['旋花斬','通常斬りの直後 → 飛翔斬り','J → R','その場で回転して周囲を斬る。'],
+      ['散花離脱斬','断月系の技の直後 → 飛翔斬り','K → R','斬りながら後ろへ離れる。連月斬・返し断月斬からも出る。'],
+      ['抜刀一閃','回避の終わり → 三連斬り','Space → J','回避終了後0.65秒以内。踏み込みながら一閃する。'],
+    ]),
+  ]},
 }
-type GuideCategory = { name: string; entries: GuideEntry[] }
 
-const categories: GuideCategory[] = [
-  {name:'基本操作', entries:[
-    {label:'移動', visual:'stick', key:'WASD / 矢印', detail:'左下のスティックを倒す。倒すほど速く進む。'},
-    {label:'視点', key:'マウス', detail:'画面の空いた所を左右にドラッグする。'},
-    {label:'回避', visual:'dodge', key:'Space', detail:'移動方向へ避ける。方向入力なしなら後ろへ避ける。'},
-    {label:'ガード', visual:'guard', key:'L', detail:'長押しで、どの方向からの攻撃もガードできる（一部の技を除く）。被ダメージが減り、成功ごとに最大スタミナの40％を消費する。使い切ると約1秒間動けなくなる。'},
-    {label:'ジャストガード', visual:'guard', key:'L', detail:'被弾直前の0.22秒以内に押す（ミミックは1秒）。1発だけ被ダメージ半減（通常ガード比・最低1）、スタミナ消費10％。外すと0.25秒間は通常ガードのみ。'},
-    {label:'回復薬', visual:'potion', hint:'残り5', key:'H', detail:'1戦5回。1.5秒でHPを最大40回復。服用中に被弾すると中断される。'},
-    {label:'照準', visual:'lock', key:'Q', detail:'右上の敵アイコンを押すと視点が敵を追う。同じアイコンを押すと解除、別の敵を押すと切り替え。'},
-    {label:'一時停止', visual:'pause', key:'Esc / P', detail:'戦闘を止める。ここからも操作方法を開ける。'},
-    {label:'操作配置', detail:'タイトルの「操作配置」から、ボタンの位置・大きさや、スティックの感度・位置を調整できる。'},
-    {label:'戦闘ゲージ', detail:'緑は自分のHP、黄はスタミナ。モンスター名の横に敵の残りHPが表示される。'},
-  ]},
-  {name:'大剣', entries:[
-    {label:'斬撃', visual:'attack', key:'J', detail:'近くの敵を斬る。続けて押すと最大3連撃。'},
-    {label:'溜め斬り', visual:'charge', hint:'長押し', key:'K', detail:'長押しして離すと斬る。最大まで溜めると最も強い。'},
-    {label:'踏み込み', visual:'skill', key:'E', detail:'移動入力の方向へ距離を詰めながら斬る。方向入力なしなら正面へ。'},
-  ]},
-  {name:'魔法使い', entries:[
-    {label:'魔弾', visual:'attack', key:'J', detail:'押すと魔弾を撃ち、長押しで連射。近い敵ほど威力が高く、命中でエネルギーが貯まる。'},
-    {label:'フレア', visual:'charge', key:'K', detail:'エネルギーを消費し、発動できる最も強いフレアを放つ。'},
-    {label:'残火', visual:'skill', key:'E', detail:'元の位置に遅れて爆発する火を残し、入力方向へ跳ぶ。方向入力なしなら後ろへ跳ぶ。'},
-  ]},
-  {name:'死神', entries:[
-    {label:'大鎌', visual:'attack', hint:'長押し吸血', key:'J', detail:'タップで最大3連撃。長押しの「魂啜り」は命中で最大HPの12％を回復する。'},
-    {label:'大鎌', visual:'attack', key:'回避 → J', detail:'回避終わりに押すと「影刈り」。回避した方向へ斬り込む。'},
-    {label:'血装', visual:'charge', hint:'HP 10%消費', style:'reaper-button', key:'K', detail:'タップで最大HPの10％を消費。4秒間、連撃と影刈りが強くなる。'},
-    {label:'血装', visual:'charge', hint:'長押し 死線断ち', style:'reaper-button', key:'K 長押し', detail:'攻撃で魂ゲージを満タンにして長押しすると「死線断ち」。命中でHPを回復する。'},
-    {label:'断命の刻印', visual:'mark', hint:'HP 7%消費', key:'R', detail:'HPを7％使って敵に刻印。5秒以内に同じ敵を斬ると最大4段階まで強化。再入力で回収斬り。命中すると追加ダメージとHP回復。'},
-    {label:'低HP時の強化', detail:'HP60％未満で威力が上がり、25％以下で最大30％増。'},
-  ]},
-  {name:'スケベなガキ', entries:[
-    {label:'パチンコ', visual:'attack', key:'J', detail:'遠くの敵を狙える。連続で押すと最大3発。爆竹を貼った敵を撃つと起爆する。'},
-    {label:'デカ玉撃ち', visual:'charge', hint:'長押し', key:'K', detail:'移動しながら溜められる。最大溜めで爆竹を撃つと大爆発。強化爆竹なら約0.5秒で最大まで溜まる。'},
-    {label:'爆竹貼り', visual:'skill', key:'E', detail:'敵に飛び込んで爆竹を貼る。背後からか、ジャスト回避後4秒以内なら強化。ジャスト回避で貼り直しの待ち時間も解消する。'},
-  ]},
-  {name:'ミミック', entries:[
-    {label:'噛みつき', visual:'attack', key:'J', detail:'近くの敵に噛みつく。続けて押すと最大3連撃。'},
-    {label:'大噛みつき', visual:'charge', hint:'長押し', key:'K', detail:'長押しして離すと強力な噛みつきを出す。'},
-    {label:'ガード', visual:'guard', key:'L', detail:'押してから1秒以内に攻撃を防ぐとジャストガード。召喚ポイントが1〜3貯まる（上限30）。'},
-    {label:'メガネ様', visual:'skill', key:'E', detail:'1ポイントで1体召喚。敵を追い、緑は吸収回復、青は高火力、紫は毒。5体出すと8秒間の再使用待ち。'},
-  ]},
-]
+const order:readonly CategoryId[]=['general','greatsword','flare','reaper','prankster','mimic','sniper','naganotama','tachi']
 
-function controlVisual({label,visual,hint,style}:GuideEntry) {
-  if(visual==='stick') return '<span class="guide-stick joystick-base" role="img" aria-label="移動"><i></i></span>'
-  if(!visual) return label
-  const face=visual==='lock' ? `<img src="${import.meta.env.BASE_URL}icons/tarunru.webp" alt="">`
-    : visual==='pause' ? '' : visual==='guard' ? 'ガード' : label
-  return `<span class="guide-control ${style??''}" data-visual="${visual}" role="img" aria-label="${label}">${face}${hint?`<small>${hint}</small>`:''}</span>`
-}
-
-export function mountControlsGuide(panel:HTMLElement) {
+export function mountControlsGuide(panel:HTMLElement, initial?:HunterId, imageUrl = overviewUrl) {
   panel.innerHTML=`
-    <h2 class="guide-title" tabindex="-1">操作方法</h2>
-    <nav class="guide-categories" aria-label="操作方法の分類">
-      ${categories.map(({name},index)=>`<button type="button" class="secondary" data-guide-category="${index}">${name}</button>`).join('')}
+    <header class="guide-header">
+      <div><h2 class="guide-title" tabindex="-1">操作方法</h2><p class="guide-tip">キャラを選ぶと、基本技と派生技を確認できる。</p></div>
+      <button type="button" class="guide-preview" aria-haspopup="dialog" aria-label="戦闘画面の見本を拡大">
+        <img src="${imageUrl}" alt=""><span>＋ 拡大</span>
+      </button>
+    </header>
+    <nav class="guide-categories" aria-label="操作ガイドの一覧">
+      ${order.map(id=>`<button type="button" class="secondary" data-guide-category="${id}">${categories[id].name}</button>`).join('')}
     </nav>
-    <section class="guide-body" aria-label="ボタンと効果" hidden><dl></dl></section>
+    <section class="guide-body" aria-label="技と操作手順" hidden>
+      <h3 class="guide-section"></h3><dl class="guide-rows"></dl>
+    </section>
     <footer class="guide-footer">
       <button type="button" class="secondary" data-cmd="back">戻る</button>
-      <button type="button" class="secondary guide-index" hidden>一覧へ</button>
+      <button type="button" class="secondary guide-index" hidden>キャラ一覧</button>
       <a class="guide-credits" href="${import.meta.env.BASE_URL}licenses/ancient-temple.txt" target="_blank" rel="noopener">素材クレジット</a>
-      <div class="page-controls" hidden>
-        <button type="button" class="secondary">前へ</button>
+      <div class="guide-pager" hidden>
+        <button type="button" class="secondary" aria-label="前のページ">&lt;</button>
         <span aria-live="polite"></span>
-        <button type="button" class="secondary">次へ</button>
+        <button type="button" class="secondary" aria-label="次のページ">&gt;</button>
       </div>
-    </footer>`
-  const title=panel.querySelector<HTMLElement>('.guide-title')!
-  const nav=panel.querySelector<HTMLElement>('.guide-categories')!
-  const body=panel.querySelector<HTMLElement>('.guide-body')!
-  const list=body.querySelector('dl')!
-  const back=panel.querySelector<HTMLButtonElement>('[data-cmd="back"]')!
-  const indexButton=panel.querySelector<HTMLButtonElement>('.guide-index')!
-  const credits=panel.querySelector<HTMLElement>('.guide-credits')!
-  const pagination=panel.querySelector<HTMLElement>('.page-controls')!
+    </footer>
+    <dialog class="guide-image" aria-label="戦闘画面の見本">
+      <img src="${imageUrl}" alt="横画面の戦闘例。左下に移動スティック、右に攻撃や固有技のボタン、右上に敵の照準と一時停止。">
+      <form method="dialog"><button type="submit" class="secondary">閉じる</button></form>
+    </dialog>`
+  const query = <T extends HTMLElement>(selector:string)=>panel.querySelector<T>(selector)!
+  const title=query<HTMLHeadingElement>('.guide-title')
+  const tip=query('.guide-tip')
+  const nav=query<HTMLElement>('.guide-categories')
+  const body=query<HTMLElement>('.guide-body')
+  const heading=query<HTMLHeadingElement>('.guide-section')
+  const list=query<HTMLDListElement>('.guide-rows')
+  const indexButton=query<HTMLButtonElement>('.guide-index')
+  const credits=query('.guide-credits')
+  const pagination=query<HTMLElement>('.guide-pager')
   const [previous,next]=pagination.querySelectorAll('button')
   const indicator=pagination.querySelector('span')!
-  let selected:HTMLButtonElement|undefined
-  let rows:HTMLElement[]=[]
-  let pages:HTMLElement[][]=[]
+  const preview=query<HTMLButtonElement>('.guide-preview')
+  const dialog=query<HTMLDialogElement>('.guide-image')
+  let selected:CategoryId|undefined
+  let groups:{label:string; rows:HTMLElement[]}[]=[]
+  let pages:typeof groups=[]
   let page=0
 
   function showPage(index:number) {
-    page=index
-    for(const row of rows) row.hidden=!pages[page].includes(row)
+    if(!pages.length) return
+    page=Math.max(0,Math.min(index,pages.length-1))
+    const current=pages[page]
+    heading.textContent=current.label
+    const visible=new Set(current.rows)
+    for(const group of groups) for(const row of group.rows) row.hidden=!visible.has(row)
     previous.disabled=page===0
     next.disabled=page===pages.length-1
     indicator.textContent=`${page+1} / ${pages.length}`
-    // Reserve the footer's height even for a single page.
-    pagination.style.visibility=pages.length>1?'visible':'hidden'
+    indicator.setAttribute('aria-label',`${page+1}ページ目、全${pages.length}ページ`)
   }
 
   function fitPages() {
-    if(!rows.length || body.clientHeight===0) return
-    const anchor=pages[page]?.[0]
-    for(const row of rows) row.hidden=false
-    pages=[[]]
-    const available=body.clientHeight
-    let used=0
-    for(const row of rows) {
-      const height=row.getBoundingClientRect().height
-      let current=pages[pages.length-1]
-      if(current.length && used+height>available) {
-        current=[]
-        pages.push(current)
-        used=0
+    if(!groups.length || !body.clientHeight) return
+    const anchor=pages[page]?.rows[0]
+    const available=list.clientHeight
+    pages=[]
+    if(!available) return
+    for(const {label,rows} of groups) {
+      let current:HTMLElement[]=[]
+      let used=0
+      for(const row of rows) {
+        row.hidden=false
+        const height=row.getBoundingClientRect().height
+        if(current.length && used+height>available) {
+          pages.push({label,rows:current})
+          current=[];used=0
+        }
+        current.push(row);used+=height
       }
-      current.push(row)
-      used+=height
+      if(current.length) pages.push({label,rows:current})
     }
-    showPage(Math.max(0,pages.findIndex(current=>anchor && current.includes(anchor))))
+    showPage(Math.max(0,pages.findIndex(({rows})=>anchor!==undefined && rows.includes(anchor))))
+  }
+
+  function open(id:CategoryId) {
+    selected=id
+    const {name,tip:note,sections}=categories[id]
+    title.textContent=name
+    tip.textContent=note
+    nav.hidden=credits.hidden=true
+    body.hidden=indexButton.hidden=pagination.hidden=false
+    list.replaceChildren()
+    groups=sections.map(({label,rows})=>({label,rows:rows.map(([name,touch,key,detail])=>{
+      const row=document.createElement('div')
+      row.className='guide-row'
+      row.innerHTML=`<dt>${name}</dt><dd><div class="guide-input"><strong>${touch}</strong><kbd>${key}</kbd></div><div>${detail}</div></dd>`
+      list.append(row)
+      return row
+    })}))
+    pages=[]
+    page=0
+    fitPages()
+    title.focus({preventScroll:true})
   }
 
   nav.addEventListener('click',event=>{
     const button=(event.target as HTMLElement).closest<HTMLButtonElement>('[data-guide-category]')
-    if(!button) return
-    selected=button
-    const {name,entries}=categories[Number(button.dataset.guideCategory)]
-    title.textContent=name
-    list.innerHTML=entries.map(entry=>`
-      <div class="guide-row">
-        <dt>${controlVisual(entry)}${entry.key?`<kbd>${entry.key}</kbd>`:''}</dt>
-        <dd>${entry.detail}</dd>
-      </div>`).join('')
-    rows=Array.from(list.children) as HTMLElement[]
-    pages=[]
-    page=0
-    nav.hidden=back.hidden=credits.hidden=true
-    body.hidden=indexButton.hidden=pagination.hidden=false
-    fitPages()
-    title.focus({preventScroll:true})
+    if(button) open(button.dataset.guideCategory as CategoryId)
   })
   indexButton.addEventListener('click',()=>{
     title.textContent='操作方法'
-    body.hidden=indexButton.hidden=pagination.hidden=true
-    nav.hidden=back.hidden=credits.hidden=false
-    selected?.focus()
+    tip.textContent='キャラを選ぶと、基本技と派生技を確認できる。'
+    body.hidden=pagination.hidden=indexButton.hidden=true
+    nav.hidden=credits.hidden=false
+    nav.querySelector<HTMLButtonElement>(`[data-guide-category="${selected}"]`)?.focus({preventScroll:true})
   })
   previous.addEventListener('click',()=>showPage(page-1))
   next.addEventListener('click',()=>showPage(page+1))
+  const onKey=(event:KeyboardEvent)=>{
+    if(body.hidden || dialog.open || (event.key!=='ArrowLeft' && event.key!=='ArrowRight')) return
+    event.preventDefault()
+    showPage(page+(event.key==='ArrowLeft'?-1:1))
+  }
+  window.addEventListener('keydown',onKey)
+  preview.addEventListener('click',()=>dialog.showModal())
+  preview.querySelector('img')!.addEventListener('error',()=>{preview.hidden=true})
+  dialog.addEventListener('click',event=>{if(event.target===dialog)dialog.close()})
+  // The global combat keyboard handler consumes Escape, so handle it at the dialog first.
+  dialog.addEventListener('keydown',event=>{
+    if(event.key==='Escape'){event.preventDefault();event.stopPropagation();dialog.close()}
+  })
   const resize=new ResizeObserver(fitPages)
-  resize.observe(body)
-  return ()=>resize.disconnect()
+  resize.observe(list)
+  if(initial) open(initial)
+  else title.focus({preventScroll:true})
+  return ()=>{resize.disconnect();window.removeEventListener('keydown',onKey)}
 }

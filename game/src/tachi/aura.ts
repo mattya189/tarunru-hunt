@@ -18,7 +18,9 @@ export class RoseAura {
   private body=spiral(1.99,.031,false)
   private ghost=new InstancedMesh(new SphereGeometry(1,7,4),new MeshBasicMaterial({color:0xc5439a,transparent:true,opacity:.18,depthWrite:false}),pairs.length*3)
   private ends: [Object3D,Object3D,number][]
-  private snapshots:Matrix4[][]=[]
+  private snapshots:Matrix4[][]
+  private head=0
+  private samples=0
   private clock=0
   private age=1
   private a=new Vector3()
@@ -31,6 +33,7 @@ export class RoseAura {
     root.add(this.body,this.ghost);sword.add(this.blade)
     this.ghost.count=0;this.ghost.frustumCulled=false
     this.ends=pairs.map(([a,b,r])=>[root.getObjectByName(a)!,root.getObjectByName(b)!,r])
+    this.snapshots=Array.from({length:3},()=>this.ends.map(()=>new Matrix4()))
   }
   tick(dt:number,ki:number,quality:number,fast:boolean){
     this.clock+=dt;this.age+=dt
@@ -38,7 +41,8 @@ export class RoseAura {
     this.blade.rotation.z=this.clock*4;this.body.rotation.y=this.clock*1.7
     this.blade.material.opacity=(quality<=10?.21:.32)+(ki===100?.18:0)
     if(fast && this.age>.052){
-      const sample=this.snapshots.length===3?this.snapshots.pop()!:this.ends.map(()=>new Matrix4())
+      this.head=(this.head+2)%3
+      const sample=this.snapshots[this.head]
       this.ends.forEach(([from,to,r],i)=>{
         from.getWorldPosition(this.a);to.getWorldPosition(this.b)
         this.dir.subVectors(this.b,this.a);const distance=this.dir.length()
@@ -47,12 +51,12 @@ export class RoseAura {
         this.pivot.quaternion.setFromUnitVectors(up,this.dir.normalize())
         this.pivot.updateMatrix();sample[i].copy(this.pivot.matrix)
       })
-      this.snapshots.unshift(sample);this.age=0
+      this.samples=Math.min(3,this.samples+1);this.age=0
     }
-    if(this.age>.16)this.snapshots.length=0
+    if(this.age>.16)this.samples=0
     this.inv.copy(this.root.matrixWorld).invert()
-    const count=Math.min(quality<=10?1:quality<=20?2:3,this.snapshots.length)
-    for(let j=0;j<count;j++)for(let i=0;i<this.ends.length;i++)this.ghost.setMatrixAt(j*this.ends.length+i,this.local.multiplyMatrices(this.inv,this.snapshots[j][i]))
+    const count=Math.min(quality<=10?1:quality<=14?2:3,this.samples)
+    for(let j=0;j<count;j++)for(let i=0;i<this.ends.length;i++)this.ghost.setMatrixAt(j*this.ends.length+i,this.local.multiplyMatrices(this.inv,this.snapshots[(this.head+j)%3][i]))
     this.ghost.count=count*this.ends.length;this.ghost.instanceMatrix.needsUpdate=true
   }
 }

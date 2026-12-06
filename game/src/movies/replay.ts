@@ -5,7 +5,7 @@ import type { HuntMovie } from './catalog'
 
 const bits={
   attack:1, charge:2, guard:4, dodge:8, skill:16, siphon:32,
-  deathline:64, blood:128, mark:256, potion:512, lock:1024, pause:0,
+  deathline:64, blood:128, mark:256, potion:512, lock:1024, focus:2048, scatter:4096, analyze:8192, condense:16384, pause:0,
 } as const
 const length=8
 const endTicks=180
@@ -30,6 +30,7 @@ export class MovieReplay {
   constructor(readonly movie:HuntMovie,private readonly data:DataView,private readonly startingSeed:number,readonly endingHp:number) {
     this.seed=startingSeed
     this.input={
+      legacyMimic:true,
       movement:out=>{out.x=this.x/127;out.y=this.y/127},
       has:key=>!!(this.taps&bits[key]),
       held:key=>!!(this.held&bits[key]),
