@@ -1,0 +1,15 @@
+services:
+  - type: web
+    name: megane-hunt-online
+    runtime: node
+    plan: free
+    region: singapore
+    branch: online-pvp-prototype
+    rootDir: online-server
+    buildCommand: npm install --omit=optional --ignore-scripts && npm run check
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeployTrigger: 'off'
+    envVars:
+      - key: FRIEND_ACCESS_KEY
+        sync: false
