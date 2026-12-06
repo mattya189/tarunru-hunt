@@ -14,7 +14,7 @@ export const sniper = {
   midReload:3.9,
   focusDamage:600,
   quickRecovery:.45,
-  quickDamage:52,
+  quickDamage:34,
   chargeCost:21,
   stepCost:14,
   stepDuration:.28,
