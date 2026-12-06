@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>メガネハント ONLINE 接続テスト</title>
+<style>
+*{box-sizing:border-box}body{background:#141a17;color:#e8f0e9;font:16px system-ui,sans-serif;margin:0}main{max-width:560px;margin:auto;padding:24px}h1{font-size:24px}section{background:#222b26;border:1px solid #53675b;border-radius:12px;padding:16px;margin:12px 0}input,button{font:inherit;padding:12px;border-radius:8px;border:1px solid #788e7f}input{width:100%;margin:5px 0 12px;background:#111a15;color:white}button{background:#c4e3bb;color:#172418;margin:4px 4px 4px 0;cursor:pointer}button:disabled{opacity:.45}small{color:#b1c2b6}#status{overflow-wrap:anywhere}pre{white-space:pre-wrap}
+</style>
+<main><h1>怪物大戦 ONLINE</h1><p>招待制ルーム・通信テスト（戦闘未実装）</p>
+<section><label>名前<input id="name" maxlength="20" autocomplete="off"></label><label>フレンド共通キー<input id="key" type="password" autocomplete="off"></label><button id="connect">接続</button><button id="disconnect" disabled>切断</button><p id="status" role="status">未接続</p></section>
+<section id="lobby" hidden><button id="create">ルーム作成</button><label>ルームコード<input id="code" maxlength="10" autocomplete="off"></label><button id="join">参加</button><button id="leave">退出</button><p id="room"></p><pre id="members"></pre><button id="ready">準備完了</button><button id="start">同期テスト開始</button><button id="ping">応答速度測定</button><p id="pingResult"></p><p id="countdown"></p></section><small>ルームはサーバー再起動時に消えます。共通キーは公開しないでください。</small></main>
+<script>
+const $=id=>document.getElementById(id);
+let ws,me=null,room=null,ready=false,countdownTimer;
+function send(data){if(ws&&ws.readyState===WebSocket.OPEN)ws.send(JSON.stringify(data));}
+function render(){
+  $('lobby').hidden=!me;
+  $('room').textContent=room?'ルーム '+room.code:'未参加';
+  $('members').textContent=room?room.members.map(p=>(p.id===room.host?'★ ':'')+p.name+(p.id===me?'（自分）':'')+(p.ready?' 準備完了':' 待機中')).join('\n'):'';
+  ready=room?.members.find(p=>p.id===me)?.ready||false;
+  $('ready').disabled=!room;$('ready').textContent=ready?'準備解除':'準備完了';
+  $('start').disabled=!room||room.host!==me||room.members.length<2||!room.members.every(p=>p.ready);
+  $('leave').disabled=!room;
+}
+$('connect').onclick=()=>{
+  if(ws&&ws.readyState<2)return;
+  const key=$('key').value;
+  if(!key){$('status').textContent='共通キーを入力してください';return;}
+  $('connect').disabled=true;$('disconnect').disabled=false;
+  $('status').textContent='接続中（休止時は起動に時間がかかります）';
+  const socket=new WebSocket((location.protocol==='https:'?'wss:':'ws:')+'//'+location.host+'/ws');
+  ws=socket;
+  socket.onopen=()=>{send({type:'auth',key,name:$('name').value});$('key').value='';};
+  socket.onclose=e=>{if(ws!==socket)return;me=null;room=null;clearInterval(countdownTimer);$('countdown').textContent='';$('connect').disabled=false;$('disconnect').disabled=true;$('status').textContent='切断されました '+e.code;render();};
+  socket.onerror=()=>{$('status').textContent='通信エラー';};
+  socket.onmessage=e=>{
+    const m=JSON.parse(e.data);
+    if(m.type==='welcome'){me=m.id;$('status').textContent='接続成功';}
+    if(m.type==='room')room=m;
+    if(m.type==='left')room=null;
+    if(m.type==='error')$('status').textContent=m.message;
+    if(m.type==='pong')$('pingResult').textContent='往復遅延 '+Math.round(performance.now()-m.nonce)+' ms';
+    if(m.type==='test-start'){
+      clearInterval(countdownTimer);
+      const end=performance.now()+3000;
+      const tick=()=>{const remaining=end-performance.now();$('countdown').textContent=remaining>0?'同期テスト '+Math.ceil(remaining/1000):'開始通知を受信しました（戦闘未実装）';if(remaining<=0)clearInterval(countdownTimer);};
+      countdownTimer=setInterval(tick,50);tick();
+    }
+    render();
+  };
+};
+$('disconnect').onclick=()=>ws?.close();
+$('create').onclick=()=>send({type:'create'});
+$('join').onclick=()=>send({type:'join',code:$('code').value});
+$('leave').onclick=()=>send({type:'leave'});
+$('ready').onclick=()=>send({type:'ready',ready:!ready});
+$('start').onclick=()=>send({type:'test-start'});
+$('ping').onclick=()=>send({type:'ping',nonce:performance.now()});
+render();
+</script></html>
