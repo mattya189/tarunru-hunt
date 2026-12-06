@@ -38,6 +38,9 @@ try{
   m.reset();assert.ok(m.begin(true,false,0,false));m.release(.25,.25,1.4)
   assert.equal(m.open(1.195),true,'longer recovery must not consume grace')
   assert.equal(m.open(1.201),false)
+  assert.deepEqual(flareSpells.map(s=>s.damage),[180,500,1100])
+  assert.deepEqual(quickSpells.map(s=>s.damage),[135,375,825])
+  assert.ok(quickSpells.every((s,i)=>s.damage/s.duration<flareSpells[i].damage/flareSpells[i].duration))
   for(const [index,spell] of flareSpells.entries()){
     for(const quick of [false,true]){
       m.reset();m.energy=spell.cost;const spec=quick?quickSpells[index]:spell
@@ -49,14 +52,19 @@ try{
     }
   }
   m.reset();assert.equal(m.begin(true,true,0,false),false);assert.equal(m.cast,undefined)
-  for(const [kind,amount,gain] of [['bolt',62,62*.42],['focus',68,15],['left',42,7.5],['right',42,7.5]]){
+  for(const [kind,amount,gain] of [['bolt',49,49*.42],['focus',68,15],['left',42,7.5],['right',42,7.5]]){
     m.reset();m.launch(hand,0,kind);m.tick(.01,empty,(_v,d)=>{assert.equal(d,amount);return 0},0);assert.equal(m.energy,0)
     m.launch(hand,0,kind);m.tick(.01,empty,()=>amount,.01);assert.equal(m.energy,gain)
     m.energy=299;m.launch(hand,0,kind);m.tick(.01,empty,()=>amount,.02);assert.equal(m.energy,300)
   }
   m.reset();for(const kind of ['bolt','focus','left','right'])m.launch(hand,0,kind)
   const hits=[];m.tick(.01,empty,(_v,d)=>{hits.push(d);return d},0)
-  assert.deepEqual(hits,[62,68,42,42]);assert.ok(Math.abs(m.energy-(62*.42+30))<1e-8)
+  assert.deepEqual(hits,[49,68,42,42]);assert.ok(Math.abs(m.energy-(49*.42+30))<1e-8)
+  for(const [distance,damage] of [[2,49],[5,30],[8,10]]){
+    m.reset();m.launch(hand,0,'bolt')
+    m.tick(distance/25,empty,(_v,d)=>{assert.equal(d,damage);return d},0)
+    assert.ok(Math.abs(m.energy-damage*.42)<1e-8)
+  }
   m.tick(.01,empty,()=>assert.fail('spent projectile hit twice'),.01)
   m.reset();m.launch(hand,0,'focus')
   m.tick(1/60,{resolve(p){p.x+=1}},()=>assert.fail('hit behind a wall'),0)
