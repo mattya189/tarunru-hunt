@@ -9,13 +9,13 @@ export const sniper = {
   fullTime:3,
   manualReloadTime:.70,
   recovery:.68,
-  focusReload:4.4,
+  focusReload:4.2,
   partialReload:2.6,
   midReload:3.9,
   focusDamage:600,
   quickRecovery:.45,
-  quickDamage:34,
-  chargeCost:24,
+  quickDamage:52,
+  chargeCost:21,
   stepCost:14,
   stepDuration:.28,
   stepDistance:2.45,
@@ -25,7 +25,7 @@ export const sniper = {
   holdGrace:1,
   decayPerSecond:.05,
   idealMin:6, idealMax:8,
-  nearEdge:4.0, nearScale:.23,
+  nearEdge:4.0, nearScale:.44,
   middleScale:.65, minimumScale:.35,
   color:0x81ecff,
 } as const
@@ -66,4 +66,21 @@ export function sniperDistanceScale(distance:number) {
   if(distance<=sniper.idealMax) return 1
   if(distance<=12) return mix(1,sniper.middleScale,(distance-sniper.idealMax)/(12-sniper.idealMax))
   return mix(sniper.middleScale,sniper.minimumScale,clamp((distance-12)/7,0,1))
+}
+
+export const sniperExtraDamage={observe:74,recoil:55} as const
+export type SniperOrigin = 'quick' | 'step' | 'dodge' | 'scan'
+export type SniperSkill = 'step' | 'recoil' | 'escape' | 'scan' | 'observe' | 'evadeScan'
+export const sniperSkills = {
+  step: { duration:sniper.stepDuration, travel:sniper.stepDistance, event:0 },
+  recoil: { duration:.28, travel:2.45, event:.08 },
+  escape: { duration:.40, travel:3.5, event:0 },
+  scan: { duration:.35, travel:0, event:.35 },
+  observe: { duration:.35, travel:0, event:.13 },
+  evadeScan: { duration:.20, travel:0, event:.20 },
+} as const
+export const analysis = { cost:8, cooldown:12, duration:8, bonus:.10, chainBonus:.05, window:.8 } as const
+export function sniperAccuracy(ratio:number, linked:boolean, analyzed:boolean) {
+  if(ratio>=1) return 1
+  return Math.min(.99,sniperShot(ratio).chance+(analyzed?analysis.bonus:linked?analysis.chainBonus:0))
 }

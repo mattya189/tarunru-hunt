@@ -1,4 +1,4 @@
-import { BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, MeshBasicMaterial, BoxGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, SphereGeometry, Vector3 } from 'three'
 
 type HunterRig = {
   torso:Group; head:Group; weapon:Group
@@ -6,9 +6,16 @@ type HunterRig = {
 }
 
 export class PranksterModel {
+  private readonly glowMaterials:MeshStandardMaterial[]=[]
+  private flash=0
+  private echoLife=0
+  private readonly echo=new Mesh(new BufferGeometry(),new MeshBasicMaterial({color:0xffcb65,transparent:true,depthWrite:false,opacity:0}))
+  private readonly echoParts:Mesh[]=[]
+  private readonly vertex=new Vector3()
   private readonly pieces = new Map<Group,Group>()
   private readonly bands: Mesh[] = []
   private readonly bandEnds = [new Vector3(-.165,.31,0),new Vector3(.165,.31,0)]
+  private readonly pack=new Group()
   private readonly pouch = new Vector3()
   private readonly axis = new Vector3(0,1,0)
   private readonly span = new Vector3()
@@ -19,6 +26,7 @@ export class PranksterModel {
     const dark=material(0x232e31), cloth=material(0x55606f), cream=material(0xf5e2b3)
     const red=material(0xa53432), seams=material(0x5c2528), brass=material(0xe1ab49,.45)
     const wood=material(0x7d4226), elastic=material(0xf4bb51)
+    this.glowMaterials.push(skin,green,red,cream,wood,brass)
     const rounded = new SphereGeometry(1,14,10)
     const box = new BoxGeometry(1,1,1)
     const tube = new CylinderGeometry(1,1,1,9)
@@ -40,10 +48,11 @@ export class PranksterModel {
     item(torso,rounded,green,0,.25,0,.345,.44,.24)
     item(torso,rounded,dark,0,.55,-.045,.29,.20,.24)
     item(torso,box,cloth,0,-.058,0,.51,.19,.38)
-    item(torso,rounded,seams,0,.29,-.29,.33,.42,.21)
-    item(torso,rounded,red,0,.33,-.368,.30,.36,.20)
-    item(torso,box,seams,0,.43,-.504,.44,.055,.11)
-    item(torso,box,brass,0,.27,-.563,.098,.085,.036)
+    torso.add(this.pack)
+    item(this.pack,rounded,seams,0,.29,-.29,.33,.42,.21)
+    item(this.pack,rounded,red,0,.33,-.368,.30,.36,.20)
+    item(this.pack,box,seams,0,.43,-.504,.44,.055,.11)
+    item(this.pack,box,brass,0,.27,-.563,.098,.085,.036)
     item(torso,box,cream,0,.14,.236,.10,.13,.023).rotation.z=-.23
     const head=piece(rig.head)
     item(head,rounded,skin,0,.12,.035,.29,.29,.255)
@@ -77,16 +86,58 @@ export class PranksterModel {
       item(fork,rounded,brass,.165*side,.31,0,.042,.051,.042)
       this.bands.push(item(fork,tube,elastic,0,0,0,.014,1,.014))
     }
+    let vertices=0
+    for(const piece of this.pieces.values()) piece.traverse(node=>{
+      if(node instanceof Mesh && node!==this.bands[0] && node!==this.bands[1]) {
+        this.echoParts.push(node)
+        vertices+=node.geometry.index?.count??node.geometry.attributes.position.count
+      }
+    })
+    this.echo.geometry.setAttribute('position',new BufferAttribute(new Float32Array(vertices*3),3))
+    this.echo.frustumCulled=false
   }
 
+  afterimage(root:Group) {
+    const points=this.echo.geometry.getAttribute('position')
+    let offset=0
+    for(const mesh of this.echoParts) {
+      mesh.updateWorldMatrix(true,false)
+      const positions=mesh.geometry.attributes.position, indices=mesh.geometry.index
+      const count=indices?.count??positions.count
+      for(let i=0;i<count;i++) {
+        const p=this.vertex.fromBufferAttribute(positions,indices?indices.getX(i):i).applyMatrix4(mesh.matrixWorld)
+        points.setXYZ(offset++,p.x,p.y,p.z)
+      }
+    }
+    points.needsUpdate=true
+    this.echoLife=.16
+    this.echo.material.opacity=.23
+    root.add(this.echo)
+  }
+
+  illuminate(amount:number) { this.flash=amount }
+
   show(on:boolean) {
+    if(!on) { this.echo.removeFromParent(); this.echoLife=0; this.flash=0 }
     for(const [parent,piece] of this.pieces) {
       if(on) parent.add(piece)
       else piece.removeFromParent()
     }
   }
 
-  draw(amount:number) {
+  draw(amount:number,packAngle=0,dt=0) {
+    if(this.echoLife>0) {
+      this.echoLife=Math.max(0,this.echoLife-dt)
+      this.echo.material.opacity=this.echoLife*1.45
+      if(!this.echoLife) this.echo.removeFromParent()
+    }
+    if(this.flash>0 || this.glowMaterials[0].emissiveIntensity!==0) {
+      this.flash=Math.max(0,this.flash-dt*6.5)
+      for(const material of this.glowMaterials) {
+        material.emissive.setHex(0xff863a); material.emissiveIntensity=this.flash*.48
+      }
+    }
+    this.pack.rotation.x+=(packAngle-this.pack.rotation.x)*(1-Math.exp(-dt*18))
     this.pouch.set(0,.29,-.027-.41*amount)
     this.bands.forEach((band,i)=>{
       const tip=this.bandEnds[i]

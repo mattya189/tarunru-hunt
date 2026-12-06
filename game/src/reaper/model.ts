@@ -12,6 +12,8 @@ export class ReaperModel {
   private readonly cape: Object3D[]
   private readonly blood: MeshStandardMaterial[]
   private phase=0
+  private twist=0
+  private lag=0
 
   static async load() {
     const {scene}=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'models/reaper/reaper.glb')
@@ -61,10 +63,15 @@ export class ReaperModel {
     for(const part of Object.values(this.parts)) part.removeFromParent()
   }
 
-  pose(dt:number,moving:number,swing:number,blood:boolean) {
+  pose(dt:number,moving:number,swing:number,blood:boolean,twist:number,dashing:boolean) {
     this.phase=(this.phase+dt*(3+moving*4))%(2*Math.PI)
-    for(const [index,panel] of this.cape.entries()) {
-      panel.rotation.x=.09+moving*.42+swing*.24+Math.sin(this.phase-index*.38)*.12
+    const impulse=Math.max(-.75,Math.min(.75,twist-this.twist))
+    this.twist=twist
+    this.lag=(this.lag-impulse*.72)*Math.exp(-dt*9)
+    for(let index=0;index<this.cape.length;index++) {
+      const panel=this.cape[index]
+      panel.rotation.y=this.lag*(1+.12*Math.abs(index-2))
+      panel.rotation.x=.09+moving*.42+(dashing?.35:0)+swing*.24+Math.abs(this.lag)*.2+Math.sin(this.phase-index*.38)*.12
       panel.rotation.z=Math.sin(this.phase*.95+index*.4)*(.04+.08*moving)
     }
     for(const material of this.blood) material.emissiveIntensity=blood?2.8:1

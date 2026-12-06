@@ -1,3 +1,4 @@
+import type { BranchButton, ReaperIntent } from './reaper/combat'
 import type { Joystick } from './joystick'
 
 export function bindEditorButton(button: HTMLButtonElement, activate: () => void) {
@@ -18,7 +19,7 @@ export function bindEditorButton(button: HTMLButtonElement, activate: () => void
   })
 }
 
-const actions = ['attack','charge','skill','mark','dodge','guard','lock','pause','potion'] as const
+const actions = ['attack','charge','skill','focus','analyze','condense','scatter','mark','dodge','guard','lock','pause','potion'] as const
 export type Action = (typeof actions)[number]
 type Gesture = 'blood' | 'deathline' | 'siphon'
 type BufferedAction = Action | Gesture
@@ -32,7 +33,7 @@ type ActionButton = { button: HTMLButtonElement; action: Action }
 
 function actionAvailable({button, action}: ActionButton) {
   return !button.disabled &&
-    ((action!=='potion' && action!=='mark') || button.getAttribute('aria-disabled')!=='true')
+    ((action!=='potion' && (action!=='mark' || ['counter','flight','leap'].includes(button.dataset.control??''))) || button.getAttribute('aria-disabled')!=='true')
 }
 
 export class Controls {
@@ -43,8 +44,31 @@ export class Controls {
   private pressed = new Set<BufferedAction>()
   private buffered = new Map<BufferedAction, number>()
   private holds = new Map<HoldAction,number>()
+  greatswordMode = false
+  flareInput?: (action:'charge'|'skill'|'focus'|'guard'|'dodge')=>boolean
+  mimicMode = false
+  private mimicPress=0
+  private mimicRelease?:number
+  chargeAge() {return Math.max(0,((this.mimicRelease??performance.now())-this.mimicPress)/1000)}
+  sniperMode = false
+  tamaMode = false
+  private mapped(code:string):Action|undefined {
+    if(code==='KeyR') return this.tamaMode?'condense':this.pranksterMode?'scatter':'mark'
+    if(code==='KeyF') return this.sniperMode?'analyze':this.flareInput?'focus':undefined
+    return mapping[code]
+  }
   tachiMode = false
   reaperMode = false
+  captureReaper?: (button:BranchButton)=>ReaperIntent|undefined
+  private intents=new Map<BranchButton,ReaperIntent|undefined>()
+  reaperIntent(button:BranchButton) { return this.intents.get(button) }
+
+  private buffer(action:BufferedAction,now:number) {
+    this.buffered.set(action,now+combatBufferMs)
+    if(this.reaperMode && (action==='skill'||action==='mark'||action==='blood'))
+      this.intents.set(action,this.captureReaper?.(action))
+  }
+  pranksterMode = false
   private chargeCancelled = false
   private chargeReleased = false
   private lookId: number | null = null
@@ -53,15 +77,15 @@ export class Controls {
 
   constructor(canvas: HTMLCanvasElement, private readonly joystick: Joystick) {
     addEventListener('keydown', e => {
-      if (mapping[e.code] === 'pause' && !e.repeat) { this.pressed.add('pause'); e.preventDefault(); return }
-      if (!this.enabled || !(mapping[e.code] || movement.has(e.code))) return
+      if (this.mapped(e.code) === 'pause' && !e.repeat) { this.pressed.add('pause'); e.preventDefault(); return }
+      if (!this.enabled || !(this.mapped(e.code) || movement.has(e.code))) return
       e.preventDefault()
-      const action = mapping[e.code]
+      const action = this.mapped(e.code)
       if (action && !e.repeat) this.press(action)
       this.keys.add(e.code)
     })
     addEventListener('keyup', e => {
-      const action=mapping[e.code]
+      const action=this.mapped(e.code)
       if (this.keys.delete(e.code) && action && !this.held(action)) this.release(action)
     })
     addEventListener('blur', () => {
@@ -91,6 +115,9 @@ export class Controls {
         if (this.enabled && e.detail===0 && actionAvailable(entry)) this.press(action)
       }
       button.onpointerdown = e => { pressButton(e,entry) }
+      button.addEventListener('lostpointercapture',e=>{
+        if(this.pranksterMode && this.pointers.get(e.pointerId)===entry) releaseButton(e)
+      })
     }
     const releaseButton = (e: PointerEvent) => {
       const entry = this.pointers.get(e.pointerId)
@@ -110,8 +137,10 @@ export class Controls {
         if (action === 'charge') this.chargeCancelled = true
       }
     }
+    for (const {button} of buttons) button.addEventListener('lostpointercapture', releaseButton)
     window.addEventListener('pointerup', releaseButton, true)
     window.addEventListener('pointercancel', releaseButton, true)
+    window.addEventListener('lostpointercapture', releaseButton, true)
     canvas.onpointerdown = e => {
       if (!this.enabled || (e.pointerType === 'mouse' && e.button !== 0 && e.button !== 2)) return
       // Only claim gaps on the canvas, so real buttons, reticles and the stick
@@ -149,25 +178,41 @@ export class Controls {
     const size = Math.max(1,Math.hypot(x,y))
     out.x=x/size; out.y=y/size
   }
+  private stepTime?:number
+  atStep(time?:number) { this.stepTime=this.greatswordMode?time:undefined }
   private press(action: Action) {
-    if (action==='mark' && !this.reaperMode) return
+    if(action==='focus' && !this.flareInput)return
+    if((action==='charge'||action==='skill'||action==='focus'||action==='guard'||action==='dodge') && this.flareInput?.(action))return
+    if (action==='condense' && !this.tamaMode)return
+    if(this.greatswordMode && action==='charge') this.chargeCancelled=false
+    if(action==='mark' && !(this.reaperMode||this.greatswordMode||this.mimicMode||this.tachiMode) || action==='analyze' && !this.sniperMode || action==='scatter' && !this.pranksterMode)return
+    if(this.pranksterMode && (action==='charge'||action==='skill'||action==='scatter')) {
+      if(this.held(action)) return
+      for(const other of ['charge','skill','scatter'] as const) this.buffered.delete(other)
+      this.buffer(action,performance.now());return
+    }
     if (action==='guard' && this.held('guard')) return
+    if(this.mimicMode && action==='charge') {
+      if(this.held(action))return
+      this.mimicPress=performance.now();this.mimicRelease=undefined
+    }
     if (this.reaperMode && (action==='attack' || action==='charge')) {
       if(!this.holds.has(action) && !this.held(action)) this.holds.set(action,performance.now())
       return
     }
-    if (action==='attack' || action==='charge' || action==='dodge' || action==='mark' || (this.tachiMode && action==='skill')) {
-      this.buffered.set(action,performance.now()+combatBufferMs)
+    if (action==='attack' || action==='charge' || action==='dodge' || action==='mark' || action==='analyze' || action==='condense' || ((this.tachiMode||this.reaperMode||this.greatswordMode||this.mimicMode||this.sniperMode) && action==='skill') || (!!this.flareInput && (action==='skill'||action==='focus'||action==='guard'))) {
+      this.buffer(action,performance.now())
     } else this.pressed.add(action)
   }
   private release(action:Action) {
+    if(this.mimicMode && action==='charge') this.mimicRelease=performance.now()
     if(this.reaperMode && (action==='attack' || action==='charge')) {
       const start=this.holds.get(action)
       this.holds.delete(action)
       if(start===undefined) return
       const hold=reaperHolds[action]
       const now=performance.now()
-      this.buffered.set(now-start>=hold.duration?hold.long:action==='attack'?'attack':'blood',now+combatBufferMs)
+      this.buffer(now-start>=hold.duration?hold.long:action==='attack'?'attack':'blood',now)
     } else if(action==='charge') this.chargeReleased=true
   }
   updateGestures() {
@@ -176,15 +221,21 @@ export class Controls {
       const hold=reaperHolds[action]
       if(now-start<hold.duration) continue
       this.holds.delete(action)
-      this.buffered.set(hold.long,now+combatBufferMs)
+      this.buffer(hold.long,now)
     }
   }
   has(action: BufferedAction) {
     const deadline=this.buffered.get(action)
     if (deadline===undefined) return this.pressed.has(action)
-    if (performance.now()<=deadline) return true
+    const now=this.stepTime??performance.now()
+    if(this.greatswordMode && now+1e-3<deadline-combatBufferMs) return false
+    if (now<=deadline+1e-3) return true
     this.buffered.delete(action)
     return false
+  }
+  bufferAge(action:BufferedAction) {
+    const end=this.buffered.get(action)
+    return end===undefined?0:Math.max(0,(performance.now()-(end-combatBufferMs))/1000)
   }
   take(action: BufferedAction) {
     if (!this.has(action)) return false
@@ -202,15 +253,20 @@ export class Controls {
     this.chargeReleased=false
     return released
   }
-  clearCombatBuffer() { this.buffered.clear() }
+  freezeMimicBuffer(seconds:number) {
+    if(!this.mimicMode)return
+    for(const [action,until] of this.buffered)this.buffered.set(action,until+seconds*1000)
+  }
+  clearCombatBuffer() { this.buffered.clear(); this.intents.clear() }
   cancelGestures() { this.holds.clear() }
   held(action: Action) {
-    for (const key of this.keys) if (mapping[key] === action) return true
+    for (const key of this.keys) if (this.mapped(key) === action) return true
     for (const value of this.pointers.values()) if (value.action === action) return true
     return false
   }
   endFrame() { this.pressed.clear(); this.lookX=0 }
   clear() {
+    this.stepTime=undefined
     this.endFrame()
     this.clearCombatBuffer()
     this.holds.clear()

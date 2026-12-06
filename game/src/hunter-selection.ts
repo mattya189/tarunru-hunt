@@ -11,17 +11,17 @@ const hunters = {
   greatsword: {
     name:'大剣', difficulty:'初心者向け',
     trait:'大きな隙に溜め斬りを叩き込む近接型。',
-    controls:'近くで「斬撃」。敵が止まったら「溜め斬り」を長押しして離す。「踏み込み」で間合いを詰める。',
+    controls:'近くで「斬撃」。敵が止まったら「溜め斬り」を長押しして離す。「踏み込み」で間合いを詰め、敵の予備動作には「反撃斬り」。斬撃後は光ったボタンで派生。',
   },
   flare: {
     name:'フレア', difficulty:'中級者向け',
     trait:'魔弾でエネルギーを貯め、フレアで一気に放つ魔法使い。',
-    controls:'「魔弾」を長押しして連射。エネルギーが貯まったら「フレア」。「残火」で爆発を残して跳ぶ。',
+    controls:'「魔弾」を長押しして連射。連射中は通常技、離した後は光ったボタンで派生を選べる。魔弾を当ててエネルギーを溜め、「フレア」を撃つ。',
   },
   reaper: {
     name:'死神', difficulty:'上級者向け',
     trait:'自分のHPを削って火力を上げ、大鎌でHPを吸収する。低HPほど高火力。',
-    controls:'「大鎌」を長押しして吸血。「血装」で強化し、魂が満タンなら長押しで「死線断ち」。',
+    controls:'大鎌長押しで吸血。通常斬りや影刈りが命中したら、光った固有技で追撃。魂100で死線断ち。血装の長押しでも発動。',
   },
   prankster: {
     name:'スケベなガキ', difficulty:'中〜上級者向け',
@@ -31,7 +31,7 @@ const hunters = {
   sniper: {
     name:'スナイパー', difficulty:'上級者向け',
     trait:`照準の相手を狙う射撃型。最大溜めは必中。適正距離 ${sniper.idealMin}〜${sniper.idealMax}m で最大威力 ${sniper.focusDamage}。`,
-    controls:'「速射」で牽制。「見極めショット」は長押しして射撃、次はタップで装填。構え中は移動・ガード・回避不可。3秒で最大。「仕切り直し」は溜め中の威力の半分（上限300）で撃って退避し、溜めを70ポイント消費。残りは徐々に減る。再使用15秒。',
+    controls:'「速射」で牽制。「見極めショット」は長押しして射撃、次はタップで装填。構え中は移動・ガード・回避不可。3秒で最大。「仕切り直し」は溜め中の威力の半分（上限300）で撃って退避し、溜めを70ポイント消費。残りは徐々に減る。再使用15秒。「弱点解析」で狙った1体の命中率を上げる。速射後に解析を押すと観測弾、回避後は回避観測。',
   },
   naganotama: {
     name:'長野玉', difficulty:'上級者向け',
@@ -49,9 +49,10 @@ const hunterIds=Object.keys(hunters) as HunterId[]
 export const isHunterId=(value:string):value is HunterId=>Object.hasOwn(hunters,value)
 
 export function hunterUnlockHint(id:HunterId, progress:StoryProgress) {
+  if(import.meta.env.MODE==='combo-trial')return
   if(id==='sniper' && !storyEmergencyAppeared(guildStories[1],progress.earth)) return '地球侵略編の緊急クエスト出現で解放'
-  if(id==='naganotama' && !storyEmergencyAppeared(guildStories[0],progress.emperor)) return '皇帝支配編の緊急クエスト出現で解放'
-  if(id==='prankster') {
+  if(id==='naganotama' && import.meta.env.MODE!=='tama-test' && !storyEmergencyAppeared(guildStories[0],progress.emperor)) return '皇帝支配編の緊急クエスト出現で解放'
+  if(id==='prankster' && import.meta.env.MODE!=='prankster-test') {
     const result=rankOneCompletion(progress.emperor)
     if(!result.complete) return `MR1を全クリアで解放（${result.cleared}/${result.total}）`
   }
@@ -118,6 +119,7 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
     </div>
     <footer class="hunter-footer">
       <button class="secondary" data-cmd="hunter-back" aria-disabled="${!!changingSkin}">戻る</button>
+      <button type="button" class="secondary" data-cmd="help" aria-disabled="${!!changingSkin}">技・派生ガイド</button>
       <button class="primary" data-cmd="deploy" aria-disabled="${!!lock || !!changingSkin}">このキャラで出撃<span aria-hidden="true">→</span></button>
     </footer>`
 }

@@ -413,6 +413,58 @@ export class Arena {
     return this.radius-extent
   }
 
+  blocksFireball(from:Vector3,to:Vector3,radius:number) {
+    const dx=to.x-from.x,dy=to.y-from.y,dz=to.z-from.z
+    const steps=Math.max(1,Math.ceil(Math.hypot(dx,dy,dz)/.10))
+    for(let i=0;i<=steps;i++){
+      const u=i/steps,x=from.x+dx*u,y=from.y+dy*u,z=from.z+dz*u
+      for(const {min,max} of this.architecture){
+        if(x>=min.x-radius && x<=max.x+radius && z>=min.z-radius && z<=max.z+radius &&
+          y>=min.y-radius && y<=max.y+radius)return true
+      }
+    }
+    return false
+  }
+  blocksFlight(a:Vector3,b:Vector3) {
+    // Test the swept flight segment at intervals smaller than its contact radius.
+    const steps=Math.max(1,Math.ceil(a.distanceTo(b)/.09))
+    for(let i=1;i<=steps;i++){
+      const t=i/steps,x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t
+      if(this.edgeDistance(x,z)<.08)return true
+      if(this.obstacles.some(o=>y-.08<o.height && (x-o.x)**2+(z-o.z)**2<(o.radius+.08)**2))return true
+      if(this.architecture.some(({min,max})=>x>=min.x-.08 && x<=max.x+.08 && z>=min.z-.08 && z<=max.z+.08 && y>=min.y-.08 && y<=max.y+.08))return true
+    }
+    return false
+  }
+
+  // Fraction of the shot segment before the first solid arena shape.
+  shotFraction(a:Vector3,b:Vector3) {
+    const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,flat=dx*dx+dz*dz
+    let first=1
+    for(const o of this.obstacles){
+      const x=a.x-o.x,z=a.z-o.z,r=o.radius
+      const along=x*dx+z*dz,disc=along*along-flat*(x*x+z*z-r*r)
+      if(disc<0)continue
+      let lo=0,hi=first
+      if(flat>1e-12){const span=Math.sqrt(disc);lo=Math.max(lo,(-along-span)/flat);hi=Math.min(hi,(-along+span)/flat)}
+      else if(x*x+z*z>r*r)continue
+      if(dy>1e-9)hi=Math.min(hi,(o.height-a.y)/dy)
+      else if(dy< -1e-9)lo=Math.max(lo,(o.height-a.y)/dy)
+      else if(a.y>o.height)continue
+      if(lo<=hi)first=lo
+    }
+    for(const box of this.architecture){
+      let lo=0,hi=first
+      for(const k of ['x','y','z'] as const){
+        const d=b[k]-a[k]
+        if(Math.abs(d)<1e-9){if(a[k]<box.min[k] || a[k]>box.max[k]){hi=-1;break}}
+        else{const l=(box.min[k]-a[k])/d,h=(box.max[k]-a[k])/d;lo=Math.max(lo,Math.min(l,h));hi=Math.min(hi,Math.max(l,h))}
+      }
+      if(lo<=hi)first=lo
+    }
+    return first
+  }
+
   blocksGround(x: number, z: number, radius: number) {
     if (this.edgeDistance(x,z)<radius) return true
     const squared=radius*radius

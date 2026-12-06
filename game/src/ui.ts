@@ -1,6 +1,9 @@
+import { shotMoves } from './prankster/combat'
+import { arts, tamaSlots, type TamaButton } from './naganotama/combat'
 import { publicPremieres } from './movies/premiere'
-import { sniper as sniperConfig, sniperDistanceScale, sniperShot } from './sniper/combat'
+import { moves as tachiMoves, moonRoute, flightRoute, tachiDodgeGrace, tachiFollowupGrace } from './tachi/combat'
 import { huntMovies } from './movies/catalog'
+import { routeCast, routeLeap, spec } from './mimic/techniques'
 import { mimicMaxPoints } from './mimic/combat'
 import { megane } from './mimic/meganesama'
 import { guildQuestAvailable, guildRanks, guildStories, keyCompletion, promotionRank, storyProgress, type GuildProgress, type GuildQuest, type GuildStory } from './guild'
@@ -9,7 +12,8 @@ import type { MonsterData } from './config'
 import type { Battle } from './battle'
 import type { BattleAudio } from './battle-audio'
 import { maxEnergy } from './flare/combat'
-import { bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
+import { swordCost, swordInputs, swordNames } from './greatsword/combat'
+import { branches, bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
 import { clamp } from './math'
 import { MascuteBattle } from './mascute/battle'
 import { moves as ghostMoves, multiples, royalIds } from './mascute/config'
@@ -28,7 +32,7 @@ export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild
 export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
 export type Quality = 'low' | 'medium' | 'high'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
+type MenuState={guideHunter?:HunterId;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
 const hunterLabels: Record<HunterId,string> = {tachi:'太刀',greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const qualityLabels: Record<Quality,string> = {low:'低',medium:'中',high:'高'}
@@ -60,9 +64,24 @@ export class Interface {
   private flareStatus=select('flare-status')
   private energy=select('energy')
   private energyValue=select('energy-value')
+  private flightButton=document.querySelector<HTMLButtonElement>('[data-control="flight"]')!
+  private flightName=this.flightButton.querySelector('span')!
+  private flightTimer=this.flightButton.querySelector('small')!
   private skillButton=document.querySelector<HTMLButtonElement>('[data-action="skill"]')!
-  private markButton=document.querySelector<HTMLButtonElement>('[data-action="mark"]')!
+  private focusButton=document.querySelector<HTMLButtonElement>('[data-action="focus"]')!
+  private focusName=this.focusButton.querySelector('span')!
+  private focusWait=this.focusButton.querySelector('small')!
+  private scatterButton=document.querySelector<HTMLButtonElement>('[data-action="scatter"]')!
+  private scatterName=this.scatterButton.querySelector('span')!
+  private scatterTime=this.scatterButton.querySelector('small')!
+  private scanButton=document.querySelector<HTMLButtonElement>('[data-action="analyze"]')!
+  private scanLabel=this.scanButton.querySelector('span')!
+  private scanTimer=this.scanButton.querySelector('small')!
+  private condenseButton=document.querySelector<HTMLButtonElement>('[data-action="condense"]')!
+  private markButton=document.querySelector<HTMLButtonElement>('[data-action="mark"][data-control="skill"]')!
+  private counterButton=document.querySelector<HTMLButtonElement>('#sword-counter')!
   private markStatus=this.markButton.querySelector('small')!
+  private leapButton=select<HTMLButtonElement>('mimic-leap')
   private skillLabel=this.skillButton.firstChild!
   private skillTimer=this.skillButton.querySelector('small')!
   private dodgeButton=document.querySelector<HTMLButtonElement>('[data-action="dodge"]')!
@@ -142,6 +161,27 @@ export class Interface {
   selectMonster(data:MonsterData) {
     this.data=data
   }
+  private swordButtons(b:Battle) {
+    const buttons={attack:this.attackButton,charge:this.specialButton,skill:this.skillButton,mark:this.counterButton}
+    const names={attack:'斬撃',charge:'溜め斬り',skill:'踏み込み',mark:'反撃斬り'}
+    for(const key of swordInputs) {
+      const button=buttons[key],art=b.swordRoute(key)
+      const cooldown=key==='mark'?b.counterCooldown:key==='skill'?b.skillCooldown:0
+      const short=b.stamina<swordCost(key,b.sword.route(key,b.elapsed))
+      const status=cooldown?Math.ceil(cooldown)+'秒':short?'ST不足':key==='charge'?'長押し':''
+      const name=art?swordNames[art]:names[key]
+      if(button.firstChild!.textContent!==name) button.firstChild!.textContent=name
+      let small=button.querySelector('small')
+      if(!small) {small=document.createElement('small');button.append(small)}
+      if(small.textContent!==status) small.textContent=status
+      button.classList.toggle('sword-route',!!art)
+      button.classList.toggle('sword-unavailable',short || cooldown>0)
+      button.setAttribute('aria-label',name+(status?' '+status:''))
+      button.setAttribute('aria-disabled',String(!!b.outcome || short || cooldown>0))
+      // Combat evaluates availability on the simulation step, including buffered presses near cooldown expiry.
+      if(art) button.style.setProperty('--route-remain',Math.round(100*(b.sword.closing-b.elapsed)/(b.sword.closing-b.sword.opening))+'%')
+    }
+  }
   show(screen: Screen | null, quality: Quality, battle?: Battle, error?: string, run?:RankingRun, result?:Promise<number|null>, hunter:HunterId='greatsword', clear?:ClearResult, state:MenuState={}) {
     const oldGuildList=this.current==='guild'?this.panel.querySelector<HTMLElement>('.guild-list'):null
     if(oldGuildList?.dataset.scrollKey) this.guildScroll.set(oldGuildList.dataset.scrollKey,oldGuildList.scrollTop)
@@ -170,16 +210,62 @@ export class Interface {
     const tama=!!battle?.naganotama && (!screen || screen==='paused' || watching)
     this.flareStatus.hidden=!flare && !reaper && !mimic && !sniper && !tama && !tachi
     this.flareStatus.classList.toggle('tama-status',tama)
-    this.specialButton.hidden=tama
+    const tamaLayout=screen==='layout'
+    const condense=this.condenseButton
+    condense.hidden=!tama && !tamaLayout
+    this.specialButton.hidden=false
+    this.specialButton.classList.toggle('tama-tech',tama)
+    if(!tama){this.specialButton.classList.remove('branch-ready');this.specialButton.style.removeProperty('--window')}
+    if(tamaLayout)condense.innerHTML='<i>◇</i><span>凝縮</span><small></small>'
     this.write(this.dodgeButton,'回避')
     this.dodgeButton.removeAttribute('aria-label')
     this.dodgeButton.removeAttribute('aria-disabled')
     this.skillButton.classList.toggle('tama-button',tama)
+    this.scanButton.hidden=!sniper && screen!=='layout'
+    for(const button of [this.scanButton,this.specialButton,this.skillButton]){
+      button.classList.remove('sniper-chain','sniper-clock')
+      button.style.removeProperty('--cool-angle')
+    }
+    this.write(this.scanLabel,'弱点解析'); this.write(this.scanTimer,'')
     this.flareStatus.classList.toggle('sniper-status',sniper)
     this.energy.setAttribute('aria-label',tachi?'剣気':tama?'劇毒フィールド':sniper?'射撃チャージ':mimic?'召喚ポイント':reaper?'魂ゲージ':'エネルギー')
     this.hp.classList.toggle('reaper-danger',false)
-    this.skillButton.hidden=reaper
-    this.markButton.hidden=!reaper
+    this.skillButton.hidden=false
+    const edit=screen==='layout'
+    this.skillButton.dataset.control=(reaper||edit)?'deathline':'skill'
+    for(const b of [this.skillButton,this.markButton,this.specialButton]) b.classList.remove('branch-ready')
+    this.markButton.firstChild!.textContent=edit?'刻印／技':'断命の刻印'
+    this.markButton.hidden=!reaper && !edit
+    const sword=screen==='layout' || !!battle?.isGreatsword
+    this.counterButton.hidden=!sword
+    this.touch.classList.toggle('sword-controls',sword)
+    for(const button of [this.attackButton,this.skillButton,this.specialButton,this.counterButton]) {
+      button.classList.remove('sword-route','sword-unavailable')
+      button.style.removeProperty('--route-remain')
+    }
+    this.counterButton.firstChild!.textContent='反撃斬り'
+    this.counterButton.querySelector('small')!.textContent=''
+    this.counterButton.removeAttribute('aria-disabled')
+    this.focusButton.hidden=!flare && screen!=='layout'
+    this.touch.classList.remove('flare-chain')
+    this.touch.classList.toggle('flare-controls',flare)
+    this.flareStatus.classList.toggle('flare-energy',flare)
+    this.write(this.focusName,'集火弾');this.write(this.focusWait,'')
+    this.specialButton.classList.toggle('trick-charge',prankster)
+    this.scatterButton.hidden=!prankster && screen!=='layout'
+    for(const button of [this.scatterButton,this.specialButton,this.skillButton]) button.classList.remove('trick-ready')
+    this.touch.classList.toggle('tachi-controls',tachi||screen==='layout'&&!!battle?.tachi)
+    this.flightButton.hidden=!tachi && screen!=='layout'
+    for(const button of [this.attackButton,this.specialButton,this.skillButton,this.flightButton]){
+      button.classList.remove('branch-open')
+      button.style.removeProperty('--tachi-route')
+    }
+    this.leapButton.hidden=!mimic && screen!=='layout'
+    this.touch.classList.toggle('mimic-controls',mimic)
+    for(const node of [this.specialButton,this.skillButton,this.leapButton]){
+      delete node.dataset.opening;delete node.dataset.arc
+      node.style.removeProperty('--cool-arc')
+    }
     this.markButton.removeAttribute('aria-disabled')
     this.markButton.removeAttribute('aria-label')
     this.markButton.classList.remove('mark-active','mark-full')
@@ -190,21 +276,21 @@ export class Interface {
     this.specialButton.classList.remove('soul-full','blood-active')
     this.specialButton.style.removeProperty('--soul')
     this.specialButton.removeAttribute('aria-label')
-    this.skillLabel.textContent=tachi?'見切り':tama?'劇毒':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
-    this.skillButton.setAttribute('aria-label',tachi?'見切り斬り':tama?'劇毒フィールド、長押し':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
+    this.skillLabel.textContent=reaper||edit?'死線断ち':tachi?'見切り':tama?'劇毒':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火':'踏み込み'
+    this.skillButton.setAttribute('aria-label',reaper||edit?'死線断ち':tachi?'見切り斬り':tama?'劇毒フィールド、長押し':sniper?'仕切り直し':mimic?'メガネ様':prankster?'爆竹貼り':flare?'残火跳び':'踏み込み斬り')
     this.write(this.skillTimer,'')
     this.skillButton.removeAttribute('aria-disabled')
     this.attackButton.innerHTML=tachi?'三連<br>斬り':tama?'眼鏡光線<small>長押し</small>':sniper?'速射':mimic?'噛みつき':reaper?'大鎌<small>長押し吸血</small>':prankster?'パチンコ':flare?'魔弾':'斬撃'
     if(reaper) this.attackButton.setAttribute('aria-label','大鎌。長押しで魂啜り')
     else this.attackButton.removeAttribute('aria-label')
-    this.specialButton.innerHTML=tachi?'断月斬':sniper?'<span>見極め<br>ショット</span><small>長押し</small>':mimic?'大噛みつき<small>長押し</small>':reaper?'血装<small>HP 10%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
+    this.specialButton.innerHTML=tama?'<i>●</i><span>毒玉</span><small></small>':tachi?'断月斬':sniper?'<span>見極め<br>ショット</span><small>長押し</small>':mimic?'<span>大噛みつき</span><small>長押し</small>':reaper?'血装<small>HP 8%消費</small>':prankster?'デカ玉撃ち<small>長押し</small>':flare?'フレア':'溜め斬り<small>長押し</small>'
     this.cache.delete(this.specialButton)
     this.specialButton.classList.toggle('flare-button',flare)
     this.specialButton.removeAttribute('aria-disabled')
     this.skillButton.classList.remove('firecracker-armed','firecracker-ready')
     this.skillButton.classList.toggle('mimic-return',mimic)
     delete this.skillButton.dataset.technique
-    this.keyHint.textContent=tachi?'WASD 移動　 J 三連斬り／回避後に抜刀一閃　 K 断月斬　 E 見切り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':tama?'WASD 移動　 J 眼鏡光線（長押し）　 E 劇毒フィールド（長押し）　 Space 回避／毒噴き　 L ガード　 H 回復薬　 Q 照準':sniper?'WASD 移動　 J 速射　 K 見極めショット（発射後はタップで装填）　 E 仕切り直し　 Space 回避　 L ガード　 H 回復薬　 Q 照準':mimic?'WASD 移動　 J 噛みつき　 K 大噛みつき（長押し）　 E メガネ様　 Space 回避　 L ガード　 H 回復薬　 Q 照準':prankster?'WASD 移動　 J パチンコ　 K デカ玉撃ち（長押し）　 E 爆竹貼り　 Space 回避　 L ガード　 H 回復薬　 Q 照準':reaper?'WASD 移動　 J 大鎌（長押しで吸血）　 K 血装（長押しで死線断ち）　 R 断命の刻印　 Space 回避　 L ガード　 H 回復薬　 Q 照準':`WASD 移動　 J ${flare?'魔弾':'攻撃'}　 K ${flare?'フレア':'溜め'}　 E ${flare?'残火':'踏み込み'}　 Space 回避　 L ガード　 H 回復薬　 Q ロックオン`
+    this.keyHint.textContent='WASD 移動　 J 通常攻撃　 K 固有技①　 E 固有技②　 '+(flare||sniper?'F':'R')+' 固有技③　 Space 回避　 L ガード　 H 回復薬　 Q 照準'
     if (!screen || screen==='layout' || screen==='intro' || watching) return
     if (screen==='joystick') {
       this.panel.replaceChildren()
@@ -311,7 +397,7 @@ export class Interface {
     }
     const extra=state.extraHunt
     const onslaught=onslaughtQuests.find(quest=>quest.monster.id===this.data.id)
-    const selected=state.guildQuest?.hunt??onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id))!
+    const selected=state.guildQuest?.hunt??onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id)??guildStories.flatMap(story=>story.quests).find(q=>q.hunt.monster.id===this.data.id)?.hunt)!
     const event=selected?.event
     const ranked=!!selected && !extra && isRankedQuest(selected)
     const reward=event?skinReward(selected.monster.id):undefined
@@ -483,7 +569,7 @@ export class Interface {
         <div class="menu-actions">${button('back','戻る')}</div>`
       this.panel.querySelector('h2')!.focus({ preventScroll:true })
     }
-    if (screen==='help') this.closeControlsGuide=mountControlsGuide(this.panel)
+    if (screen==='help') this.closeControlsGuide=mountControlsGuide(this.panel,state.guideHunter)
     if (screen==='victory' || screen==='failure') {
       const victory=screen==='victory'
       if (victory && state.extraOffered) {
@@ -651,15 +737,47 @@ export class Interface {
       const spell=b.flare.available
       this.gauge(this.energy,energy,maxEnergy)
       this.write(this.energyValue,`${energy} / ${maxEnergy}`)
-      this.write(this.specialButton,spell?.name??'フレア')
+      const chain=b.flareChainOpen
+      this.touch.classList.toggle('flare-chain',chain)
+      if(chain)this.touch.style.setProperty('--flare-route',Math.round(100*b.flare.followupRemaining(b.elapsed))+'%')
+      this.write(this.specialButton,chain?(spell?.name.replace('フレア','速詠')??'速詠'):spell?.name??'フレア')
+      const hopName=chain?'交差残火':'残火'
+      if(this.skillLabel.textContent!==hopName)this.skillLabel.textContent=hopName
+      this.skillButton.setAttribute('aria-label',chain?'交差残火':'残火跳び')
+      this.write(this.focusName,chain?'連火弾':'集火弾')
+      const wait=Math.max(0,Math.ceil(b.flare.focusReady-b.elapsed))
+      this.write(this.focusWait,wait?wait+'秒':'')
+      this.focusButton.setAttribute('aria-disabled',String(wait>0 || !!b.outcome))
       this.specialButton.setAttribute('aria-disabled',String(!spell))
+      this.skillButton.classList.toggle('flare-route',chain&&!b.skillCooldown)
     } else if(b.tachi && this.current!=='layout'){
-      const ki=b.tachi.ki
+      const source=b.tachiSource
+      const moon=moonRoute(source),flight=flightRoute(source),ki=b.tachi.ki
+      const cooldown=Math.max(0,b.tachi.flightReady-b.elapsed)
+      this.write(this.specialButton,tachiMoves[moon].label)
+      this.write(this.flightName,tachiMoves[flight].label)
+      this.write(this.flightTimer,cooldown?Math.ceil(cooldown)+'秒':'')
+      this.flightButton.setAttribute('aria-disabled',String(cooldown>0||b.stamina<10||!!b.outcome))
+      const draw=b.tachiCanDraw
+      if(draw!==this.attackButton.classList.contains('branch-open')){
+        this.attackButton.innerHTML=draw?'抜刀一閃':'三連<br>斬り'
+      }
+      const route=(button:HTMLElement,open:boolean,fraction:number)=>{
+        button.classList.toggle('branch-open',open)
+        if(open)button.style.setProperty('--tachi-route',Math.round(100*clamp(fraction,0,1))+'%')
+      }
+      const fraction=b.tachi.action?1:(b.tachi.branchUntil-b.elapsed)/tachiFollowupGrace
+      route(this.attackButton,draw,(b.tachi.drawUntil-b.elapsed)/tachiDodgeGrace)
+      route(this.specialButton,moon!=='Moon'&&ki>=60,fraction)
+      route(this.flightButton,(flight!=='Leap'||source==='DrawCut')&&!cooldown&&b.stamina>=10,fraction)
+      route(this.skillButton,!!source?.startsWith('Slash')&&!b.skillCooldown&&b.stamina>=15,fraction)
       this.gauge(this.energy,ki,100);this.write(this.energyValue,`剣気 ${ki} / 100`)
       this.specialButton.classList.toggle('tachi-ready',ki>=60)
       this.flareStatus.classList.toggle('tachi-charged',ki>=60)
       this.specialButton.setAttribute('aria-disabled',String(ki<60 || !!b.outcome))
     } else if(b.naganotama && this.current!=='layout') {
+      this.tamaButton(b,'charge',this.specialButton)
+      this.tamaButton(b,'condense',this.condenseButton)
       const left=b.tamaFieldSeconds
       const next=b.tamaFieldCooldown
       const fatigue=b.tamaFatigue
@@ -671,26 +789,41 @@ export class Interface {
     } else if(b.sniper && this.current!=='layout') {
       const ratio=b.sniperCharge
       const distance=b.sniperDistance
-      const scale=sniperDistanceScale(distance)
+      const scale=b.sniperPowerScale
       const range=scale>=1?'適正距離':'威力 '+Math.round(scale*100)+'%'
       const reloading=b.sniperReloading
       const empty=b.sniperNeedsReload
       const wait=b.sniperReload
-      const accuracy=ratio>=1?'必中':'命中 '+Math.floor(sniperShot(ratio).chance*100)+'%'
+      const accuracy=ratio>=1?'必中':'命中 '+Math.floor(b.sniperHitChance*100+1e-8)+'%'
       const settling=wait>0?` · 次弾まで ${wait.toFixed(1)}秒`:''
       this.gauge(this.energy,reloading?b.sniperReloadProgress:ratio,1)
-      this.write(this.energyValue,reloading?`装填中 · 行動不可${settling}`:
+      const mark=b.scannedTarget
+      const scanNote=mark?` · 解析 ${mark.data.name} ${Math.ceil(b.scanRemaining)}秒`:''
+      this.write(this.energyValue,(reloading?`装填中 · 行動不可${settling}`:
         empty?`弾切れ · タップで装填${settling}`:
         b.playerState==='charge'||ratio>0?`${b.playerState==='charge'?'溜め':'保持'} ${Math.round(ratio*100)}% · ${accuracy} · ${range}`:
-        wait?`装填済み${settling} · ${range}`:`${distance.toFixed(1)}m · ${range}`)
-      const label=reloading?'loading':empty?'empty':'shot'
-      if(this.specialButton.dataset.sniperLabel!==label || !this.specialButton.firstElementChild) {
-        this.specialButton.dataset.sniperLabel=label
-        this.specialButton.innerHTML=reloading?'<span>装填中</span><small>行動不可</small>':
-          empty?'<span>装填</span><small>タップ</small>':'<span>見極め<br>ショット</span><small>長押し</small>'
-      }
+        wait?`装填済み${settling} · ${range}`:`${distance.toFixed(1)}m · ${range} · ${accuracy}`)+scanNote)
+      const chain=b.sniperChain
+      const aim=chain==='quick'?'連携照準':chain==='step'?'再照準':chain==='scan'&&mark===b.aimedMonster?'解析照準':'見極めショット'
+      const shift=chain==='quick'?'反動ステップ':chain==='dodge'?'回避離脱':'仕切り直し'
+      const scan=chain==='quick'?'観測弾':chain==='dodge'?'回避観測':'弱点解析'
+      const aimReady=!empty && !wait && b.stamina>=24
+      const stepReady=!b.skillCooldown && b.stamina>=14
+      const scanReady=!b.scanCooldown && b.stamina>=8
+      this.specialButton.classList.toggle('sniper-chain',aimReady && aim!=='見極めショット')
+      this.skillButton.classList.toggle('sniper-chain',stepReady && shift!=='仕切り直し')
+      this.scanButton.classList.toggle('sniper-chain',scanReady && scan!=='弱点解析')
+      this.write(this.specialButton.querySelector('span')!,reloading?'装填中':empty?'装填':aimReady?aim:'見極めショット')
+      this.write(this.specialButton.querySelector('small')!,reloading?'行動不可':empty?'タップ':'長押し')
+      this.skillLabel.textContent=stepReady?shift:'仕切り直し'
+      this.write(this.scanLabel,scanReady?scan:'弱点解析')
+      this.write(this.scanTimer,b.scanCooldown?Math.ceil(b.scanCooldown)+'秒':'')
+      this.sniperClock(this.skillButton,b.skillCooldown,15)
+      this.sniperClock(this.scanButton,b.scanCooldown,12)
+      this.scanButton.setAttribute('aria-disabled',String(!scanReady || reloading || b.drinking || !!b.outcome))
       this.specialButton.setAttribute('aria-disabled',String(reloading || !empty && wait>0 || !!b.outcome))
-      this.specialButton.setAttribute('aria-label',reloading?'装填中、行動不可':empty?'見極めショット、タップで装填':`見極めショット。適正距離 ${sniperConfig.idealMin}〜${sniperConfig.idealMax}m`)
+      this.specialButton.setAttribute('aria-label',reloading?'装填中':empty?'タップで装填':aim)
+      this.skillButton.setAttribute('aria-label',stepReady?shift:'仕切り直し')
     } else if(b.reaper && this.current!=='layout') {
       const reaper=b.reaper
       const ratio=b.hp/b.weapon.hp
@@ -709,21 +842,68 @@ export class Interface {
       this.hp.classList.toggle('reaper-danger',ratio<=.25)
       this.gauge(this.energy,reaper.soul,maxSoul)
       this.write(this.energyValue,`魂 ${reaper.soul}%${power?'　攻撃 +'+power+'%':''}`)
-      const label=ready?'長押し 死線断ち':blood?`残り${Math.ceil(reaper.bloodUntil-b.elapsed)}秒`:ratio<=bloodCost?'HP不足':'HP 10%消費'
-      this.specialButton.querySelector('small')!.textContent=label
+      const label=blood?`残り${Math.ceil(reaper.bloodUntil-b.elapsed)}秒`:ratio<=bloodCost?'HP不足':'HP 10%消費'
+      this.write(this.specialButton.querySelector('small')!,label)
+      const ring=Math.round(100*b.reaperWindow())+'%'
+      for(const [id,node,normal] of [
+        ['mark',this.markButton,mark?'刻印回収':'断命の刻印'],
+        ['skill',this.skillButton,'死線断ち'],
+        ['blood',this.specialButton,'血装'],
+      ] as const) {
+        const intent=b.reaperIntent(id)
+        const name=intent?branches[intent.branch].label:normal
+        if(node.firstChild!.textContent!==name) node.firstChild!.textContent=name
+        node.classList.toggle('branch-ready',!!intent)
+        if(intent) node.style.setProperty('--branch-ring',ring)
+        if(id!=='blood') node.setAttribute('aria-label',name+'、'+(id==='mark'?markLabel:ready?'発動可能':'魂不足'))
+      }
+      this.write(this.skillTimer,ready?'魂 100':'魂不足')
+      this.skillButton.setAttribute('aria-disabled',String(!ready||!!b.outcome||b.drinking))
       this.specialButton.classList.toggle('soul-full',ready)
       this.specialButton.classList.toggle('blood-active',blood)
       this.specialButton.style.setProperty('--soul',`${reaper.soul}%`)
-      this.specialButton.setAttribute('aria-label',`血装、${label}。魂 ${reaper.soul}%`)
+      this.specialButton.setAttribute('aria-label',`${this.specialButton.firstChild!.textContent}、${label}。魂 ${reaper.soul}%`)
     }
-    if(this.current!=='layout') {
+    if(this.current!=='layout' && !b.reaper) {
       const cooldown=Math.ceil(b.skillCooldown)
+      if(b.prankster) {
+        const kit=b.prankster, context=kit.context(b.elapsed)
+        const cd=Math.max(0,kit.readyAt-b.elapsed)
+        const charge=context==='plant'?'デカ玉起爆':context==='shot'?'早引きデカ玉':'デカ玉撃ち'
+        const plant=kit.perfectUntil>b.elapsed?'強化爆竹貼り':context==='shot'?'横入り爆竹':'爆竹貼り'
+        const third=shotMoves[kit.third(b.elapsed)].label
+        const usable=!b.outcome && !b.drinking && !b.guardBroken
+        if(this.specialButton.firstChild?.textContent!==charge) this.specialButton.firstChild!.textContent=charge
+        if(this.skillLabel.textContent!==plant) this.skillLabel.textContent=plant
+        this.skillButton.setAttribute('aria-label',plant)
+        this.write(this.scatterName,third)
+        this.write(this.scatterTime,cd>0?cd.toFixed(1)+'秒':'')
+        this.scatterButton.style.setProperty('--scatter-fill',Math.ceil(cd*72)+'deg')
+        this.scatterButton.setAttribute('aria-disabled',String(!usable || cd>0 || b.stamina<8))
+        this.scatterButton.classList.toggle('trick-ready',usable && context!=='free' && !cd && b.stamina>=8)
+        this.specialButton.classList.toggle('trick-ready',usable && charge!=='デカ玉撃ち' && b.stamina>=12)
+        this.skillButton.classList.toggle('trick-ready',usable && plant!=='爆竹貼り' && !kit.mark && !cooldown)
+      }
       const bomb=b.prankster?.mark
       const perfect=(b.prankster?.perfectUntil??0)>b.elapsed
       const mimic=b.mimic
       const next=mimic?megane[mimic.nextColor]:undefined
-      const mimicLabel=mimic && next? cooldown?cooldown+'秒':`${next.label} · 残${mimic.remainingInVolley(b.elapsed)}`:''
+      const mimicLabel=mimic && next? cooldown?cooldown+'秒':!mimic.points?'PT不足':`${next.label} · 残${mimic.remainingInVolley(b.elapsed)}`:''
       if(mimic && next) {
+        const opening=b.mimicOpening
+        const leap=routeLeap(opening),cast=routeCast(opening)
+        const remaining=Math.max(0,mimic.leapReadyAt-b.elapsed)
+        const cost=opening==='bite'?8:12
+        this.write(this.specialButton.firstElementChild as HTMLElement,opening==='bite'?'連続噛み':'大噛みつき')
+        this.write(this.specialButton.lastElementChild as HTMLElement,b.stamina<cost?'ST不足':opening==='bite'?'短押し':'長押し')
+        this.specialButton.setAttribute('aria-disabled',String(b.stamina<cost))
+        if(this.skillLabel.nodeValue!==spec[cast].label)this.skillLabel.nodeValue=spec[cast].label
+        this.write(this.leapButton.firstElementChild as HTMLElement,spec[leap].label)
+        this.write(this.leapButton.lastElementChild as HTMLElement,remaining?Math.ceil(remaining)+'秒':b.stamina<spec[leap].cost?'ST不足':'')
+        this.leapButton.setAttribute('aria-disabled',String(remaining>0 || b.stamina<spec[leap].cost))
+        this.mimicRing(this.specialButton,opening==='bite' && b.stamina>=cost?opening:'',0)
+        this.mimicRing(this.skillButton,cast!=='cast' && mimic.canSummon(b.elapsed)?opening:'',mimic.cooldown(b.elapsed)/8)
+        this.mimicRing(this.leapButton,leap!=='leap' && !remaining && b.stamina>=spec[leap].cost?opening:'',remaining/7)
         this.gauge(this.energy,mimic.points,mimicMaxPoints)
         this.write(this.energyValue,`召喚 ${mimic.points}/${mimicMaxPoints} · 次 ${next.label}`)
       }
@@ -734,11 +914,13 @@ export class Interface {
       this.skillButton.setAttribute('aria-disabled',String(!!bomb || cooldown>0 || !!b.outcome ||
         b.naganotama && !b.tamaFieldFollowing && (!!b.tamaFieldCooldown || !!b.tamaFatigue) ||
         !!mimic && !mimic.canSummon(b.elapsed)))
-      if(b.mimic && this.skillButton.dataset.technique!==mimicLabel) {
-        this.skillButton.dataset.technique=mimicLabel
-        this.skillButton.setAttribute('aria-label',`メガネ様、${next?.effect??''}、${mimicLabel}`)
+      const technique=mimic?spec[routeCast(b.mimicOpening)].label+mimicLabel:''
+      if(mimic && this.skillButton.dataset.technique!==technique) {
+        this.skillButton.dataset.technique=technique
+        this.skillButton.setAttribute('aria-label',`${spec[routeCast(b.mimicOpening)].label}、${next?.effect??''}、${mimicLabel}`)
       }
     }
+    if(b.isGreatsword && this.current!=='layout') this.swordButtons(b)
     this.gauge(this.bossHp,primary.hp,primary.max)
     const attention=b.attentionLevel
     this.attention.hidden=attention===undefined || this.current==='layout'
@@ -831,12 +1013,34 @@ export class Interface {
     this.banner.hidden=this.current==='layout' || b.elapsed>2.1 || b.outcome!==null
     this.write(this.banner,'クエスト開始')
   }
+  private tamaButton(b:Battle,slot:TamaButton,button:HTMLButtonElement){
+    const id=b.tamaOption(slot), art=arts[id], cooldown=b.tamaCooldown(slot)
+    const unavailable=cooldown>0 || b.stamina<tamaSlots[slot].cost || !!b.tamaFatigue || !!b.outcome
+    const ring=b.tamaWindow(id)
+    this.write(button.querySelector('i')!,art.icon)
+    this.write(button.querySelector('span')!,art.short)
+    this.write(button.querySelector('small')!,cooldown?Math.ceil(cooldown)+'秒':b.stamina<tamaSlots[slot].cost?'ST不足':'')
+    button.classList.toggle('branch-ready',ring>0 && !unavailable)
+    button.style.setProperty('--window',Math.round(ring*100)+'%')
+    button.setAttribute('aria-label',art.label)
+    button.setAttribute('aria-disabled',String(unavailable))
+  }
   private gauge(el: HTMLElement,value: number,max: number) {
     const formatted=`${value}/${max}`
     if(this.cache.get(el)===formatted) return
     this.cache.set(el,formatted)
     el.style.setProperty('--value',String(clamp(value/max,0,1)))
     el.setAttribute('aria-valuemin','0'); el.setAttribute('aria-valuemax',String(max)); el.setAttribute('aria-valuenow',String(value))
+  }
+  private mimicRing(node:HTMLElement,opening:string|undefined,cool:number) {
+    const value=opening??''
+    if(node.dataset.opening!==value)node.dataset.opening=value
+    const arc=String(Math.ceil(cool*36)*10)
+    if(node.dataset.arc!==arc){node.dataset.arc=arc;node.style.setProperty('--cool-arc',arc+'deg')}
+  }
+  private sniperClock(button:HTMLElement,remaining:number,total:number) {
+    button.classList.toggle('sniper-clock',remaining>0)
+    if(remaining>0)button.style.setProperty('--cool-angle',Math.round(360*remaining/total)+'deg')
   }
   private write(el: HTMLElement,text: string) {
     if(el.textContent!==text) el.textContent=text

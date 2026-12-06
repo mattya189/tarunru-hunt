@@ -4,6 +4,8 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { gunzip } from 'three/addons/libs/fflate.module.js'
 import { createPotionBottle, healingPotion, posePotion, potionSip } from '../potion'
 
+import { flareMotions } from './motion'
+
 const modelParts=9
 export function darkFlareMaterial(original:MeshStandardMaterial){
   const m=original.clone()
@@ -15,10 +17,13 @@ export function darkFlareMaterial(original:MeshStandardMaterial){
 
 export class FlareModel {
   readonly root = new Group()
+  readonly otherHand:Object3D
   readonly hand: Object3D
   private mixer: AnimationMixer
   private actions = new Map<string,AnimationAction>()
   private current?: AnimationAction
+  private linkingWalk=false
+  private afterShot:AnimationAction
   private potion = createPotionBottle()
   private potionHand = new Vector3()
   private potionMouth = new Vector3()
@@ -26,7 +31,14 @@ export class FlareModel {
   private mouth: Object3D
   private skinMaterials: {mesh:Mesh;normal:Mesh['material'];dark?:Mesh['material']}[]=[]
 
-  static async load() { return new FlareModel(await this.loadAsset()) }
+  static async load(mobile=false) {
+    if(mobile){
+      const url=import.meta.env.BASE_URL+'models/flare/mobile.glb'
+      const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+      return new FlareModel(await loader.loadAsync(url))
+    }
+    return new FlareModel(await this.loadAsset())
+  }
 
   static async loadAsset() {
     const base=import.meta.env.BASE_URL+'models/flare/'
@@ -59,11 +71,15 @@ export class FlareModel {
     this.root.scale.setScalar(2.1/height)
     asset.scene.position.y=-bounds.min.y
     this.hand=asset.scene.getObjectByName('hand1') ?? asset.scene
+    this.otherHand=asset.scene.getObjectByName('hand-1') ?? this.hand
     this.wrist=asset.scene.getObjectByName('Wrist_1')!
     this.mouth=asset.scene.getObjectByName('mouth')!
     this.root.add(this.potion)
     this.mixer=new AnimationMixer(asset.scene)
-    for(const clip of asset.animations) this.actions.set(clip.name,this.mixer.clipAction(clip))
+    for(const clip of [...asset.animations,...flareMotions(asset.scene)]) this.actions.set(clip.name,this.mixer.clipAction(clip))
+    const bolt=this.actions.get('EnergyShot')!.getClip()
+    const upper=bolt.tracks.filter(track=>/^(torso|head|arm|forearm|Wrist_)/.test(track.name))
+    this.afterShot=this.mixer.clipAction(new AnimationClip('BoltFollowThrough',bolt.duration,upper))
     const drink=this.drinkClip(asset.scene)
     this.actions.set(drink.name,this.mixer.clipAction(drink))
   }
@@ -96,7 +112,7 @@ export class FlareModel {
   }
 
   reset() {
-    this.mixer.stopAllAction()
+    this.linkingWalk=false;this.mixer.stopAllAction()
     this.current=undefined
     this.pose('Idle',0)
   }
@@ -112,20 +128,39 @@ export class FlareModel {
     posePotion(this.potion,this.potionHand,this.potionMouth,potionSip(time))
   }
 
-  pose(name:string,dt:number,time?:number) {
+  followBolt(walking:boolean,dt:number) {
+    if(!walking){this.pose('EnergyShot',dt,.50);return false}
+    if(!this.linkingWalk)this.afterShot.reset().setEffectiveWeight(.64).play()
+    this.linkingWalk=true
+    this.afterShot.paused=true;this.afterShot.time=.44
+    return this.pose('Run',dt,undefined,true)
+  }
+  pose(name:string,dt:number,time?:number,follow=false) {
+    if(!follow && this.linkingWalk){this.afterShot.fadeOut(.085);this.linkingWalk=false}
     if(name!=='Drink') this.hidePotion()
     const next=this.actions.get(name)!
-    if(next!==this.current || time===0) {
-      this.current?.stop()
-      this.current=next.reset().play()
+    if(next!==this.current || time===0 && next.time>0) {
+      const previous=this.current
+      this.current=next.reset().setEffectiveWeight(1).play()
+      if(previous && previous!==next) {
+        if(dt>0){
+          previous.paused=true
+          previous.crossFadeTo(next,.085,false)
+        }else{
+          // Absolute-time poses (especially potion recovery) have no blend clock.
+          // Leaving one weighted would pull the next shot away from its muzzle.
+          previous.stop()
+        }
+      }
       if(name!=='Idle' && name!=='Run' && name!=='Guard') {
         next.setLoop(LoopOnce,1)
         next.clampWhenFinished=true
       }
     }
+    next.paused=time!==undefined
     if(time!==undefined) next.time=Math.min(time,next.getClip().duration)
     const before=next.time
-    this.mixer.update(time===undefined?dt:0)
+    this.mixer.update(dt)
     const duration=next.getClip().duration
     return name==='Run' && Math.floor(before * 2 / duration + .18) !== Math.floor(next.time * 2 / duration + .18)
   }

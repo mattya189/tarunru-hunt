@@ -1,7 +1,13 @@
+import { SwordAnimation } from './greatsword/poses'
+import type { SwordPose } from './greatsword/combat'
+import { Quaternion } from 'three'
+import { ReaperPose } from './reaper/pose'
+import type { Branch } from './reaper/combat'
 import { TachiModel } from './tachi/model'
 import { NaganotamaModel } from './naganotama/visuals'
-import { SniperModel } from './sniper/model'
+import { SniperModel, type RifleMotion } from './sniper/model'
 import { MimicModel } from './mimic/model'
+import { TrickMotion } from './prankster/motion'
 import { PranksterModel } from './prankster/model'
 import { BoxGeometry, CylinderGeometry, DodecahedronGeometry, ExtrudeGeometry, Group, Mesh, MeshStandardMaterial, Object3D, Shape, Vector3 } from 'three'
 import { HunterCostume } from './hunter-costume'
@@ -35,21 +41,47 @@ export class HunterModel {
   private hand = new Vector3()
   private shoulder = new Vector3()
   private dir = new Vector3()
+  private readonly swordAnimation=new SwordAnimation()
+  private lastSwordPose?:SwordPose
+  private blendTime=0
+  private readonly blendGrip=new Vector3()
+  private blendJoints:{joint:Object3D;from:Quaternion}[]=[]
   private stride = 0
   private readonly standardMeshes:Mesh[]=[]
   private readonly costumes=new Map<string,HunterCostume>()
   private costume?:HunterCostume
   private reaper?:ReaperModel
-  private mimic?:MimicModel
+  mimic?:MimicModel
   private pranksterModel?:PranksterModel
   private prankster=false
+  private readonly trick=new TrickMotion()
+  setTrickPose(...args:Parameters<TrickMotion['sample']>) { this.trick.sample(...args) }
+  lightPrankster(amount:number) { this.pranksterModel?.illuminate(amount) }
+  pranksterEcho(root:Group) { this.pranksterModel?.afterimage(root) }
+  pranksterMuzzle(out:Vector3) { return this.weapon.localToWorld(out.set(0,.30,.015)) }
+  carryPranksterFirecracker(marker:Group) {
+    const hand=this.arms[0].group
+    if(marker.parent===hand) return
+    hand.add(marker)
+    marker.position.set(0,-.345,.045)
+  }
   private naganotama?:NaganotamaModel
   private sniper=false
+  private rifleMotion:RifleMotion='idle'
+  private rifleTime=0
+  sniperPitch=0
+  private riflePower=0
+  setSniperMotion(motion:RifleMotion,time:number,power:number) {
+    this.rifleMotion=motion; this.rifleTime=time; this.riflePower=power
+  }
+  cancelSniperMotion() {this.setSniperMotion('idle',0,0)}
   private rifle?:Group
   private sniperModel?:SniperModel
   private sniperModelLoad?:Promise<void>
   private rifleTip=new Object3D()
   private readonly pranksterHand=new Vector3()
+  reaperBranch?:Branch
+  private scythePose?:ReaperPose
   reaperBlood=false
   private readonly costumeRig={
     posture:this.posture,torso:this.torso,head:this.head,weapon:this.weapon,
@@ -164,12 +196,16 @@ export class HunterModel {
     this.reaper?.detach()
     this.reaper=model
     model?.attach(this.costumeRig)
+    this.scythePose=model?new ReaperPose(this.costumeRig):undefined
+    this.reaperBranch=undefined
+    this.secondGrip.position.y=-.12
     this.reaperBlood=false
     this.syncStandardMeshes()
   }
 
   equipPrankster(active:boolean) {
     if(this.prankster===active) return
+    this.trick.move=undefined; this.trick.blend=0
     this.prankster=active
     if(active) this.pranksterModel??=new PranksterModel(this.costumeRig)
     this.pranksterModel?.show(active)
@@ -208,6 +244,7 @@ export class HunterModel {
   }
 
   equipSniper(active:boolean) {
+    this.cancelSniperMotion()
     this.sniper=active
     if(active && !this.rifle && !this.sniperModel) {
       const rifle=this.rifle=new Group()
@@ -247,6 +284,7 @@ export class HunterModel {
     }
     if(this.naganotama) this.naganotama.root.visible=active
   }
+  tamaQuality(limit:number){if(this.naganotama)this.naganotama.budget=limit}
   poseNaganotama(...args:Parameters<NaganotamaModel['pose']>) { this.naganotama?.pose(...args) }
 
   showSword(visible:boolean) { this.posture.visible=visible }
@@ -258,8 +296,15 @@ export class HunterModel {
 
   hidePotion() { this.potion.visible=false }
 
-  pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false, reloading=false) {
+  pose(state: HunterPose, p: number, dt: number, combo: number, moving: number, dodgeBack = false, planting=false, reloading=false, art?:SwordPose, side=1) {
     if(this.mimic?.root.visible) return this.mimic.pose(state,p,dt,moving)
+    if(art!==this.lastSwordPose) {
+      if(!this.blendJoints.length) this.blendJoints=[this.weapon,this.torso,this.head,...this.thighs,...this.shins].map(joint=>({joint,from:new Quaternion()}))
+      this.blendGrip.copy(this.weapon.position)
+      for(const {from,joint} of this.blendJoints) from.copy(joint.quaternion)
+      this.blendTime=.085
+      this.lastSwordPose=art
+    }
     const lastStep=Math.floor((this.stride + Math.PI*.5) / Math.PI)
     this.stride += dt * (this.prankster?14.3:11.3)
     const run = state === 'run' ? moving : 0
@@ -347,24 +392,104 @@ export class HunterModel {
       bank=state==='idle' ? -.23 : -.32
       wx=.32; wz=.33
     }
+    const trick=this.trick
+    const active=this.prankster && trick.move!==undefined
+    trick.blend=clamp(trick.blend+(active?1:-1)*dt/.075,0,1)
+    const w=this.prankster? smooth(trick.blend):0
+    if(w>0) {
+      wx=mix(wx,.29+trick.bank*.16,w); wy=mix(wy,1.41-trick.bend*.14,w)
+      wz=mix(wz,.61+.065*trick.draw-.20*trick.kick,w)
+      pitch=mix(pitch,-.04-.16*trick.kick,w); bank=mix(bank,-.10+trick.bank,w)
+      this.posture.position.y+=(trick.lift-trick.bend*.35)*w
+      this.torso.rotation.set(mix(this.torso.rotation.x,.08+trick.bend*.38-trick.kick*.27,w),
+        mix(this.torso.rotation.y,-.25+trick.twist,w),trick.bank*w)
+      this.thighs[0].rotation.x+=w*(-trick.bend+trick.stride)
+      this.thighs[1].rotation.x+=w*(-trick.bend-trick.stride)
+      this.shins[0].rotation.x+=w*(trick.bend*1.55+Math.max(0,-trick.stride))
+      this.shins[1].rotation.x+=w*(trick.bend*1.55+Math.max(0,trick.stride))
+      this.head.rotation.y-=w*trick.twist*.6
+      wz-=trick.seat*w
+    }
+    const motion=this.rifleMotion, t=this.rifleTime, q=this.riflePower
+    const focus=motion==='linked'||motion==='reaim'||motion==='focus'
+    const scan=motion==='scan'||motion==='observe'||motion==='evadeScan'
+    const travel=motion==='escape'||motion==='step'||motion==='recoil'
+    const afterFire=motion==='fire'?t:motion==='recoil'?t-.08:motion==='observe'?t-.13:-1
+    const kick=afterFire<0?0:Math.exp(-afterFire*12)*(motion==='fire'?.35+.75*q:.51)
+    const working=this.sniper && (focus||scan||travel||motion==='fire')
+    const planted=this.sniper && (working||reloading||state==='idle'||state==='guard')
+    if(working){
+      const breath=Math.sin(this.stride*.54)*.014*(focus?1-q:0)
+      const landing=motion==='reaim'?Math.exp(-t*9):travel?Math.sin(Math.PI*p):0
+      wx=.235; wy=1.51+breath-kick*.045; wz=.43-kick*.145
+      pitch=clamp(this.sniperPitch,-.52,.52)-kick*.29+breath; bank=-.055-kick*.065
+      const turn=(motion==='reaim'?Math.exp(-t*7):0)
+      this.torso.rotation.set(.095+.055*q-.27*kick+.11*landing,-.21+.16*turn,.05*landing)
+      this.head.rotation.set(.045-.13*kick,.11-.09*turn,-.055)
+      for(let i=0;i<2;i++){
+        const bend=.16+.12*q+.30*landing+(i?.25:.14)*kick
+        this.thighs[i].rotation.x=-bend+(i?.06:-.06)
+        this.shins[i].rotation.x=2*bend
+      }
+    }
+    if(this.sniper && this.sniperModel) {
+      this.sniperModel.blendBody(dt,kick>.45?42:22)
+    }
+    if(planted){
+      let floor=Infinity
+      for(let i=0;i<2;i++){
+        const hip=this.thighs[i].rotation.x, shin=this.shins[i].rotation.x
+        floor=Math.min(floor,1.05-.47*Math.cos(hip)-.29*Math.cos(hip+shin)-.297)
+      }
+      this.posture.position.y=-floor
+    }
     if(this.reaper && state==='swing') {
       const sweep=p<1?smooth(p):p<2?1-2*smooth(p-1):-1+smooth(p-2)
       this.weapon.rotation.set(pitch,sweep*.62,bank,'YXZ')
     } else this.weapon.rotation.set(pitch,0,bank,'YXZ')
-    if(this.reaper) this.reaper.pose(dt,run,state==='swing'&&p>1&&p<2?Math.sin((p-1)*Math.PI):0,this.reaperBlood)
     this.weapon.position.set(wx,wy,wz)
+    if(art) {
+      const a=this.swordAnimation
+      a.sample(art,p,side)
+      this.weapon.quaternion.copy(a.rotation);this.weapon.position.copy(a.grip)
+      this.torso.rotation.set(a.bend,a.twist,-.12*a.twist)
+      this.head.rotation.set(-.45*a.bend,-.43*a.twist,0)
+      const lead=side<0?0:1
+      this.thighs[lead].rotation.x=-a.knee;this.shins[lead].rotation.x=.92*a.knee
+      this.thighs[1-lead].rotation.x=.36*a.knee;this.shins[1-lead].rotation.x=.29*a.knee
+      this.posture.position.y-=.11*a.knee
+    }
+    if(this.blendTime>0) {
+      this.blendTime=Math.max(0,this.blendTime-dt)
+      const weight=smooth(this.blendTime/.085)
+      this.weapon.position.lerp(this.blendGrip,weight)
+      for(const {joint,from} of this.blendJoints) joint.quaternion.slerp(from,weight)
+    }
+    if(this.reaper && this.scythePose) {
+      const branch=state==='swing'?this.reaperBranch:undefined
+      this.secondGrip.position.y=-.12+this.scythePose.apply(branch,p,dt)
+      this.reaper.pose(dt,run,state==='swing'&&p>1&&p<2?Math.sin((p-1)*Math.PI):0,this.reaperBlood,this.torso.rotation.y,branch==='pin')
+    }
+    if(this.sniper)this.sniperModel?.blendWeapon(this.weapon,dt,kick>.4?65:26)
     this.posture.updateMatrixWorld(true)
     this.placeArm(1,this.grip,false)
     let leftHand=state==='drink'?this.potionHand:undefined
-    if(this.sniper && reloading) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.set(-.08,-.12,.15)))
-    if(this.sniper && aiming) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.set(0,-.08,.37)))
+    if(this.reaperBranch==='bloodArc' && state==='swing' && p<.82) {
+      const grip=this.torso.worldToLocal(this.secondGrip.getWorldPosition(this.hand))
+      leftHand=grip.lerp(this.potionHand.set(-.16,.28,.27),Math.sin(Math.PI*p/.82))
+    }
+    if(this.sniper && reloading) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.set(-.06,-.12-.20*Math.sin(Math.PI*p),.15)))
+    if(this.sniper && (aiming||working)) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.set(0,-.08,.37)))
     if(this.prankster) {
       const draw=state==='charge'?p : aiming && p<1 ? p*.65:0
-      const pouch=this.pranksterModel!.draw(draw)
-      if(aiming) leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.copy(pouch)))
+      const pouch=this.pranksterModel!.draw(mix(draw,trick.draw,w),w*trick.pack,dt)
+      if(aiming || w>0) {
+        leftHand=this.torso.worldToLocal(this.weapon.localToWorld(this.pranksterHand.copy(pouch)))
+        leftHand.lerp(trick.waist,trick.load*w).lerp(trick.palm,trick.reach*w)
+      }
     }
     this.placeArm(0,this.secondGrip,state === 'run' || state === 'idle' || state === 'dodge',leftHand)
-    if(this.sniper) this.sniperModel?.pose(this.stride,run,aiming ? .8 : 0)
+    if(this.sniper) this.sniperModel?.pose(this.stride,run,motion,t,q,dt,kick,this.thighs,this.shins,planted)
     this.costume?.pose(this.costumeRig)
     return run > .18 && lastStep !== Math.floor((this.stride + Math.PI*.5) / Math.PI)
   }

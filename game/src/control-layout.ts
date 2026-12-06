@@ -5,8 +5,8 @@ import { maxTargetSlots } from './target-controls'
 import type { JoystickPreferences } from './joystick-settings'
 
 const labels = {
-  attack: '斬撃', charge: '溜め斬り／フレア／血装', skill: '踏み込み／残火／断命の刻印',
-  guard: 'ガード', dodge: '回避', potion: '回復薬', lock: '照準', pause: '一時停止',
+  analyze:'弱点解析（スナイパー）', condense:'毒素凝縮（長野玉）', deathline:'死神の死線断ち', attack:'斬撃', charge:'溜め斬り／フレア／血装', skill:'固有技',
+  counter:'反撃斬り（大剣）', focus:'集火弾（フレア）', leap:'飛び噛み（ミミック）', scatter:'ばら撒き弾（スケベなガキ）', flight:'太刀・飛翔斬り', guard:'ガード', dodge:'回避', potion:'回復薬', lock:'照準', pause:'一時停止',
 }
 type Control = keyof typeof labels
 const controls = Object.keys(labels) as Control[]
@@ -43,7 +43,10 @@ export class ControlLayout {
   private readonly select = this.editor.querySelector<HTMLSelectElement>('#control-item')!
   private readonly range = this.editor.querySelector<HTMLInputElement>('#control-size')!
   private readonly output = this.editor.querySelector<HTMLOutputElement>('output')!
-  private readonly elements = new Map(controls.map(id => [id, this.surface.querySelectorAll<HTMLElement>(`[data-control="${id}"]`)]))
+  private elements = new Map<Control,HTMLElement[]>()
+  private syncElements() {
+    for(const id of controls) this.elements.set(id,Array.from(this.surface.querySelectorAll<HTMLElement>(`[data-control="${id}"]`)))
+  }
   private readonly game = document.querySelector<HTMLElement>('#game')!
   private orientation: Orientation = 'portrait'
   private saved = { portrait: readLayout('portrait'), landscape: readLayout('landscape') }
@@ -57,7 +60,13 @@ export class ControlLayout {
     this.select.addEventListener('change', () => this.selectControl(this.select.value as Control))
     this.range.addEventListener('input', () => {
       const scale = this.range.valueAsNumber / 100
-      this.change({ ...this.placement(this.selected, this.dimensions()), scale })
+      const screen=this.dimensions(), center=this.centers.get(this.selected)
+      const choice=this.placement(this.selected,screen)
+      this.change(center?{x:center.x/screen.width,y:center.y/screen.height,scale}:{...choice,scale})
+      if(this.selected==='flight'){
+        const flight=this.buttonPlacements(screen,maxTargetSlots,true).find(item=>item.id==='flight')
+        if(flight)this.change({x:flight.x/screen.width,y:flight.y/screen.height,scale})
+      }
     })
     this.bindButton('layout-panel-side', () => this.placePanel(this.editor.dataset.edge === 'top' ? 'bottom' : 'top'))
     this.bindButton('layout-panel-toggle', () => {
@@ -136,6 +145,7 @@ export class ControlLayout {
   refresh() {
     const screen = this.dimensions()
     if (!screen.width || !screen.height || this.surface.hidden) return
+    this.syncElements()
     const targetCount = Math.max(1, this.elements.get('lock')![0].childElementCount)
     const placements = this.buttonPlacements(screen, targetCount)
     for (const { id, x, y, size } of placements) {
@@ -165,12 +175,13 @@ export class ControlLayout {
   private joystickGeometry(screen: Dimensions, placements: ButtonPlacement[]) {
     return {
       base: this.baseSize('stick', screen.gameWidth),
-      surface: { width: screen.width, height: screen.height, buttons: placements.flatMap(button => button.boxes) },
+      surface: { width: screen.width, height: screen.height, buttons: placements.filter(button => button.id!=='scatter' || !this.elements.get('scatter')![0].hidden).flatMap(button => button.boxes) },
     }
   }
 
-  private buttonPlacements(screen: Dimensions, targetCount: number): ButtonPlacement[] {
-    return controls.map(id => {
+  private buttonPlacements(screen: Dimensions, targetCount: number, fitFlight=false): ButtonPlacement[] {
+    const extras=new Set<Control>(['flight','counter','focus','deathline','leap','analyze','condense','scatter'])
+    const placements=controls.filter(id=>this.elements.get(id)?.length && (!extras.has(id)||!!this.draft||!this.elements.get(id)![0].hidden)).map(id => {
       const choice = this.placement(id, screen)
       const count = id === 'lock' ? clamp(targetCount,1,maxTargetSlots) : 1
       const gap = 6
@@ -185,6 +196,24 @@ export class ControlLayout {
       })
       return { id, x, y, size, boxes }
     })
+    for(const slot of placements) {
+      if(!extras.has(slot.id) || (this.draft??this.saved)[this.orientation][slot.id] && !(fitFlight&&slot.id==='flight'))continue
+      const r=slot.size/2, others=placements.filter(p=>p!==slot).flatMap(p=>p.boxes)
+      const clear=(x:number,y:number)=>others.every(b=>x+r+3<=b.left||x-r-3>=b.right||y+r+3<=b.top||y-r-3>=b.bottom)
+      if(clear(slot.x,slot.y))continue
+      const xs=[slot.x,...others.flatMap(b=>[b.left-r-4,b.right+r+4])]
+      const ys=[slot.y,...others.flatMap(b=>[b.top-r-4,b.bottom+r+4])]
+      let distance=Infinity
+      let bestX=slot.x,bestY=slot.y
+      for(const x of xs)for(const y of ys){
+        const d=(x-slot.x)**2+(y-slot.y)**2
+        if(d<distance && x>=r && x<=screen.width-r && y>=r && y<=screen.height-r && clear(x,y)){
+          distance=d;bestX=x;bestY=y
+        }
+      }
+      slot.x=bestX;slot.y=bestY;slot.boxes=[{left:bestX-r,top:bestY-r,right:bestX+r,bottom:bestY+r}]
+    }
+    return placements
   }
 
   private bindButton(id: string, action: () => void) {
@@ -206,20 +235,36 @@ export class ControlLayout {
 
   private baseSize(id: Control | 'stick', width: number) {
     const base = clamp(width * .16, 49, 70)
-    return { stick: clamp(width * .31, 102, 142), attack: base, guard: .93 * base,
+    if(this.surface.classList.contains('tachi-controls') && id!=='stick' && !(this.draft??this.saved)[this.orientation][id]){
+      if(id==='attack')return Math.min(74,base+4)
+      if(id==='skill'||id==='flight'||id==='charge')return Math.min(62,base)
+      if(id==='dodge')return base
+    }
+    return { flight:Math.min(62,base), counter:base*62/70, focus:clamp(width*.12,50,62), deathline:base, leap:base*.95, scatter:base*.85, analyze:base*.9, condense:base*.85, stick:clamp(width*.31,102,142), attack:this.surface.classList.contains('mimic-controls')?base*1.23:base, guard:.93*base,
       dodge: 1.06 * base, skill: base, charge: 1.19 * base, potion: .92 * base, lock: 48, pause: 44 }[id]
   }
 
   private placement(id: Control, {width: w, height: h, gameWidth}: Dimensions): Placement {
     const chosen = (this.draft ?? this.saved)[this.orientation][id]
     if (chosen) return chosen
-    const base = this.baseSize('attack', gameWidth)
+    const base = clamp(gameWidth*.16,49,70)
     const radius = this.baseSize(id, gameWidth) * .5
     const defaults: Record<Control, [number, number]> = {
+      counter: [w - radius, h - 2.35 * base - radius],
+      focus: this.orientation==='landscape' ?
+        [w - radius - (h - 2.36*base - radius < 108+radius ? 2.36*base : 0), h - 2.36 * base - radius] : [w - 1.18 * base - radius,h - 3.38 * base - radius],
+      scatter: this.orientation==='landscape'
+        ? [w-radius,h-2.34*base-radius]
+        : [w-2.24*base-radius,h-2.24*base-radius],
+      analyze: [w - 2.36 * base - radius, h - 2.22 * base - radius],
+      condense: [w - 2.36 * base - radius, h - 2.25 * base - radius],
       attack: [w - radius, h - 1.22 * base - radius],
       guard: [w - 1.18 * base - radius, h - 1.10 * base - radius],
       dodge: [w - 1.38 * base - radius, h - radius],
       charge: [w - radius, h - radius],
+      deathline: [w - 2.36 * base - radius, h - 2.24 * base - radius],
+      leap: [w - radius, h - 2.49 * base - radius],
+      flight: [w - radius, h - 2.32 * base - radius],
       skill: [w - 1.18 * base - radius, h - 2.24 * base - radius],
       potion: this.orientation==='landscape'
         ? [w - 2.36 * base - radius, h - 1.10 * base - radius]
