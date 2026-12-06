@@ -99,6 +99,7 @@ try{
     const tap=(battle,key)=>{keys.add(key);advance(battle,1)}
     const untilFree=battle=>{for(let i=0;i<94 && battle.playerState!=='free';i++)advance(battle,1)}
     tap(boss,'attack');advance(boss,20);keys.add('skill');advance(boss,1)
+    result.quickDamage=a.data.hp-boss.bossHp===34
     result.quickRecoveryIntact=boss.playerState==='swing' && boss.skillCooldown===0
     untilFree(boss);advance(boss,1)
     result.bufferedRecoil=boss.sniperAction==='recoil' && boss.skillCooldown===15 && boss.stamina===81
