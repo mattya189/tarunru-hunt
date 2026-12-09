@@ -4,6 +4,7 @@
     "name": "苔の騎士",
     "hunterId": "greatsword",
     "model": "models/hunter/moss_knight_greatsword.glb",
+    "compactModel": "models/hunter/moss_knight_mobile.glb",
     "unlock": {
       "type": "event_quest",
       "questId": "cactus-revenge"

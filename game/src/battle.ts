@@ -486,6 +486,7 @@ export class Battle {
   get cameraMonster() { return this.monster }
   get cameraProfile():FieldCamera|undefined { return undefined }
   get sceneModels():readonly MonsterModel[] { return [this.monster] }
+  get cachedModels():readonly MonsterModel[] { return this.sceneModels }
   get shadowModels() { return this.sceneModels }
   setSceneModelsVisible(visible:boolean) {
     for(const model of this.sceneModels) model.root.visible=visible

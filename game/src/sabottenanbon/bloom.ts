@@ -26,6 +26,12 @@ export class BreathBloom {
     }))
     this.final.addPass(new OutputPass())
   }
+  dispose() {
+    for(const composer of [this.bloom,this.final]){
+      for(const pass of composer.passes)pass.dispose()
+      composer.dispose()
+    }
+  }
   resize(w:number,h:number) {
     const ratio=this.renderer.getPixelRatio()
     this.bloom.setPixelRatio(ratio*.42)

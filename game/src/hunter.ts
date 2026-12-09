@@ -48,7 +48,8 @@ export class HunterModel {
   private blendJoints:{joint:Object3D;from:Quaternion}[]=[]
   private stride = 0
   private readonly standardMeshes:Mesh[]=[]
-  private readonly costumes=new Map<string,HunterCostume>()
+  private readonly costumes=new Map<string,Promise<HunterCostume>>()
+  private readonly decodedCostumes=new Set<string>()
   private costume?:HunterCostume
   private reaper?:ReaperModel
   mimic?:MimicModel
@@ -178,12 +179,26 @@ export class HunterModel {
     this.weapon.visible=!traveler
   }
 
-  async equipSkin(skin?:HunterSkin) {
-    let costume=skin?this.costumes.get(skin.id):undefined
-    if(skin && !costume) {
-      costume=await HunterCostume.load(skin.model)
-      this.costumes.set(skin.id,costume)
+  costumeNeedsLoading(skin?:HunterSkin) { return !!skin && !this.decodedCostumes.has(skin.id) }
+
+  private loadCostume(skin:HunterSkin) {
+    let loaded=this.costumes.get(skin.id)
+    if(!loaded){
+      loaded=(skin.compactModel?HunterCostume.load(skin.compactModel).catch(()=>HunterCostume.load(skin.model)):
+        HunterCostume.load(skin.model)).then(costume=>{
+        this.decodedCostumes.add(skin.id)
+        return costume
+      }).catch(error=>{
+        this.costumes.delete(skin.id)
+        throw error
+      })
+      this.costumes.set(skin.id,loaded)
     }
+    return loaded
+  }
+
+  async equipSkin(skin?:HunterSkin) {
+    const costume=skin?await this.loadCostume(skin):undefined
     if(this.costume===costume) return
     this.costume?.detach()
     this.costume=costume

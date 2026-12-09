@@ -29,6 +29,8 @@ export class FlareModel {
   private potionMouth = new Vector3()
   private wrist: Object3D
   private mouth: Object3D
+  private darkPalette=new Map<import('three').Material,import('three').Material>()
+  private darkSkin=false
   private skinMaterials: {mesh:Mesh;normal:Mesh['material'];dark?:Mesh['material']}[]=[]
 
   static async load(mobile=false) {
@@ -104,7 +106,14 @@ export class FlareModel {
   }
 
   setDarkSkin(active:boolean){
-    const tint=(m:import('three').Material)=>m instanceof MeshStandardMaterial?darkFlareMaterial(m):m
+    if(active===this.darkSkin)return
+    this.darkSkin=active
+    const tint=(m:import('three').Material)=>{
+      if(!(m instanceof MeshStandardMaterial))return m
+      let dark=this.darkPalette.get(m)
+      if(!dark){dark=darkFlareMaterial(m);this.darkPalette.set(m,dark)}
+      return dark
+    }
     for(const entry of this.skinMaterials){
       if(active&&!entry.dark)entry.dark=Array.isArray(entry.normal)?entry.normal.map(tint):tint(entry.normal)
       entry.mesh.material=active?entry.dark!:entry.normal

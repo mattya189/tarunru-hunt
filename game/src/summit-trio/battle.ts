@@ -34,7 +34,7 @@ export class SummitTrioBattle extends MultiBattle {
   }
 
   attach(scene:Scene) { scene.add(this.monarch.visuals.root,this.machine.visuals.root,this.hippo.visuals.root) }
-  setQuality(quality:Quality) { this.monarch.visuals.quality=quality }
+  setQuality(quality:Quality) { this.monarch.visuals.quality=quality==='minimum'?'low':quality }
 
   override get cameraMonster() { return this.selectedLockTarget??(!this.monarch.outcome?this.monster:super.cameraMonster) }
   override get secondaryBossHealth() { return this.machine.primaryBossHealth }

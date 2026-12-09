@@ -201,10 +201,10 @@ export class Arena {
     }
   }
 
-  updateScenery(dt: number, lowQuality=false) {
+  updateScenery(dt: number, maxHz=Infinity) {
     if (!this.animateScenery) return
     this.sceneryTime += dt
-    if (lowQuality && this.sceneryTime + 1e-6 < 1/30) return
+    if (this.sceneryTime + 1e-6 < 1/maxHz) return
     this.animateScenery(this.sceneryTime)
     this.sceneryTime = 0
   }
@@ -224,11 +224,17 @@ export class Arena {
     return textures
   }
 
-  deactivate() {
+  deactivate(keepScenery=false) {
     this.root.removeFromParent()
     this.sun.shadow.dispose()
     this.sun.shadow.map = null
-    if (this.data.landscape !== 'shore') this.releaseScenery()
+    if (!keepScenery && this.data.landscape !== 'shore') this.releaseScenery()
+  }
+
+  dispose() {
+    this.root.removeFromParent()
+    this.sun.shadow.dispose();this.sun.shadow.map=null
+    this.releaseScenery()
   }
 
   private releaseScenery() {

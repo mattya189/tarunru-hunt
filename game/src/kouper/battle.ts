@@ -119,6 +119,7 @@ export class KouperBattle extends Battle {
     if(this.debug) this.debug.hidden=true
   }
 
+  releaseDebug() { this.debug?.remove();this.debug=undefined;this.debugDanger=undefined }
   enableDebug(host:HTMLElement) {
     if(!new URLSearchParams(location.search).has('kouper-debug')) return
     const panel=document.createElement('pre')

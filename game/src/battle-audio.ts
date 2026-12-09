@@ -154,9 +154,12 @@ export class BattleAudio {
   private musicOutput?: MediaElementAudioSourceNode
   private ambiance?: { path: string; buffer: AudioBuffer; volume: number }
   private ambientVoice?: AudioBufferSourceNode
+  private readonly ambientCache=new Map<string,Promise<AudioBuffer|undefined>>()
+  private ambientWanted?:object
   private pending?: Map<SoundCue, Promise<ArrayBuffer | undefined>>
   private decoding = false
   private readonly buffers = new Map<SoundCue, AudioBuffer>()
+  private currentVoices?:Set<SoundCue>
   private readonly voiceDownloads = new Map<SoundCue,Promise<void>>()
   private readonly voices = new Set<Voice>()
   private ravenDefeatQueue?: object
@@ -245,11 +248,20 @@ export class BattleAudio {
     let pending=this.voiceDownloads.get(cue)
     if(!pending) {
       pending=loadClip(cue).then(async bytes=>{
-        if(bytes) this.buffers.set(cue,await context.decodeAudioData(bytes))
+        if(!bytes || this.currentVoices && !this.currentVoices.has(cue))return
+        const buffer=await context.decodeAudioData(bytes)
+        if(!this.currentVoices || this.currentVoices.has(cue))this.buffers.set(cue,buffer)
       }).catch(()=>{}).finally(()=>this.voiceDownloads.delete(cue))
       this.voiceDownloads.set(cue,pending)
     }
     return pending
+  }
+
+  limitQuestVoices(cues?:readonly SoundCue[]) {
+    this.currentVoices=cues?new Set(cues):undefined
+    if(this.currentVoices)for(const cue of this.buffers.keys()){
+      if((recordedVoiceGroup(cue)||cue.startsWith('mascute-'))&&!this.currentVoices.has(cue))this.buffers.delete(cue)
+    }
   }
 
   async ready(voiceCues:readonly SoundCue[] = []) {
@@ -373,20 +385,36 @@ export class BattleAudio {
   }
 
   async prepareAmbiance(setting?: { path: string; volume: number }) {
-    if (this.ambiance?.path === setting?.path) return
-    this.ambiance = undefined
-    const context = this.context
-    if (!setting || !context) return
-    const controller = new AbortController()
-    const timeout = setTimeout(() => controller.abort(), 3000)
-    try {
-      const response = await fetch(import.meta.env.BASE_URL + setting.path, { signal: controller.signal })
-      if (response.ok) {
-        const buffer = await context.decodeAudioData(await response.arrayBuffer())
-        this.ambiance = { ...setting, buffer }
-      }
-    } catch { /* The arena remains playable without its ambient loop. */ }
-    finally { clearTimeout(timeout) }
+    const request={}
+    this.ambientWanted=request
+    if(this.ambiance?.path===setting?.path&&this.ambiance?.volume===setting?.volume)return
+    this.ambiance=undefined
+    const context=this.context
+    if(!setting||!context)return
+    const key=setting.path
+    let pending=this.ambientCache.get(key)
+    if(pending)this.ambientCache.delete(key)
+    else {
+      pending=(async()=>{
+        const controller=new AbortController()
+        const timeout=setTimeout(()=>controller.abort(),3000)
+        try{
+          const response=await fetch(import.meta.env.BASE_URL+key,{signal:controller.signal})
+          if(response.ok)return await context.decodeAudioData(await response.arrayBuffer())
+        }catch{ /* Keep the area playable without an ambient loop. */ }
+        finally{clearTimeout(timeout)}
+        return undefined
+      })()
+    }
+    this.ambientCache.set(key,pending)
+    while(this.ambientCache.size>2){
+      const oldest=this.ambientCache.keys().next().value
+      if(oldest===undefined)break
+      this.ambientCache.delete(oldest)
+    }
+    const buffer=await pending
+    if(!buffer&&this.ambientCache.get(key)===pending)this.ambientCache.delete(key)
+    if(buffer&&this.ambientWanted===request)this.ambiance={...setting,buffer}
   }
 
   private resumeAmbiance() {

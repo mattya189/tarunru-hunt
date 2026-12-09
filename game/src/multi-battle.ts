@@ -32,6 +32,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
   override get questData() { return this.data }
   override get cameraMonster() { return this.defaultLockTarget() }
   override get sceneModels() { return this.models }
+  override get cachedModels() { return this.opponents.flatMap(opponent=>opponent.cachedModels) }
   override get reticleTargets() { return this.living }
   // Keep the surviving boss in its original button slot after a kill.
   override get targetControlModels() { return this.models }

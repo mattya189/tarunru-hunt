@@ -126,6 +126,7 @@ p { color: var(--muted); font-size: .94rem; margin: 12px 0 22px; line-height: 1.
 .options { display:grid; grid-template-columns:auto minmax(0,1fr); gap:8px 18px; align-items:center; }
 .settings { display: flex; align-items: center; gap: 9px; color: #d0c7b0; font-size: 12px; }
 .settings div { display: flex; }
+.quality-note { margin: 0; font-size: 11px; line-height: 1.35; color: #d0c7b0; }
 .settings button { min-width: 36px; min-height: 35px; background: #252d248a; border: 1px solid #d9bd8345; }
 .settings button[aria-pressed="true"] { color: var(--ink); background: #d7b67f; }
 .bgm-settings button { min-width:44px; min-height:44px; }

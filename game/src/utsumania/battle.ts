@@ -76,6 +76,7 @@ export class UtsumaniaBattle extends Battle {
     for(const d of this.dolls)this.removeDoll(d)
     this.visuals.clear();this.visuals.root.visible=false
   }
+  override get cachedModels() { return [this.monster,...this.dolls.map(doll=>doll.model)] }
   dispose(){
     for(const d of this.dolls){d.model.root.removeFromParent();d.model.dispose()}
     this.visuals.dispose();this.monster.dispose()

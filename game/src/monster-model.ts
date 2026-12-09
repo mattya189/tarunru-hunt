@@ -1,3 +1,4 @@
+import { retainDrawPositions } from './minimum-monster-lod'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { autumnClips } from './momimomi/animation'
 import { mr4Momimomi } from './momimomi/config'
@@ -175,10 +176,22 @@ export class MonsterModel {
     if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
     if (isTarunruVariant(data)) prepareStarfellSkin(asset.scene)
     if (isRevotenshiVariant(data)) prepareVariant(asset.scene,asset.animations)
+    const drawMappings=new Map<Mesh['geometry'],{meshes?:number;primitives?:number}>()
+    if(data.id===kabamagia.id)asset.scene.traverse(node=>{
+      const map=asset.parser.associations.get(node)
+      if(node instanceof Mesh&&map)drawMappings.set(node.geometry,map)
+    })
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined
     const veteranScars=data.id===veteran.id?prepareVeteranModel(asset.scene,asset.animations):undefined
-    return new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo, veteranScars)
+    const model=new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo, veteranScars)
+    // Kabamagia's stock rig creates skinned meshes around the same geometries.
+    // Retain the original glTF mapping by geometry instead of by the replacement mesh name.
+    model.drawDetail=retainDrawPositions(data.model,asset.scene,node=>{
+      const original=drawMappings.get((node as Mesh).geometry)
+      return original??asset.parser.associations.get(node)
+    })
+    return model
   }
 
   static async loadPouPack(data=dosPou) {
@@ -329,7 +342,11 @@ export class MonsterModel {
     }
   }
 
-  dispose(sharedOwner=true) {
+  private drawDetail?:ReturnType<typeof retainDrawPositions>
+  setMinimumDetail(minimum:boolean) { this.drawDetail?.use(minimum) }
+
+  dispose(sharedOwner=true,disposeMaterials=true) {
+    this.drawDetail?.dispose()
     this.mixer.stopAllAction()
     this.mixer.uncacheRoot(this.asset)
     const textures=new Set<Texture>()
@@ -346,7 +363,7 @@ export class MonsterModel {
     for(const material of this.materials.keys()) {
       for(const property of Object.values(material)) if(property instanceof Texture) textures.add(property)
       if (material.userData.wyvernEmissive instanceof Texture) textures.add(material.userData.wyvernEmissive)
-      material.dispose()
+      if(disposeMaterials)material.dispose()
     }
     if(sharedOwner) for(const texture of textures) {
       if(typeof ImageBitmap!=='undefined' && texture.image instanceof ImageBitmap) texture.image.close()

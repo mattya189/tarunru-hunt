@@ -80,6 +80,8 @@ export class RevotenshiBattle extends Battle {
     return {boss:this.m,player:this.p,yaw:this.bossYaw,state:this.playerState,guarding:this.guarding}
   }
 
+  override get cachedModels() { return [this.monster,...this.clones.map(clone=>clone.model)] }
+
   attach(scene:Scene, models:MonsterModel[]) {
     this.scene=scene
     if(this.isVeteran||this.tacticsAI) {

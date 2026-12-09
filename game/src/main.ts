@@ -1,3 +1,5 @@
+import { effectQuality, isQuality, renderQuality } from './quality'
+import { releaseRenderTrees } from './release-render-tree'
 import { FrameMeter } from './frame-meter'
 import { PremierePlayer, premiereForBoss, publicPremieres } from './movies/premiere'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
@@ -61,7 +63,7 @@ import { SummitTrioBattle } from './summit-trio/battle'
 import { summitKabamagia, summitShikouki, summitTrio, summitWanda } from './summit-trio/config'
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
-import { defaultFieldId, fieldFor, type FieldId } from './fields'
+import { fieldFor, type FieldId } from './fields'
 import { earthGanmelTrio, onslaughtQuests, onslaughtUnlocked, quests } from './quests'
 import { earthTarunruDuo, earthTarunruMember, EarthTarunruDuoBattle } from './earth-tarunru-duo'
 import { isTarunruVariant } from './starfell/config'
@@ -135,11 +137,10 @@ const joystick=new Joystick(document.querySelector('#touch')!,document.querySele
   document.querySelector('#stick')!,()=>input.enabled)
 const input:Controls=new Controls(canvas,joystick)
 const audio=new BattleAudio()
-const ratios={low:.78,medium:1.16,high:1.78}
 let quality: Quality=input.coarse?'low':'high'
 try {
   const preference=localStorage.getItem('shiosai-quality')
-  if (preference==='low'||preference==='medium'||preference==='high') quality=preference
+  if (isQuality(preference)) quality=preference
 } catch { /* Storage may be disabled. */ }
 
 let screen: Screen | null='loading'
@@ -188,6 +189,7 @@ const introLoaders = new Map([
   [sabottenanbon.id, async (): Promise<MonsterIntro> => (await import('./sabottenanbon/intro')).SabottenanbonIntro.create()],
 ])
 const introCache = new Map<string,MonsterIntro>()
+const encounteredThisSession = new Set<string>()
 let activeMovie:MovieReplay|undefined
 const movieToggle=document.querySelector<HTMLButtonElement>('#movie-toggle')!
 const movieProgress=document.querySelector<HTMLProgressElement>('#movie-progress')!
@@ -201,6 +203,43 @@ const fields=new Map<FieldId,Arena>()
 let bloom: BreathBloom | undefined
 let hunter: HunterModel
 const battles=new Map<string,Battle>()
+const battleRenderRoots=new WeakMap<Battle,Scene>()
+function rememberBattle(key:string,encounter:Battle,scope:Scene) {
+  battles.set(key,encounter)
+  battleRenderRoots.set(encounter,scope)
+  // A nested scene owns only this encounter's warning and effect meshes, not lights or the arena.
+  scope.name='encounter effects'
+  scope.visible=false
+  scene.add(scope)
+}
+function unloadBattle(key:string,encounter:Battle) {
+  if(encounter instanceof KouperBattle)encounter.releaseDebug()
+  const scope=battleRenderRoots.get(encounter)
+  const models=[...new Set(encounter.cachedModels)]
+  const roots=[...models.map(model=>model.root),...(scope?[scope]:[])]
+  for(const model of models)model.dispose(false,false)
+  releaseRenderTrees(roots)
+  battles.delete(key)
+  battleRenderRoots.delete(encounter)
+}
+function trimHuntCache() {
+  if(!battle||!titleBattle)return
+  const keep=new Set([battle,titleBattle])
+  for(const model of battle.cachedModels)model.setMinimumDetail(quality==='minimum')
+  for(const entry of battles.values()) {
+    const scope=battleRenderRoots.get(entry)
+    if(scope) scope.visible=entry===battle
+  }
+  const entries=[...battles.entries()].filter(([,entry])=>!keep.has(entry))
+  // Retain only the most recent ordinary encounter while at the title. Once
+  // another hunt starts, release the old one. This is not a graphics option.
+  const warm= battle===titleBattle ? entries.at(-1)?.[1]:undefined
+  let removed=false
+  for(const [key,entry] of entries)if(entry!==warm){unloadBattle(key,entry);removed=true}
+  const used=new Set([arena,battle.field,titleBattle.field,...[...battles.values()].map(entry=>entry.field)])
+  for(const [id,field] of fields)if(!used.has(field)){field.dispose();fields.delete(id);removed=true}
+  if(removed)renderer?.renderLists.dispose()
+}
 let camera: HuntCamera
 let fx: Effects
 let battle: Battle
@@ -212,7 +251,8 @@ let hunterShadow: ContactShadow, bossShadow: ContactShadow
 let partnerShadows:ContactShadow[]
 let dirty=true, lastShadowUpdate=-Infinity
 function updateShadows(now:number, force=false) {
-  if (force || quality!=='low' || now-lastShadowUpdate>=1000/15-.5) {
+  const hz=renderQuality[quality].shadowHz
+  if (hz && (force || now-lastShadowUpdate>=1000/hz-.5)) {
     renderer.shadowMap.needsUpdate=true
     lastShadowUpdate=now
   }
@@ -354,74 +394,79 @@ function battleKey(monster:MonsterData, field:Arena) {
 async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boolean>) {
   const key=battleKey(data,field)
   const cached=battles.get(key)
-  if(cached) return cached
+  if(cached){
+    // Refresh recency without allocating a replacement.
+    battles.delete(key);battles.set(key,cached)
+    return cached
+  }
+  const scope=new Scene()
   if(data.id===mr4Momimomi.id) {
-    const [pack]=await Promise.all([MonsterModel.loadAutumnPack(quality,data),fieldReady])
+    const [pack]=await Promise.all([MonsterModel.loadAutumnPack(effectQuality(quality),data),fieldReady])
     const encounter=new MomimomiBattle(pack,hunter,field,fx,greatsword)
-    encounter.visuals.quality=quality
-    scene.add(encounter.visuals.root)
-    battles.set(key,encounter)
+    encounter.visuals.quality=effectQuality(quality)
+    scope.add(encounter.visuals.root)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4JungleWings.id) {
-    const encounter=await EmperorJungleWingsBattle.load(scene,field,hunter,fx,greatsword,fieldReady)
-    battles.set(key,encounter)
+    const encounter=await EmperorJungleWingsBattle.load(scope,field,hunter,fx,greatsword,fieldReady)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4HeianDuo.id) {
-    const encounter=await EmperorHeianDuoBattle.load(scene,field,hunter,fx,greatsword,fieldReady)
-    battles.set(key,encounter)
+    const encounter=await EmperorHeianDuoBattle.load(scope,field,hunter,fx,greatsword,fieldReady)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4TemplePaper.id) {
-    const encounter=await EmperorTemplePaperBattle.load(scene,field,quality,hunter,fx,greatsword,fieldReady)
-    battles.set(key,encounter)
+    const encounter=await EmperorTemplePaperBattle.load(scope,field,effectQuality(quality),hunter,fx,greatsword,fieldReady)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4ShoreDuo.id) {
-    const encounter=await EmperorShoreDuoBattle.load(scene,field,hunter,fx,greatsword,fieldReady)
-    battles.set(key,encounter)
+    const encounter=await EmperorShoreDuoBattle.load(scope,field,hunter,fx,greatsword,fieldReady)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4Dokudoku.id) {
     const [model]=await Promise.all([MonsterModel.load(data),fieldReady])
     const encounter=new DokudokuBattle(model,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
-    battles.set(key,encounter)
+    scope.add(encounter.visuals.root)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4Mascute.id) {
     const [model]=await Promise.all([MonsterModel.load(data),fieldReady])
     const encounter=new MascuteBattle(model,hunter,field,fx,greatsword)
-    encounter.visuals.quality=quality
-    scene.add(encounter.visuals.root)
-    battles.set(key,encounter)
+    encounter.visuals.quality=effectQuality(quality)
+    scope.add(encounter.visuals.root)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4Makua.id) {
     const [model]=await Promise.all([MonsterModel.load(data),fieldReady])
     const encounter=new MakuaBattle(model,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
-    battles.set(key,encounter)
+    scope.add(encounter.visuals.root)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===mr4ShoreTrio.id) {
-    const encounter=await EmperorShoreTrioBattle.load(scene,field,quality,hunter,fx,greatsword,fieldReady)
-    battles.set(key,encounter)
+    const encounter=await EmperorShoreTrioBattle.load(scope,field,effectQuality(quality),hunter,fx,greatsword,fieldReady)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===cactusRevenge.id) {
     const opponents=await Promise.all(Array.from({length:3},async(_,index)=>{
       const model=await MonsterModel.load(revengeCactus)
       const profile={...revengeCombat,wakeDelay:revengeCombat.wakeDelay+index*.65}
-      const runtime=await AttackRuntime.load(scene,field,model,quality,profile,(cue,point,level)=>fx.sound(cue,point,level))
+      const runtime=await AttackRuntime.load(scope,field,model,effectQuality(quality),profile,(cue,point,level)=>fx.sound(cue,point,level))
       const opponent=new SabotBattle(model,hunter,field,fx,greatsword)
       opponent.attachRuntime(runtime)
       return opponent
     }))
     await fieldReady
     const encounter=new CactusRevengeBattle(opponents,hunter,field,fx,greatsword)
-    battles.set(key,encounter)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===paperAndRaven.id) {
@@ -429,9 +474,9 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const paperBoss=new KouperBattle(paperModel,hunter,field,fx,greatsword)
     const ravenBoss=new RavenBattle(ravenModel,hunter,field,fx,greatsword)
     const encounter=new DuoBattle(paperBoss,ravenBoss,hunter,field,fx,greatsword)
-    encounter.setQuality(quality)
-    encounter.attach(scene)
-    battles.set(key,encounter)
+    encounter.setQuality(effectQuality(quality))
+    encounter.attach(scope)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===summitTrio.id) {
@@ -443,16 +488,16 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
       new ShikoukiBattle(machine,hunter,field,fx,greatsword,true),
       new KabamagiaBattle(hippo,hunter,field,fx,greatsword,true),
       hunter,field,fx,greatsword)
-    encounter.setQuality(quality)
-    encounter.attach(scene)
-    battles.set(key,encounter)
+    encounter.setQuality(effectQuality(quality))
+    encounter.attach(scope)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===earthTarunruDuo.id) {
     const [first,second]=await Promise.all([MonsterModel.load(earthTarunruMember),MonsterModel.load(earthTarunruMember),fieldReady])
     const encounter=new EarthTarunruDuoBattle(
       [new Battle(first,hunter,field,fx,greatsword),new Battle(second,hunter,field,fx,greatsword)],hunter,field,fx,greatsword)
-    battles.set(key,encounter)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(isDarkFlare(data)) {
@@ -468,16 +513,16 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const tarunru=new Battle(beast,...args)
     const effects=[mage.effects,mud.visuals.root,escort.effects,flying.warning,fire.visuals.root,purple.warning,new Group()]
     const encounter=new DarkFlareBattle(mage,[mud,escort,flying,fire,purple,tarunru],effects,...args)
-    scene.add(...effects)
-    battles.set(key,encounter)
+    scope.add(...effects)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===earthKabaWaves.id) {
     const [models]=await Promise.all([Promise.all(earthKabaMembers.map(member=>MonsterModel.load(member))),fieldReady])
     const opponents=models.map(model=>new KabamagiaBattle(model,hunter,field,fx,greatsword))
     const encounter=new EarthKabaWavesBattle(opponents,hunter,field,fx,greatsword)
-    scene.add(...opponents.map(boss=>boss.visuals.root))
-    battles.set(key,encounter)
+    scope.add(...opponents.map(boss=>boss.visuals.root))
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(data.id===earthGanmelTrio.id) {
@@ -491,107 +536,107 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
       // All three keep their own unmodified Ganmel behavior and attack timings.
       protected override allowAttack() { return true }
     }(opponents,earthGanmelTrio,[[0,-5],[-5,-2.5],[5,-2.5]],hunter,field,fx,greatsword)
-    scene.add(...opponents.map(boss=>boss.warnings.root))
-    battles.set(key,encounter)
+    scope.add(...opponents.map(boss=>boss.warnings.root))
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   if(isDosPou(data)) {
     const [pack]=await Promise.all([MonsterModel.loadPouPack(data),fieldReady])
     const encounter=new DosPouBattle(pack.boss,hunter,field,fx,greatsword,pack.escorts,(cue,point)=>fx.sound(cue,point))
-    scene.add(encounter.effects)
-    battles.set(key,encounter)
+    scope.add(encounter.effects)
+    rememberBattle(key,encounter,scope)
     return encounter
   }
   const [monster]=await Promise.all([MonsterModel.load(data),fieldReady])
   let next:Battle
   const profile=sabotProfiles.get(data.id)
   if(profile) {
-    const runtime=await AttackRuntime.load(scene,field,monster,quality,profile,(cue,point,level)=>fx.sound(cue,point,level))
+    const runtime=await AttackRuntime.load(scope,field,monster,effectQuality(quality),profile,(cue,point,level)=>fx.sound(cue,point,level))
     const encounter=new SabotBattle(monster,hunter,field,fx,greatsword)
     encounter.attachRuntime(runtime)
     next=encounter
   } else if(isTarunruVariant(data)) {
     const encounter=new StarfellBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.warning)
+    scope.add(encounter.warning)
     next=encounter
   } else if(data.id===emperor.id) {
     const encounter=new EmperorBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.warning)
+    scope.add(encounter.warning)
     next=encounter
   } else if(data.id===variant.id) {
     const encounter=new VariantBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.warning)
+    scope.add(encounter.warning)
     next=encounter
   } else if(data.id===revotenshi.id || data.id===veteran.id) {
     const clones=await Promise.all([MonsterModel.load(minion),MonsterModel.load(minion)])
     const encounter=new RevotenshiBattle(monster,hunter,field,fx,greatsword)
-    encounter.attach(scene,clones)
+    encounter.attach(scope,clones)
     next=encounter
   } else if(data.id===shikouki.id) {
     const encounter=new ShikoukiBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===manbunwaldo.id) {
     const encounter=new ManbunwaldoBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(isUtsumania(data)) {
     const encounter=new UtsumaniaBattle(monster,hunter,field,fx,greatsword)
     encounter.attach(await Promise.all([MonsterModel.load(dollData),MonsterModel.load(dollData)]))
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(isWraith(data)) {
     const encounter=new WraithBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(isGaldhand(data)) {
     const encounter=new GaldhandBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.effects)
+    scope.add(encounter.effects)
     next=encounter
   } else if(data.id===kabamagia.id) {
     const encounter=new KabamagiaBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===ganmel.id) {
     const encounter=new GanmelBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.warnings.root)
+    scope.add(encounter.warnings.root)
     next=encounter
   } else if(data.id===kogobonEmperor.id) {
     const encounter=new KogobonEmperorBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.warning)
+    scope.add(encounter.warning)
     next=encounter
   } else if(data.id===kogobon.id) {
     const encounter=new KogobonBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.warning)
+    scope.add(encounter.warning)
     next=encounter
   } else if(data.id===kouencho.id || data.id===mr4Enen.id) {
     const encounter=new KouenchoBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===wanda.id) {
     const encounter=new WandaBattle(monster,hunter,field,fx,greatsword)
-    encounter.visuals.quality=quality
-    scene.add(encounter.visuals.root)
+    encounter.visuals.quality=effectQuality(quality)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===kouper.id) {
     const encounter=new KouperBattle(monster,hunter,field,fx,greatsword)
-    encounter.visuals.quality=quality
+    encounter.visuals.quality=effectQuality(quality)
     encounter.enableDebug(game)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else if(data.id===raven.id || isRavenEmperor(data)) {
     const encounter=new RavenBattle(monster,hunter,field,fx,greatsword)
-    scene.add(encounter.visuals.root)
+    scope.add(encounter.visuals.root)
     next=encounter
   } else next=new Battle(monster,hunter,field,fx,greatsword)
-  battles.set(key,next)
+  rememberBattle(key,next,scope)
   return next
 }
 
 function updateArena() {
   const next=battle.field
   if(next!==arena) {
-    arena.deactivate()
+    arena.deactivate(true)
     arena=next
     arena.activate(scene)
     camera.setArena(arena)
@@ -661,8 +706,11 @@ async function chooseSkin(id:string) {
   if(skinScreen==='hunters' && skin===equippedSkin) return
   changingSkin=true
   skinMessage=''
-  switchTo(skinScreen)
+  const loading=hunter.costumeNeedsLoading(skin)
+  if(loading)switchTo(skinScreen)
   try {
+    // Give the loading indicator a paint before the first asset decode.
+    if(loading)await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
     await hunter.equipSkin(skin)
     equippedSkin=skin
     saveSkin(skin)
@@ -748,9 +796,12 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
   switchTo('loading')
   // Safari requires the first play() call inside the Start/Retry tap.
   audio.start(battleTrack(selectedMonster))
-  const premiere=!testOpponent && mode!=='retry'?premiereForBoss(selectedMonster.id):undefined
-  const intro = !testOpponent && mode!=='retry' && introLoaders.has(selectedMonster.id)
-  if (intro||premiere||selectedMonster.id===mr4Momimomi.id) audio.pauseMusic()
+  const bossId=selectedMonster.id
+  const repeat=mode==='retry'||encounteredThisSession.has(bossId)
+  const premiere=!repeat && quality!=='minimum' && !testOpponent ? premiereForBoss(bossId):undefined
+  const intro = !repeat && !testOpponent && introLoaders.has(bossId)
+  const delayedMusic=!!(intro||premiere||!repeat&&bossId===mr4Momimomi.id)
+  if(delayedMusic) audio.pauseMusic()
   const trackFile=intro?introTracks[selectedMonster.id]:undefined
   const sfxVolume=audio.volume('sfx')
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
@@ -776,9 +827,10 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     if(selectedMonster.id===revotenshi.id || selectedMonster.id===veteran.id || selectedMonster.id===mr4HeianDuo.id) voiceCues.push(...Object.values(revotenshiVoices))
     if(selectedMonster.id===kouencho.id || selectedMonster.id===mr4Enen.id) voiceCues.push(...Object.values(kouenchoVoices))
     if(selectedMonster.id===ganmel.id || selectedMonster.id===earthGanmelTrio.id) voiceCues.push(...Object.values(ganmelVoices))
+    audio.limitQuestVoices(voiceCues)
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(selectedMonster,field,fieldReady),
-      selectedHunter==='flare'?flareModel ?? FlareModel.load(quality==='low'):undefined,
+      selectedHunter==='flare'?flareModel ?? FlareModel.load(effectQuality(quality)==='low'):undefined,
       fieldReady,
       intro ? loadMonsterIntro(selectedMonster.id) : undefined,
       selectedHunter==='reaper'?reaperModel ?? ReaperModel.load():undefined,
@@ -805,22 +857,15 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       battle.reset()
       battle.selectHunter()
       scene.remove(...battle.sceneModels.map(model=>model.root))
-      if(battle instanceof UtsumaniaBattle || battle instanceof MomimomiBattle) {
-        battle.dispose()
-        battles.delete(battleKey(battle.monster.data,battle.field))
-      } else if(battle instanceof RavenBattle || battle instanceof KouenchoBattle) {
-        battle.visuals.dispose()
-        battle.monster.dispose()
-        battles.delete(battleKey(battle.monster.data,battle.field))
-      }
       battle=next
       scene.add(...battle.sceneModels.map(model=>model.root))
     }
     battle.selectHunter(model,reaper,selectedHunter==='prankster',meganeModels,selectedHunter==='sniper',selectedHunter==='naganotama',selectedHunter==='tachi')
     updateArena()
+    trimHuntCache()
     battle.reset(); camera.reset(battle)
     if(fieldLoaded && typeof field.data.landscape==='object') {
-      field.warmTextures(renderer)
+      if(quality!=='minimum') field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }
     let playedOpening=false
@@ -832,7 +877,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     } else if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
     else soundtrack?.stop()
     if(!isLoading()) return
-    if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting}})
+    if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
 
     rankingRun=testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : await beginRun(battle.questData.id,selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
@@ -846,9 +891,10 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
       (isWraith(selectedMonster)||selectedMonster.id===mr4ShoreDuo.id)?wraithVoices.intro:
       isUtsumania(selectedMonster)?curseVoices.intro:isGaldhand(selectedMonster)?galdhandVoice.intro:
       isDosPou(selectedMonster)?pouVoice.intro:undefined
-    openingPending=recordedOpening??(playedOpening?undefined:openingVoices[selectedMonster.id]?.cue)
+    openingPending=repeat?undefined:recordedOpening??(playedOpening?undefined:openingVoices[bossId]?.cue)
     startCuePending=true
-    if(battle instanceof MomimomiBattle)audio.start(battleTrack(selectedMonster))
+    if(delayedMusic && battle instanceof MomimomiBattle)audio.start(battleTrack(selectedMonster))
+    encounteredThisSession.add(bossId)
     switchTo(null)
     ui.status(battle,battle.lock)
   } catch(error) { soundtrack?.stop(); fail(error) }
@@ -865,6 +911,7 @@ async function watchMovie(id:string) {
   const movie=huntMovies.find(entry=>entry.id===id)
   if(!movie) return
   switchTo('loading')
+  audio.limitQuestVoices()
   audio.start(battleTrack(summitTrio))
   try {
     const field=arenaFor(summitTrio.fieldId)
@@ -887,6 +934,7 @@ async function watchMovie(id:string) {
     }
     battle.selectHunter(undefined,reaper,false,meganesama)
     updateArena()
+    trimHuntCache()
     battle.reset(); camera.reset(battle)
     activeMovie=replay
     if(testMode) Object.assign(window,{huntMovieTest:{battle,camera,fx,replay,present:presentMovie,
@@ -931,6 +979,7 @@ function leaveMovie() {
   battle.reset()
   scene.add(...battle.sceneModels.map(model=>model.root))
   updateArena()
+  trimHuntCache()
   for(const button of movieButtons) button.removeAttribute('data-movie-held')
   void audio.prepareAmbiance()
   switchTo('movies')
@@ -979,17 +1028,14 @@ function command(action: Command) {
       huntStarted=undefined; startCuePending=false
       void audio.prepareAmbiance()
       battle.selectHunter(); battle.reset()
-      if(battle instanceof CactusRevengeBattle || battle.monster.data.id===veteran.id || battle.field.data.id!==defaultFieldId) {
+      if(battle!==titleBattle) {
         scene.remove(...battle.sceneModels.map(model=>model.root))
-        if(battle instanceof UtsumaniaBattle || battle instanceof MomimomiBattle){
-          battles.delete(battleKey(battle.monster.data,battle.field))
-          battle.dispose()
-        }
         battle=titleBattle
         battle.reset()
         scene.add(...battle.sceneModels.map(model=>model.root))
         updateArena()
       }
+      trimHuntCache()
       switchTo('title')
       break
     case 'quest-menu':
@@ -1110,7 +1156,8 @@ function resize() {
   const w=game.clientWidth,h=game.clientHeight
   if (!w || !h) return
   dirty=true
-  const bounded=Math.min(devicePixelRatio||1,ratios[quality],Math.sqrt(3_400_000/(w*h)))
+  const {ratio,maxPixels}=renderQuality[quality]
+  const bounded=Math.min(devicePixelRatio||1,ratio,Math.sqrt(maxPixels/(w*h)))
   renderer.setPixelRatio(bounded)
   renderer.setSize(w,h,false)
   camera.resize(w,h)
@@ -1131,20 +1178,25 @@ function applyQuality(next: Quality) {
   quality=next
   try { localStorage.setItem('shiosai-quality',next) } catch { /* Optional preference. */ }
   if(!renderer) return
-  const size=quality==='high'?1536:quality==='medium'?768:512
-  if (arena.sun.shadow.mapSize.x!==size) {
+  const {shadowSize:size,particles}=renderQuality[quality]
+  renderer.shadowMap.enabled=size>0
+  if (!size) { arena.sun.shadow.dispose(); arena.sun.shadow.map=null }
+  if (size && arena.sun.shadow.mapSize.x!==size) {
     arena.sun.shadow.map?.dispose(); arena.sun.shadow.map=null
     arena.sun.shadow.mapSize.set(size,size)
   }
   arena.sun.shadow.needsUpdate=true
-  fx.limit=quality==='low'?6:quality==='medium'?11:16
+  fx.limit=particles
+  if(effectQuality(quality)==='low' && bloom){bloom.dispose();bloom=undefined}
   for(const encounter of battles.values()) {
-    if(encounter instanceof ManbunwaldoBattle) encounter.monster.setWyvernShadow(quality!=='low')
-    if(encounter instanceof SabotBattle) encounter.attacksRuntime.setQuality(quality)
-    if(encounter instanceof WandaBattle || encounter instanceof KouperBattle || encounter instanceof MascuteBattle || encounter instanceof MomimomiBattle) encounter.visuals.quality=quality
-    if(encounter instanceof DuoBattle || encounter instanceof SummitTrioBattle || encounter instanceof CactusRevengeBattle || encounter instanceof EmperorShoreTrioBattle || encounter instanceof EmperorTemplePaperBattle) encounter.setQuality(quality)
+    if(encounter===battle)for(const model of encounter.cachedModels)model.setMinimumDetail(quality==='minimum')
+    if(encounter instanceof ManbunwaldoBattle) encounter.monster.setWyvernShadow(effectQuality(quality)!=='low')
+    if(encounter instanceof SabotBattle) encounter.attacksRuntime.setQuality(effectQuality(quality))
+    if(encounter instanceof WandaBattle || encounter instanceof KouperBattle || encounter instanceof MascuteBattle || encounter instanceof MomimomiBattle) encounter.visuals.quality=effectQuality(quality)
+    if(encounter instanceof DuoBattle || encounter instanceof SummitTrioBattle || encounter instanceof CactusRevengeBattle || encounter instanceof EmperorShoreTrioBattle || encounter instanceof EmperorTemplePaperBattle) encounter.setQuality(effectQuality(quality))
   }
   resize()
+  if(screen==='settings')trimHuntCache()
 }
 function frame(now: number) {
   if(screen==='error') return
@@ -1254,7 +1306,7 @@ function frame(now: number) {
     uiTimer+=dt
     if(uiTimer>=.05||activeMovie.ended) { presentMovie(); uiTimer=0 }
     if(activeMovie.ended) audio.pauseMusic()
-  } else if(screen==='skins') {
+  } else if(screen==='skins'&&dirty) {
     hunter.pose('idle',0,0,0,0)
     camera.previewHunter(battle.p)
   } else if(screen==='title'||screen==='help'&&helpFrom==='title') {
@@ -1265,7 +1317,7 @@ function frame(now: number) {
   if(battle instanceof KouperBattle || battle instanceof DuoBattle || battle instanceof EmperorTemplePaperBattle) battle.frame(dt,screen===null && !battle.outcome)
   const moving=screen===null||screen==='movie'&&!!activeMovie&&!activeMovie.paused&&!document.hidden||screen==='title'||screen==='help'&&helpFrom==='title'
   if (dirty||moving) {
-    if (moving) arena.updateScenery(dt,quality==='low')
+    if (moving) arena.updateScenery(dt,renderQuality[quality].sceneryHz)
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
     hunterShadow.follow(battle.p,.64)
     const shadowModels=battle.shadowModels
@@ -1281,7 +1333,7 @@ function frame(now: number) {
     const runtimes=battle instanceof CactusRevengeBattle || battle instanceof EmperorShoreTrioBattle ? battle.attackRuntimes :
       battle instanceof SabotBattle ? [battle.attacksRuntime] : []
     const glowing=runtimes.filter(runtime=>runtime.glowing)
-    if(quality!=='low' && glowing.length && renderer.extensions.has('EXT_color_buffer_float')) {
+    if((quality==='medium'||quality==='high') && glowing.length && renderer.extensions.has('EXT_color_buffer_float')) {
       if(!bloom) {
         bloom=new BreathBloom(renderer,scene,camera.camera,effectData.effects.fire_breath.bloomThreshold)
         bloom.resize(game.clientWidth,game.clientHeight)
@@ -1327,6 +1379,8 @@ async function openBalanceHarness() {
         for(const m of battle.sceneModels)m.root.removeFromParent()
       }
       battle=await loadBattle(data,field,ready)
+      const scope=battleRenderRoots.get(battle)
+      if(scope)scope.visible=true
       await ready
       scene.add(...battle.sceneModels.map(m=>m.root))
       if(id===fixedId){
@@ -1355,7 +1409,7 @@ async function init() {
     if(import.meta.env.DEV && new URLSearchParams(location.search).has('balance-harness')){
       await openBalanceHarness();return
     }
-    renderer=new WebGLRenderer({canvas,antialias:!input.coarse,powerPreference:'high-performance'})
+    renderer=new WebGLRenderer({canvas,antialias:!input.coarse&&quality!=='minimum',powerPreference:'high-performance'})
     renderer.outputColorSpace=SRGBColorSpace
     renderer.toneMapping=ACESFilmicToneMapping
     renderer.toneMappingExposure=1.17
@@ -1369,6 +1423,8 @@ async function init() {
     camera=new HuntCamera(arena)
     hunter=new HunterModel()
     battle=titleBattle=await loadBattle(tidebeast,arena)
+    const scope=battleRenderRoots.get(titleBattle)
+    if(scope)scope.visible=true
     hunterShadow=new ContactShadow(.92,.64); bossShadow=new ContactShadow(1.95,.72)
     partnerShadows=Array.from({length:4},(_,i)=>new ContactShadow(i<2?1.95:1.18,.72))
     for(const shadow of partnerShadows) shadow.mesh.visible=false
@@ -1397,7 +1453,7 @@ async function init() {
       fail(new Error('WebGLの描画が停止した。再読み込みで復帰できる。'))
     })
     document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&landscape.matches&&!battle.outcome) switchTo('paused') })
-    if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting}})
+    if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
     if(testMode) Object.assign(window,{huntTestStart:async (id:HunterId)=>{
       if(!isHunterId(id)) throw new Error('Unknown hunter '+id)
       selectedHunter=previewHunter=id
@@ -1448,7 +1504,6 @@ async function init() {
         document.querySelector('#panel')!.prepend(play)
       }
     }
-    audio.preload()
     requestAnimationFrame(frame)
   } catch(error) { fail(error) }
 }

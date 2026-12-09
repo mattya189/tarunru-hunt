@@ -1,4 +1,5 @@
 import { Bone, Group, Mesh, Quaternion, Skeleton, SkinnedMesh, Uint16BufferAttribute, Float32BufferAttribute, Vector3, type Object3D } from 'three'
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 const size=.8
@@ -24,7 +25,7 @@ export class HunterCostume {
   private readonly armBones:Arm[]
 
   static async load(path:string) {
-    const asset=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+path)
+    const asset=await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).loadAsync(import.meta.env.BASE_URL+path)
     return new HunterCostume(asset.scene)
   }
 
