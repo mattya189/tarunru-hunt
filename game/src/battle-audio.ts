@@ -106,6 +106,7 @@ export const fullMonsterVoices:readonly SoundCue[]=[
   'ganmel-voice-intro','ganmel-voice-defeat','kouper-voice-intro','kouper-voice-defeat',
 ]
 const playsInFull = (cue:SoundCue) => fullMonsterVoices.includes(cue)
+const isTerminalMonsterVoice = (cue:SoundCue) => playsInFull(cue) && !cue.endsWith('-intro')
 const isMonsterVoice = (cue:SoundCue) => cue.includes('-voice-')
 const justGuardCue = 'just-guard'
 // Fetch the timing-critical guard clip before the bulk sound requests.
@@ -174,6 +175,8 @@ export class BattleAudio {
   private readonly queuedFinishes = new Map<string, {opening:SoundCue}>()
   private readonly pendingPlayback = new Map<SoundCue, {until:number}>()
   private audioEpoch = 0
+  private readonly terminalPlayback = new Map<SoundCue, {requestedAt:number; intensity:number; loading:boolean}>()
+  private terminalResume?: Promise<void>
   private readonly recent = new Map<SoundCue, number>()
   private readonly listener = { x: 0, z: 0, yaw: 0 }
   private preparing?: Promise<void>
@@ -191,6 +194,7 @@ export class BattleAudio {
     try { localStorage.setItem(volumeKey(bus), String(this.levels[bus])) } catch { /* Optional preference. */ }
     const node = bus === 'bgm' ? this.bgm : this.sfx
     if (node) node.gain.value = this.levels[bus] / 100
+    if (bus === 'sfx' && !this.levels.sfx) this.terminalPlayback.clear()
     if (bus === 'bgm' && this.track && !this.musicOutput) this.track.volume = this.levels.bgm / 100
   }
 
@@ -330,17 +334,69 @@ export class BattleAudio {
     },Math.max(0,request.until-performance.now()))
   }
 
+  private deferTerminalVoice(cue:SoundCue,intensity:number) {
+    if(!this.terminalPlayback.has(cue))
+      this.terminalPlayback.set(cue,{requestedAt:performance.now(),intensity,loading:false})
+    this.flushTerminalVoices()
+  }
+
+  private flushTerminalVoices() {
+    const context=this.context
+    if(!context||context.state==='closed'||!this.levels.sfx||document.hidden)return
+    for(const [cue,pending] of this.terminalPlayback) {
+      if(!this.buffers.has(cue)) {
+        if(pending.loading)continue
+        pending.loading=true
+        this.currentVoices?.add(cue)
+        void Promise.resolve(this.prepareVoice(cue,context)).then(()=>{
+          if(this.terminalPlayback.get(cue)!==pending)return
+          if(!this.buffers.has(cue))this.terminalPlayback.delete(cue)
+          else this.flushTerminalVoices()
+        })
+      } else if(context.state==='running') {
+        this.terminalPlayback.delete(cue)
+        this.play(cue,undefined,pending.intensity)
+      }
+    }
+    if(this.terminalPlayback.size&&context.state!=='running'&&!this.terminalResume) {
+      this.terminalResume=context.resume().then(()=>{
+        if(context.state==='running')this.flushTerminalVoices()
+      }).catch(()=>{}).finally(()=>{this.terminalResume=undefined})
+    }
+  }
+
+  resumeEffects() {
+    this.unlock()
+    this.flushTerminalVoices()
+  }
+
   hasUnfinishedMonsterVoice() {
+    this.flushTerminalVoices()
+    if(!this.levels.sfx)return false
     if(this.context?.state==='running' && fullMonsterVoices.some(cue=>this.isPlaying(cue)))return true
     if(this.context?.state==='running' && this.queuedFinishes.size>0)return true
     const now=performance.now()
-    return fullMonsterVoices.some(cue=>(this.pendingPlayback.get(cue)?.until??0)>now)
+    // A finishing line is not a short combat cue. Wait for its original recording,
+    // while leaving the result screen reachable if the device never unlocks audio.
+    return [...this.terminalPlayback.values()].some(pending=>now-pending.requestedAt<8000)
+      || fullMonsterVoices.some(cue=>(this.pendingPlayback.get(cue)?.until??0)>now)
   }
 
   play(cue: SoundCue, at?: Point, intensity = 1) {
     const context = this.context
     const buffer = this.buffers.get(cue)
-    if (!context || !this.levels.sfx || document.hidden) return
+    if (!context || !this.levels.sfx) return
+    const terminal=isTerminalMonsterVoice(cue)
+    if(terminal) {
+      if(this.isPlaying(cue))return
+      if(document.hidden || context.state!=='running' || !buffer) {
+        this.deferTerminalVoice(cue,intensity)
+        return
+      }
+      // The full recording stays clear at the camera even on a long-range finishing hit.
+      this.terminalPlayback.delete(cue)
+      at=undefined
+    } else if(document.hidden) return
     if (cue === justGuardCue) {
       this.playJustGuard(context, buffer)
       return
@@ -488,6 +544,7 @@ export class BattleAudio {
     for(const [group,queued] of this.queuedFinishes)if(!keep.includes(queued.opening))this.queuedFinishes.delete(group)
     this.audioEpoch++
     this.pendingPlayback.clear()
+    for(const cue of this.terminalPlayback.keys())if(!keep.includes(cue))this.terminalPlayback.delete(cue)
     if (this.context) for (const voice of this.voices) {
       if(!keep.includes(voice.cue)) this.fade(voice, this.context.currentTime)
     }
@@ -553,7 +610,7 @@ export class BattleAudio {
   }
 
   resume() {
-    this.unlock()
+    this.resumeEffects()
     if (document.hidden) return
     this.resumeAmbiance()
     if (!this.enabled) return

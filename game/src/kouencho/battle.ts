@@ -3,7 +3,7 @@ import { Battle } from '../battle'
 import type { WeaponData } from '../config'
 import type { Effects } from '../effects'
 import type { HunterModel } from '../hunter'
-import type { BattleInput } from '../battle'
+import type { BattleInput, BossState } from '../battle'
 import { clamp, damp, flatDistance, forward, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
 import type { MonsterModel } from '../monster-model'
 import type { Arena } from '../world'
@@ -120,6 +120,16 @@ export class KouenchoBattle extends Battle {
     this.visuals.clear()
   }
 
+  protected override setBoss(state:BossState) {
+    const firstDefeat=state==='defeat'&&this.bossState!=='defeat'
+    super.setBoss(state)
+    // The lethal hit also uses this path when this bird is a summoned opponent.
+    if(firstDefeat){
+      this.deathLift=this.lift
+      this.fx.sound(kouenchoVoices.defeat,this.m)
+    }
+  }
+
   override update(dt: number,input: BattleInput,viewYaw: number) {
     this.previousPlayer.copy(this.p)
     if(this.outcome)this.trialRig?.restore()
@@ -141,8 +151,6 @@ export class KouenchoBattle extends Battle {
       this.current=undefined
       this.monster.setEmberGlow(0)
       if(this.outcome==='victory') {
-        this.fx.sound(kouenchoVoices.defeat,this.m)
-        this.deathLift=this.lift
         this.fx.burst(this.monster.emitter('Body',this.muzzle),fireColor,true,.65)
       }
     }

@@ -336,7 +336,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   else {
     audio.pauseMusic()
     const keepVoice=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
-    audio.stopEffects(keepCue,...(keepVoice?fullMonsterVoices:[]),next==='victory'?kouperVoices.defeat:undefined)
+    audio.stopEffects(keepCue,...(keepVoice||next==='victory'||next==='failure'?fullMonsterVoices:[]))
   }
   screen=next
   battle?.flare?.cancelCombo()
@@ -1240,9 +1240,13 @@ function updateViewport() {
     accumulator=0
     latest=performance.now()
     if(blocked) { premierePlayer.suspend(); activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(...fullMonsterVoices) }
-    else if(!document.hidden) { premierePlayer.resume(); activeIntro?.soundtrack?.play() }
-    else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
-    else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) audio.resume()
+    else if(!document.hidden) {
+      premierePlayer.resume()
+      activeIntro?.soundtrack?.play()
+      if(screen===null && !battle.outcome){audio.resume();playStartCue()}
+      else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended)audio.resume()
+      else if(screen===null||screen==='victory'||screen==='failure')audio.resumeEffects()
+    }
   }
   const next=input.coarse && landscape.matches
   if (next!==wideTouch) {
@@ -1553,6 +1557,7 @@ async function init() {
         if(landscape.matches) premierePlayer.resume()
         if(landscape.matches && (screen===null && !battle.outcome ||
             screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended)) audio.resume()
+        else if(landscape.matches && (screen===null||screen==='victory'||screen==='failure'))audio.resumeEffects()
         void checkForAppUpdate(atTitle)
       }
     })
@@ -1576,7 +1581,9 @@ async function init() {
       await startHunt('retry')
     }})
     const recoverAudio=()=>{
-      if (screen===null && landscape.matches && !battle.outcome) audio.resume()
+      if (!landscape.matches)return
+      if(screen===null && !battle.outcome)audio.resume()
+      else if(screen===null||screen==='victory'||screen==='failure')audio.resumeEffects()
     }
     window.addEventListener('pointerup',recoverAudio)
     window.addEventListener('keydown',recoverAudio)
