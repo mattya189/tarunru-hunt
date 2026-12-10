@@ -1,3 +1,4 @@
+import { pointOnSurface } from './landscape-viewport'
 import type { Box, Joystick } from './joystick'
 import { clamp } from './math'
 import { maxTargetSlots } from './target-controls'
@@ -77,12 +78,14 @@ export class ControlLayout {
       if (!this.draft || this.panelDrag || this.drag || event.button !== 0) return
       event.preventDefault()
       this.grip.focus({ preventScroll: true })
-      this.panelDrag = { pointer: event.pointerId, offsetX: event.clientX - this.panelPosition.x, offsetY: event.clientY - this.panelPosition.y }
+      const point = pointOnSurface(this.surface, event)
+      this.panelDrag = { pointer: event.pointerId, offsetX: point.x - this.panelPosition.x, offsetY: point.y - this.panelPosition.y }
       this.grip.setPointerCapture(event.pointerId)
     })
     this.grip.addEventListener('pointermove', event => {
       if (event.pointerId === this.panelDrag?.pointer) {
-        this.movePanel(event.clientX - this.panelDrag.offsetX, event.clientY - this.panelDrag.offsetY)
+        const point = pointOnSurface(this.surface, event)
+        this.movePanel(point.x - this.panelDrag.offsetX, point.y - this.panelDrag.offsetY)
       }
     })
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
@@ -192,6 +195,7 @@ export class ControlLayout {
   }
 
   preview(targetCount: number) {
+    this.syncElements()
     const screen = this.dimensions()
     const placements = this.buttonPlacements(screen, targetCount)
     return { placements, ...this.joystickGeometry(screen, placements) }
@@ -334,11 +338,7 @@ export class ControlLayout {
   }
 
   private pointerPosition(event: PointerEvent) {
-    const rect = this.surface.getBoundingClientRect()
-    return {
-      x: event.clientX - rect.left,
-      y: event.clientY - rect.top,
-    }
+    return pointOnSurface(this.surface, event)
   }
 
   private placeAt(x: number, y: number) {

@@ -1,7 +1,7 @@
 #menu:is([data-screen="rankings"],[data-screen="boss-rankings"]) {
   place-items:stretch;
-  padding:max(6px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right))
-    max(6px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left));
+  padding:max(6px, var(--safe-top)) max(10px, var(--safe-right))
+    max(6px, var(--safe-bottom)) max(10px, var(--safe-left));
   overflow:clip;
   background:radial-gradient(ellipse at 12% 0%, #344238 0%, transparent 57%),
     repeating-linear-gradient(115deg, #ffffff05 0 1px, transparent 1px 55px), #121b17;
@@ -20,15 +20,15 @@
   --ranking-edge:#a8976742;
   --ranking-amber:#e9c98b;
   --ranking-dim:#c2c8b5;
-  --ranking-space:clamp(6px, 2dvh, 16px);
-  --ranking-inset:clamp(6px, 2.5dvh, 19px);
-  --ranking-control:clamp(34px, 11dvh, 52px);
+  --ranking-space:clamp(6px, 2dvmin, 16px);
+  --ranking-inset:clamp(6px, 2.5dvmin, 19px);
+  --ranking-control:clamp(34px, 11dvmin, 52px);
   display:grid;
   grid-template-rows:auto minmax(0,1fr) var(--ranking-control);
   gap:var(--ranking-space);
   height:100%;
   min-height:0;
-  padding:clamp(3px, 1.1dvh, 9px) clamp(0px, 1.7vw, 28px);
+  padding:clamp(3px, 1.1dvmin, 9px) clamp(0px, 1.7dvmax, 28px);
   color:var(--paper);
   overflow:clip;
 }
@@ -37,7 +37,7 @@
   display:flex;
   align-items:center;
   min-width:0;
-  gap:clamp(6px, 1.2vw, 18px);
+  gap:clamp(6px, 1.2dvmax, 18px);
 }
 .ranking-header,.ranking-footer,.ranking-board-bar,.ranking-roster-header { justify-content:space-between; }
 .ranking-header {
@@ -49,13 +49,13 @@
   display:grid;
   grid-template-columns:minmax(0,auto);
   align-items:center;
-  gap:3px clamp(6px, 1.3vw, 18px);
+  gap:3px clamp(6px, 1.3dvmax, 18px);
 }
 .ranking-heading:has(.ranking-icon) { grid-template-columns:auto minmax(0,auto); }
-.ranking-heading .ranking-icon { grid-row:span 2; width:clamp(29px, 12dvh, 64px); }
+.ranking-heading .ranking-icon { grid-row:span 2; width:clamp(29px, 12dvmin, 64px); }
 .ranking-heading h2 {
   margin:0;
-  font-size:clamp(17px, min(5vw, 7.2dvh), 48px);
+  font-size:clamp(17px, min(5dvmax, 7.2dvmin), 48px);
   line-height:1.1;
   letter-spacing:.01em;
   overflow:hidden;
@@ -66,7 +66,7 @@
 .ranking-heading h2:focus { outline:none; }
 .ranking-kicker,.ranking-group > span {
   color:var(--ranking-amber);
-  font-size:clamp(9px, 2.6dvh, 12px);
+  font-size:clamp(9px, 2.6dvmin, 12px);
   font-weight:800;
   letter-spacing:.12em;
   white-space:nowrap;
@@ -82,21 +82,21 @@
 }
 .ranking-screen :is(button,select):focus-visible { outline:2px solid var(--ranking-amber); outline-offset:-2px; }
 .ranking-group-select,.ranking-back,.ranking-filter {
-  padding:0 clamp(6px, 1.1vw, 15px);
-  font-size:clamp(11px, 3.3dvh, 16px);
+  padding:0 clamp(6px, 1.1dvmax, 15px);
+  font-size:clamp(11px, 3.3dvmin, 16px);
   font-weight:750;
 }
-.ranking-group-select { height:var(--ranking-control); max-width:36vw; text-overflow:ellipsis; }
+.ranking-group-select { height:var(--ranking-control); max-width:36dvmax; text-overflow:ellipsis; }
 .ranking-back { min-height:var(--ranking-control); white-space:nowrap; }
 .ranking-screen button:hover:not(:disabled) { border-color:var(--ranking-amber); }
-.ranking-eras { display:flex; flex:none; gap:clamp(3px, .7vw, 9px); }
+.ranking-eras { display:flex; flex:none; gap:clamp(3px, .7dvmax, 9px); }
 .ranking-eras .ranking-filter { min-height:var(--ranking-control); white-space:nowrap; }
 .ranking-filter[aria-pressed="true"] { background:#e3c388; color:#192019; border-color:#f4dba4; }
 .ranking-stage { display:grid; min-height:0; min-width:0; gap:var(--ranking-space); }
 [data-ranking-view="quests"] .ranking-stage { grid-template-rows:auto minmax(0,1fr); }
-.ranking-quest-intro { min-height:clamp(21px, 5dvh, 39px); }
-.ranking-quest-intro strong { white-space:nowrap; font-size:clamp(14px, 4.6dvh, 25px); }
-.ranking-quest-intro span { color:var(--ranking-dim); font-size:clamp(10px, 3.1dvh, 15px); }
+.ranking-quest-intro { min-height:clamp(21px, 5dvmin, 39px); }
+.ranking-quest-intro strong { white-space:nowrap; font-size:clamp(14px, 4.6dvmin, 25px); }
+.ranking-quest-intro span { color:var(--ranking-dim); font-size:clamp(10px, 3.1dvmin, 15px); }
 .ranking-quest-grid,.ranking-hunters {
   display:grid;
   grid-template-columns:repeat(var(--ranking-columns),minmax(0,1fr));
@@ -107,30 +107,30 @@
 }
 .ranking-quest-grid {
   --ranking-columns:2;
-  grid-auto-rows:clamp(40px, 16dvh, 116px);
-  gap:clamp(4px, 1.4dvh, 12px);
+  grid-auto-rows:clamp(40px, 16dvmin, 116px);
+  gap:clamp(4px, 1.4dvmin, 12px);
 }
-@media (min-width:730px) { .ranking-quest-grid { --ranking-columns:3; } }
-@media (min-width:1220px) and (min-height:500px) { .ranking-quest-grid { --ranking-columns:4; } }
+@container game (min-width:730px) { .ranking-quest-grid { --ranking-columns:3; } }
+@container game (min-width:1220px) and (min-height:500px) { .ranking-quest-grid { --ranking-columns:4; } }
 .ranking-quest-card {
   display:grid;
   grid-template-columns:auto minmax(0,1fr) auto;
   align-items:center;
-  gap:clamp(4px, 1vw, 13px);
+  gap:clamp(4px, 1dvmax, 13px);
   min-width:0;
-  padding:0 clamp(4px, 1.4vw, 14px);
+  padding:0 clamp(4px, 1.4dvmax, 14px);
   text-align:left;
   background:linear-gradient(105deg,#2e4135,#182820);
 }
-.ranking-quest-name { display:grid; gap:clamp(1px, .5dvh, 4px); }
+.ranking-quest-name { display:grid; gap:clamp(1px, .5dvmin, 4px); }
 .ranking-quest-name :is(small,strong) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.ranking-quest-name small { color:var(--ranking-amber); font-size:clamp(9px, 2.9dvh, 13px); }
-.ranking-quest-name strong { font-size:clamp(12px, min(2.8vw, 4.4dvh), 21px); line-height:1.2; }
-.ranking-card-arrow { color:var(--ranking-amber); font-size:clamp(16px, 5dvh, 29px); line-height:1; }
+.ranking-quest-name small { color:var(--ranking-amber); font-size:clamp(9px, 2.9dvmin, 13px); }
+.ranking-quest-name strong { font-size:clamp(12px, min(2.8dvmax, 4.4dvmin), 21px); line-height:1.2; }
+.ranking-card-arrow { color:var(--ranking-amber); font-size:clamp(16px, 5dvmin, 29px); line-height:1; }
 .ranking-icon {
   display:block;
   position:relative;
-  width:clamp(26px, min(9vw, 12dvh), 76px);
+  width:clamp(26px, min(9dvmax, 12dvmin), 76px);
   aspect-ratio:1;
   background:#0d17128c;
   border:1px solid var(--ranking-edge);
@@ -155,23 +155,23 @@
 .ranking-sidebar {
   display:grid;
   grid-template-rows:auto auto minmax(0,1fr);
-  gap:clamp(4px, 1.2dvh, 12px);
+  gap:clamp(4px, 1.2dvmin, 12px);
 }
 .ranking-meta {
   display:grid;
   gap:2px;
   min-width:0;
   color:var(--ranking-dim);
-  font-size:clamp(10px, 3.1dvh, 15px);
+  font-size:clamp(10px, 3.1dvmin, 15px);
   line-height:1.25;
 }
 .ranking-meta-label { color:var(--ranking-amber); }
 .ranking-roster-header { gap:3px; }
-.ranking-hunter-label { font-size:clamp(10px, 3.2dvh, 15px); white-space:nowrap; }
+.ranking-hunter-label { font-size:clamp(10px, 3.2dvmin, 15px); white-space:nowrap; }
 .ranking-hunters {
   --ranking-columns:2;
-  grid-auto-rows:clamp(24px, 8.2dvh, 49px);
-  gap:clamp(3px, 1dvh, 8px);
+  grid-auto-rows:clamp(24px, 8.2dvmin, 49px);
+  gap:clamp(3px, 1dvmin, 8px);
 }
 .ranking-hunters button {
   min-width:0;
@@ -179,25 +179,25 @@
   text-overflow:ellipsis;
   white-space:nowrap;
   padding:0 2px;
-  font-size:clamp(10px, min(2.22vw, 3.2dvh), 15px);
+  font-size:clamp(10px, min(2.22dvmax, 3.2dvmin), 15px);
 }
 .ranking-board {
   display:grid;
   grid-template-rows:auto minmax(0,1fr);
-  gap:clamp(2px, 1dvh, 9px);
+  gap:clamp(2px, 1dvmin, 9px);
 }
 .ranking-board-bar {
-  min-height:clamp(26px, 8dvh, 51px);
+  min-height:clamp(26px, 8dvmin, 51px);
   border-bottom:1px solid var(--ranking-edge);
-  padding-bottom:clamp(2px, .9dvh, 8px);
+  padding-bottom:clamp(2px, .9dvmin, 8px);
 }
-.ranking-context { gap:clamp(3px, .8vw, 12px); white-space:nowrap; overflow:hidden; }
-.ranking-context strong { font-size:clamp(11px, min(3.1vw, 4.5dvh), 23px); }
+.ranking-context { gap:clamp(3px, .8dvmax, 12px); white-space:nowrap; overflow:hidden; }
+.ranking-context strong { font-size:clamp(11px, min(3.1dvmax, 4.5dvmin), 23px); }
 .ranking-division {
   overflow:hidden;
   text-overflow:ellipsis;
   color:var(--ranking-amber);
-  font-size:clamp(9px, min(2.45vw, 3.4dvh), 15px);
+  font-size:clamp(9px, min(2.45dvmax, 3.4dvmin), 15px);
 }
 .ranking-local {
   flex:none;
@@ -208,22 +208,22 @@
   color:var(--ranking-amber);
   line-height:1.18;
 }
-.ranking-local small { color:var(--ranking-dim); font-size:clamp(9px, 2.65dvh, 13px); }
-.ranking-local strong { font-size:clamp(13px, 5dvh, 27px); letter-spacing:.03em; }
+.ranking-local small { color:var(--ranking-dim); font-size:clamp(9px, 2.65dvmin, 13px); }
+.ranking-local strong { font-size:clamp(13px, 5dvmin, 27px); letter-spacing:.03em; }
 .ranking-list { min-width:0; min-height:0; overflow:clip; }
 .ranking-table { width:100%; margin:0; table-layout:fixed; border-collapse:separate; border-spacing:0; }
 .ranking-table :is(th,td) {
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-  height:clamp(25px, 8.2dvh, 60px);
-  padding:0 clamp(3px, 1.4vw, 17px);
+  height:clamp(25px, 8.2dvmin, 60px);
+  padding:0 clamp(3px, 1.4dvmax, 17px);
   line-height:1.2;
-  font-size:clamp(11px, 3.7dvh, 18px);
+  font-size:clamp(11px, 3.7dvmin, 18px);
   border-bottom:1px solid #aeaf7a23;
 }
-.ranking-table th { height:clamp(20px, 5.8dvh, 34px); color:var(--ranking-dim); font-size:clamp(10px, 2.8dvh, 13px); }
-.ranking-table :is(th,td):first-child { width:clamp(34px, 8vw, 86px); text-align:center; }
+.ranking-table th { height:clamp(20px, 5.8dvmin, 34px); color:var(--ranking-dim); font-size:clamp(10px, 2.8dvmin, 13px); }
+.ranking-table :is(th,td):first-child { width:clamp(34px, 8dvmax, 86px); text-align:center; }
 .ranking-table :is(th,td):last-child { width:clamp(77px, 23%, 180px); text-align:right; }
 .ranking-table td:last-child { font-variant-numeric:tabular-nums; font-weight:750; }
 .ranking-table tbody tr:nth-child(odd) { background:#495b4c29; }
@@ -232,20 +232,20 @@
 .ranking-table tr[data-medal="2"] td:first-child { color:#d4e4e4; }
 .ranking-table tr[data-medal="3"] td:first-child { color:#e8ad8b; }
 .ranking-message {
-  display:grid; justify-items:center; align-content:center; gap:clamp(2px, 1.6dvh, 14px);
+  display:grid; justify-items:center; align-content:center; gap:clamp(2px, 1.6dvmin, 14px);
   padding-inline:6px; height:100%; text-align:center; color:var(--ranking-amber);
-  font-size:clamp(13px, 4.5dvh, 22px);
+  font-size:clamp(13px, 4.5dvmin, 22px);
 }
-.ranking-message p { margin:0; color:var(--ranking-dim); font-size:clamp(10px, 3.3dvh, 15px); line-height:1.35; }
-.ranking-rule { color:var(--ranking-dim); font-size:clamp(9px, 3dvh, 13px); }
-.ranking-pager { display:flex; align-items:center; gap:clamp(4px, 1vw, 13px); flex:none; }
+.ranking-message p { margin:0; color:var(--ranking-dim); font-size:clamp(10px, 3.3dvmin, 15px); line-height:1.35; }
+.ranking-rule { color:var(--ranking-dim); font-size:clamp(9px, 3dvmin, 13px); }
+.ranking-pager { display:flex; align-items:center; gap:clamp(4px, 1dvmax, 13px); flex:none; }
 .ranking-arrow {
   display:grid;
   place-items:center;
   padding:0;
   width:var(--ranking-control);
   height:var(--ranking-control);
-  font-size:clamp(23px, 8dvh, 38px);
+  font-size:clamp(23px, 8dvmin, 38px);
   line-height:1;
 }
 .ranking-arrow:disabled { opacity:.4; cursor:default; }
@@ -253,23 +253,23 @@
   display:grid;
   text-align:center;
   gap:1px;
-  min-width:clamp(65px, 14vw, 150px);
+  min-width:clamp(65px, 14dvmax, 150px);
   font-variant-numeric:tabular-nums;
   white-space:nowrap;
 }
-.ranking-page-number { color:var(--ranking-amber); font-size:clamp(12px, 3.6dvh, 16px); font-weight:800; }
-.ranking-page-range { color:var(--ranking-dim); font-size:clamp(9px, 2.8dvh, 12px); }
+.ranking-page-number { color:var(--ranking-amber); font-size:clamp(12px, 3.6dvmin, 16px); font-weight:800; }
+.ranking-page-range { color:var(--ranking-dim); font-size:clamp(9px, 2.8dvmin, 12px); }
 .ranking-pager-mini { gap:2px; }
 .ranking-pager-mini[data-single-page="true"] { visibility:hidden; }
-.ranking-pager-mini .ranking-arrow { width:clamp(18px, 6.8dvh, 29px); height:clamp(18px, 6.8dvh, 29px); font-size:20px; }
+.ranking-pager-mini .ranking-arrow { width:clamp(18px, 6.8dvmin, 29px); height:clamp(18px, 6.8dvmin, 29px); font-size:20px; }
 .ranking-pager-mini .ranking-page-status { min-width:3.1ch; }
 .ranking-pager-mini .ranking-page-number { font-size:10px; }
 .ranking-pager-mini .ranking-page-range { display:none; }
-@media (max-width:565px) {
+@container game (max-width:565px) {
   .ranking-count-suffix,.ranking-rule { display:none; }
-  .ranking-heading h2 { font-size:clamp(14px, 4.5vw, 23px); }
+  .ranking-heading h2 { font-size:clamp(14px, 4.5dvmax, 23px); }
 }
-@media (max-height:285px) {
+@container game (max-height:285px) {
   .ranking-screen { --ranking-inset:5px; --ranking-space:4px; --ranking-control:30px; }
   .ranking-heading .ranking-icon { width:27px; }
   .ranking-quest-grid { grid-auto-rows:40px; }

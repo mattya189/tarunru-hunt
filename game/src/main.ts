@@ -1,3 +1,4 @@
+import { rotatedViewport } from './landscape-viewport'
 import { warmQuestModels } from './battle-assets'
 import { sequentialMembers } from './sequential-hunts'
 import { effectQuality, isQuality, renderQuality } from './quality'
@@ -120,8 +121,6 @@ import './ranking-screen.css'
 
 const game=document.querySelector<HTMLElement>('#game')!
 const frameMeter=new URLSearchParams(location.search).has('perf') ? new FrameMeter(game) : undefined
-const landscape=matchMedia('(orientation: landscape)')
-let portraitBlocked=false
 const canvas=document.querySelector<HTMLCanvasElement>('#view')!
 const introOverlay=document.querySelector<HTMLElement>('#monster-intro')!
 const introName=document.querySelector<HTMLElement>('#monster-intro-name')!
@@ -151,7 +150,6 @@ let screen: Screen | null='loading'
 let helpFrom: Screen='title'
 let basicControlsFrom: 'hunters' | 'paused'='hunters'
 let settingsFrom: 'title' | 'paused'='title'
-let wideTouch=false
 let rankingFrom: 'title' | 'guild' | 'quest' | 'victory'='title'
 let selectedMonster=tidebeast
 type SequentialHunt={
@@ -294,15 +292,20 @@ const templeTrial=(testMode || flarePrototype) && new URLSearchParams(location.s
 const controlsLayout=new ControlLayout(() => switchTo('control-menu'),joystickPreferences,joystick)
 const joystickEditor=new JoystickEditor(joystickPreferences,controlsLayout,()=>switchTo('control-menu'))
 const targeting=new TargetControls(model => {
-  if (screen!==null || !landscape.matches) return
+  if (screen!==null) return
   battle.selectLockTarget(model,true)
 }, () => controlsLayout.refresh())
-updateViewport()
-landscape.addEventListener('change',updateViewport)
-if(frameMeter) landscape.addEventListener('change',()=>frameMeter.reset())
-window.addEventListener('resize',updateViewport)
-window.visualViewport?.addEventListener('resize',updateViewport)
+controlsLayout.setLandscape(input.coarse)
+resize()
+window.addEventListener('resize',resize)
+window.visualViewport?.addEventListener('resize',resize)
 const resetForRotation=()=>{ battle?.flare?.cancelCombo();input.clear(); joystickEditor.resetInput() }
+rotatedViewport.addEventListener('change',()=>{
+  resetForRotation()
+  controlsLayout.setLandscape(input.coarse)
+  frameMeter?.reset()
+  resize()
+})
 window.screen.orientation?.addEventListener('change',resetForRotation)
 window.addEventListener('orientationchange',resetForRotation)
 window.addEventListener('blur',()=>joystickEditor.resetInput())
@@ -333,7 +336,7 @@ function mountSniperTrial() {
 }
 function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>[0]) {
   frameMeter?.reset()
-  if((next===null || next==='movie') && landscape.matches) audio.resume()
+  if(next===null || next==='movie') audio.resume()
   else {
     audio.pauseMusic()
     const keepVoice=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
@@ -344,7 +347,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   battle?.flare?.cancelCombo()
   input.flareInput=battle?.flare?action=>battle.captureFlareInput(action,input.held('attack')):undefined
   battle?.mimic?.forget(); input.mimicMode=!!battle?.mimic
-  input.clear(); input.greatswordMode=!!battle?.isGreatsword; input.pranksterMode=!!battle?.prankster; input.sniperMode=!!battle?.sniper; input.tamaMode=!!battle?.naganotama; input.reaperMode=!!battle?.reaper; input.tachiMode=!!battle?.tachi; input.enabled=next===null && landscape.matches
+  input.clear(); input.greatswordMode=!!battle?.isGreatsword; input.pranksterMode=!!battle?.prankster; input.sniperMode=!!battle?.sniper; input.tamaMode=!!battle?.naganotama; input.reaperMode=!!battle?.reaper; input.tachiMode=!!battle?.tachi; input.enabled=next===null
   accumulator=0
   dirty=true
   targeting.clear()
@@ -389,7 +392,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   if(next==='title') void checkForAppUpdate(atTitle)
 }
 function playStartCue() {
-  if (screen!==null || !landscape.matches || !startCuePending) return
+  if (screen!==null || !startCuePending) return
   startCuePending=false
   audio.play('quest-start')
   if(openingPending) {
@@ -690,12 +693,11 @@ function openHunterSelection() {
 }
 
 function chooseHunter(value:string) {
-  if(screen!=='hunters' || !landscape.matches || !isHunterId(value) || value===previewHunter) return
+  if(screen!=='hunters' || !isHunterId(value) || value===previewHunter) return
   previewHunter=value
   switchTo('hunters')
 }
 function chooseSpecialQuest(id:string) {
-  if(!landscape.matches) return
   const available=screen==='onslaughts'?onslaughtQuests.filter(q=>onslaughtUnlocked(q,extraQuestWon(),darkFlareWon())):
     screen==='events'?quests.filter(quest=>quest.event):[]
   const quest=available.find(candidate=>candidate.monster.id===id)
@@ -706,7 +708,7 @@ function chooseSpecialQuest(id:string) {
 }
 
 function chooseGuildStory(id:string) {
-  if(screen!=='stories' || !landscape.matches) return
+  if(screen!=='stories') return
   const story=guildStories.find(candidate=>candidate.id===id)
   if(!story) return
   guildStory=story
@@ -730,7 +732,7 @@ function chooseGuildQuest(id:string) {
 }
 async function chooseSkin(id:string) {
   const skinScreen=screen
-  if((skinScreen!=='skins' && skinScreen!=='hunters') || changingSkin || !landscape.matches) return
+  if((skinScreen!=='skins' && skinScreen!=='hunters') || changingSkin) return
   const target=skinScreen==='skins'?'greatsword':previewHunter
   if(target!=='greatsword'&&target!=='flare') return
   const skin=hunterSkins.find(candidate=>candidate.id===id && candidate.hunterId===target)
@@ -803,12 +805,12 @@ function playMonsterIntro(shot: MonsterIntro, soundtrack?: IntroSoundtrack) {
       switchTo('loading',shot.openingVoiceStarted?opening?.cue:undefined)
       resolve(playedOpening)
     }}
-    if(landscape.matches && !document.hidden) soundtrack?.play()
+    if(!document.hidden) soundtrack?.play()
     resize()
     latest=performance.now()
   })
 }
-introSkip.addEventListener('click', () => { if(landscape.matches) activeIntro?.finish() })
+introSkip.addEventListener('click', () => activeIntro?.finish())
 introPlaySound.addEventListener('click', () => activeIntro?.soundtrack?.play())
 
 function questAudioCues(data:MonsterData,hunterId:HunterId) {
@@ -881,7 +883,6 @@ async function advanceSequentialStage(run:SequentialHunt) {
 }
 
 async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedControls=false) {
-  if(!landscape.matches) return
   const offer=extraOffer
   if(mode==='extra' ? screen!=='victory' || !offer || !guildQuest :
     mode==='start' ? screen!==(confirmedControls?'basic-controls':'hunters') || changingSkin :
@@ -1002,7 +1003,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   finally { if(premiere) premierePlayer.finish() }
 }
 async function watchMovie(id:string) {
-  if(screen!=='movies' || !landscape.matches) return
+  if(screen!=='movies') return
   const premiere=publicPremieres().find(entry=>entry.id===id)
   if(premiere){
     switchTo('intro')
@@ -1113,7 +1114,6 @@ function leaveExtra() {
 }
 
 function command(action: Command) {
-  if(!landscape.matches) return
   if(action==='refresh') { location.reload(); return }
   if(!battle) return
   switch(action) {
@@ -1243,34 +1243,6 @@ function command(action: Command) {
     case 'back': switchTo(screen==='control-menu'?'title':screen==='settings'?settingsFrom:helpFrom); break
   }
 }
-function updateViewport() {
-  const blocked=!landscape.matches
-  if(blocked!==portraitBlocked) {
-    portraitBlocked=blocked
-    joystickEditor.resetInput()
-    game.inert=blocked
-    input.clear()
-    input.enabled=!blocked && screen===null
-    accumulator=0
-    latest=performance.now()
-    if(blocked) { premierePlayer.suspend(); activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(...fullMonsterVoices) }
-    else if(!document.hidden) {
-      premierePlayer.resume()
-      activeIntro?.soundtrack?.play()
-      if(screen===null && !battle.outcome){audio.resume();playStartCue()}
-      else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended)audio.resume()
-      else if(screen===null||screen==='victory'||screen==='failure')audio.resumeEffects()
-    }
-  }
-  const next=input.coarse && landscape.matches
-  if (next!==wideTouch) {
-    wideTouch=next
-    input.clear()
-    controlsLayout.setLandscape(wideTouch)
-  }
-  resize()
-}
-
 function resize() {
   controlsLayout.refresh()
   joystickEditor.refresh()
@@ -1326,7 +1298,7 @@ function frame(now: number) {
   requestAnimationFrame(frame)
   const elapsed=Math.max(0,(now-latest)/1000); latest=now
   const dt=Math.min(.07,elapsed)
-  if(!landscape.matches) return
+
   if (activeIntro) {
     if(document.hidden) return
     const {shot,finish,soundtrack}=activeIntro
@@ -1564,14 +1536,14 @@ async function init() {
       if(activeIntro) {
         latest=performance.now()
         if(document.hidden) activeIntro.soundtrack?.pause()
-        else if(landscape.matches) activeIntro.soundtrack?.play()
+        else activeIntro.soundtrack?.play()
       }
       if(document.hidden) { premierePlayer.suspend(); audio.pauseMusic(); audio.stopEffects(...fullMonsterVoices) }
       else {
-        if(landscape.matches) premierePlayer.resume()
-        if(landscape.matches && (screen===null && !battle.outcome ||
-            screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended)) audio.resume()
-        else if(landscape.matches && (screen===null||screen==='victory'||screen==='failure'))audio.resumeEffects()
+        premierePlayer.resume()
+        if(screen===null && !battle.outcome ||
+            screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended) audio.resume()
+        else if(screen===null||screen==='victory'||screen==='failure')audio.resumeEffects()
         void checkForAppUpdate(atTitle)
       }
     })
@@ -1583,7 +1555,7 @@ async function init() {
       event.preventDefault()
       fail(new Error('WebGLの描画が停止した。再読み込みで復帰できる。'))
     })
-    document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&landscape.matches&&!battle.outcome) switchTo('paused') })
+    document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&!battle.outcome) switchTo('paused') })
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
     if(testMode) Object.assign(window,{huntTestStart:async (id:HunterId)=>{
       if(!isHunterId(id)) throw new Error('Unknown hunter '+id)
@@ -1595,7 +1567,6 @@ async function init() {
       await startHunt('retry')
     }})
     const recoverAudio=()=>{
-      if (!landscape.matches)return
       if(screen===null && !battle.outcome)audio.resume()
       else if(screen===null||screen==='victory'||screen==='failure')audio.resumeEffects()
     }

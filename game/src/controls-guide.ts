@@ -230,7 +230,7 @@ export function mountControlsGuide(panel:HTMLElement, initial?:HunterId, imageUr
       let used=0
       for(const row of rows) {
         row.hidden=false
-        const height=row.getBoundingClientRect().height
+        const height=row.offsetHeight
         if(current.length && used+height>available) {
           pages.push({label,rows:current})
           current=[];used=0

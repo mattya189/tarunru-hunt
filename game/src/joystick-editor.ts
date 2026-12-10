@@ -1,3 +1,4 @@
+import { pointOnSurface } from './landscape-viewport'
 import type { ControlLayout } from './control-layout'
 import { bindEditorButton } from './input'
 import { Joystick, joystickLayout } from './joystick'
@@ -216,8 +217,8 @@ export class JoystickEditor {
   }
 
   private point(event: PointerEvent): Point {
-    const rect = this.surface.getBoundingClientRect()
-    return { x: (event.clientX - rect.left) / this.scale, y: (event.clientY - rect.top) / this.scale }
+    const local = pointOnSurface(this.surface, event)
+    return { x: local.x / this.scale, y: local.y / this.scale }
   }
 
   private center(): Point {

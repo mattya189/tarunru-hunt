@@ -1,3 +1,4 @@
+import { rotatedViewport } from './landscape-viewport'
 import type { BranchButton, ReaperIntent } from './reaper/combat'
 import type { Joystick } from './joystick'
 
@@ -159,13 +160,14 @@ export class Controls {
       }
       if (this.lookId !== null) return
       this.lookId = e.pointerId
-      this.lastX = e.clientX
+      this.lastX = rotatedViewport.matches ? e.clientY : e.clientX
       canvas.setPointerCapture(e.pointerId)
     }
     canvas.onpointermove = e => {
       if (this.lookId !== e.pointerId) return
-      this.lookX += e.clientX - this.lastX
-      this.lastX = e.clientX
+      const x = rotatedViewport.matches ? e.clientY : e.clientX
+      this.lookX += x - this.lastX
+      this.lastX = x
     }
     const endLook = (e: PointerEvent) => { if (this.lookId === e.pointerId) this.lookId = null }
     canvas.onpointerup = canvas.onpointercancel = canvas.onlostpointercapture = endLook

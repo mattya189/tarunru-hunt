@@ -1,3 +1,4 @@
+import { pointOnSurface, gameVector } from './landscape-viewport'
 import { clamp } from './math'
 import type { JoystickSettings, Point } from './joystick-settings'
 
@@ -175,8 +176,8 @@ export class Joystick {
   private start(event: PointerEvent) {
     const { layout, settings, activation } = this
     if (!this.enabled() || this.pointer || event.button !== 0 || !layout || !settings || !activation) return
-    const rect = this.surface.getBoundingClientRect()
-    const point = { x: (event.clientX - rect.left) / this.viewportScale, y: (event.clientY - rect.top) / this.viewportScale }
+    const local = pointOnSurface(this.surface, event)
+    const point = { x: local.x / this.viewportScale, y: local.y / this.viewportScale }
     if (!within(point, activation) || layout.surface.buttons.some(button => within(point, button))) return
     event.preventDefault()
     this.pointer = { id: event.pointerId, x: event.clientX, y: event.clientY, captureLost: false, cancelled: false, type: event.pointerType }
@@ -215,8 +216,9 @@ export class Joystick {
   private steer(x: number, y: number) {
     const { pointer, layout, settings, center } = this
     if (!pointer || !layout || !settings || !center) return
-    const dx = this.displacement.x + x - pointer.x
-    const dy = this.displacement.y + y - pointer.y
+    const delta = gameVector(x - pointer.x, y - pointer.y)
+    const dx = this.displacement.x + delta.x
+    const dy = this.displacement.y + delta.y
     pointer.x = x; pointer.y = y
     const distance = Math.hypot(dx, dy)
     // Discard overtravel even when the visible base is fixed or blocked at the edge.
