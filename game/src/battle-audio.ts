@@ -98,18 +98,15 @@ const recordedVoiceGroup = (cue:SoundCue) => {
   if(cue.startsWith('kouencho-voice-')) return 'kouencho'
   if(cue.startsWith('ganmel-voice-')) return 'ganmel'
 }
-const playsInFull = (cue:SoundCue) => momimomiFullVoices.some(item=>item===cue) || kokkoFullVoices.some(item=>item===cue) || mascuteFullVoices.some(item=>item===cue) || makuaFullVoices.some(item=>item===cue) || ravenFullVoices.some(item=>item===cue) || cue==='revotenshi-voice-intro' || cue==='revotenshi-voice-defeat'
-  || cue==='kouencho-voice-intro' || cue==='kouencho-voice-defeat'
-  || cue==='ganmel-voice-intro' || cue==='ganmel-voice-defeat'
-  || cue==='wraith-voice-intro' || cue==='wraith-voice-defeat'
-  || cue==='utsu-voice-intro' || cue==='utsu-voice-defeat'
-  || cue===galdhandVoice.intro || cue===galdhandVoice.defeat
-  || cue===pouVoice.intro || cue===pouVoice.defeat
-export const newMonsterFullVoices:readonly SoundCue[]=[
+export const fullMonsterVoices:readonly SoundCue[]=[
   ...momimomiFullVoices,...kokkoFullVoices,...mascuteFullVoices,...makuaFullVoices,...ravenFullVoices,
   'wraith-voice-intro','wraith-voice-defeat','utsu-voice-intro','utsu-voice-defeat',
   galdhandVoice.intro,galdhandVoice.defeat,pouVoice.intro,pouVoice.defeat,
+  'revotenshi-voice-intro','revotenshi-voice-defeat','kouencho-voice-intro','kouencho-voice-defeat',
+  'ganmel-voice-intro','ganmel-voice-defeat','kouper-voice-intro','kouper-voice-defeat',
 ]
+const playsInFull = (cue:SoundCue) => fullMonsterVoices.includes(cue)
+const isMonsterVoice = (cue:SoundCue) => cue.includes('-voice-')
 const justGuardCue = 'just-guard'
 // Fetch the timing-critical guard clip before the bulk sound requests.
 const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-'))]
@@ -135,12 +132,16 @@ function initialVolume(bus: Bus, fallback: number) {
   return fallback
 }
 
-async function loadClip(cue: SoundCue) {
+function clipFilename(cue:SoundCue) {
+  const group=recordedVoiceGroup(cue)
+  return cue+(group==='makua'||group==='momimomi'?'.m4a':group?'.mp3':'.wav')
+}
+
+async function loadClip(cue: SoundCue, timeoutMs=7000) {
   const controller = new AbortController()
-  const timeout = setTimeout(() => controller.abort(), 7000)
+  const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const group=recordedVoiceGroup(cue)
-    const response = await fetch(base + 'sfx/' + cue + (group==='makua'||group==='momimomi'?'.m4a':group?'.mp3':'.wav'), { signal: controller.signal })
+    const response = await fetch(base + 'sfx/' + clipFilename(cue), { signal: controller.signal })
     return response.ok ? await response.arrayBuffer() : undefined
   } catch { return undefined }
   finally { clearTimeout(timeout) }
@@ -170,7 +171,9 @@ export class BattleAudio {
   private currentVoices?:Set<SoundCue>
   private readonly voiceDownloads = new Map<SoundCue,Promise<void>>()
   private readonly voices = new Set<Voice>()
-  private ravenDefeatQueue?: object
+  private readonly queuedFinishes = new Map<string, {opening:SoundCue}>()
+  private readonly pendingPlayback = new Map<SoundCue, {until:number}>()
+  private audioEpoch = 0
   private readonly recent = new Map<SoundCue, number>()
   private readonly listener = { x: 0, z: 0, yaw: 0 }
   private preparing?: Promise<void>
@@ -261,11 +264,19 @@ export class BattleAudio {
     if(this.buffers.has(cue)) return
     let pending=this.voiceDownloads.get(cue)
     if(!pending) {
-      pending=loadClip(cue).then(async bytes=>{
-        if(!bytes || this.currentVoices && !this.currentVoices.has(cue))return
-        const buffer=await context.decodeAudioData(bytes)
-        if(!this.currentVoices || this.currentVoices.has(cue))this.buffers.set(cue,buffer)
-      }).catch(()=>{}).finally(()=>this.voiceDownloads.delete(cue))
+      pending=(async()=>{
+        for(let attempt=0;attempt<2;attempt++){
+          if(this.currentVoices && !this.currentVoices.has(cue) && (recordedVoiceGroup(cue)||cue.startsWith('mascute-')))return
+          try {
+            const bytes=await loadClip(cue,attempt===0?5000:2000)
+            if(!bytes)continue
+            const buffer=await context.decodeAudioData(bytes)
+            if(!this.currentVoices || this.currentVoices.has(cue) || (!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-')))
+              this.buffers.set(cue,buffer)
+            return
+          } catch { /* Retry the original clip once, without using a replacement sound. */ }
+        }
+      })().finally(()=>this.voiceDownloads.delete(cue))
       this.voiceDownloads.set(cue,pending)
     }
     return pending
@@ -297,6 +308,35 @@ export class BattleAudio {
     this.listener.yaw = yaw
   }
 
+  private recoverPlayback(cue:SoundCue,context:AudioContext,at:Point|undefined,intensity:number) {
+    if(context.state==='closed'||this.pendingPlayback.has(cue))return
+    const epoch=this.audioEpoch
+    const position=at?{x:at.x,z:at.z}:undefined
+    const request={until:performance.now()+(playsInFull(cue)?1000:isMonsterVoice(cue)?400:180)}
+    this.pendingPlayback.set(cue,request)
+    // The live combat event can request its exact clip even if a quest omitted it from preloading.
+    if(recordedVoiceGroup(cue)||cue.startsWith('mascute-'))this.currentVoices?.add(cue)
+    const clipReady=this.buffers.has(cue)?undefined:this.prepareVoice(cue,context)
+    const resume=context.state==='running'?undefined:context.resume()
+    void Promise.all([clipReady,resume]).then(()=>{
+      if(this.audioEpoch!==epoch||performance.now()>request.until||context.state!=='running'||!this.buffers.has(cue))return
+      this.pendingPlayback.delete(cue)
+      this.play(cue,position,intensity)
+    }).catch(()=>{}).finally(()=>{
+      if(this.pendingPlayback.get(cue)===request)this.pendingPlayback.delete(cue)
+    })
+    window.setTimeout(()=>{
+      if(this.pendingPlayback.get(cue)===request)this.pendingPlayback.delete(cue)
+    },Math.max(0,request.until-performance.now()))
+  }
+
+  hasUnfinishedMonsterVoice() {
+    if(this.context?.state==='running' && fullMonsterVoices.some(cue=>this.isPlaying(cue)))return true
+    if(this.context?.state==='running' && this.queuedFinishes.size>0)return true
+    const now=performance.now()
+    return fullMonsterVoices.some(cue=>(this.pendingPlayback.get(cue)?.until??0)>now)
+  }
+
   play(cue: SoundCue, at?: Point, intensity = 1) {
     const context = this.context
     const buffer = this.buffers.get(cue)
@@ -305,41 +345,48 @@ export class BattleAudio {
       this.playJustGuard(context, buffer)
       return
     }
-    if (context.state !== 'running' || !buffer) return
+    if (context.state !== 'running' || !buffer) {
+      this.recoverPlayback(cue,context,at,intensity)
+      return
+    }
     const now = context.currentTime
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
     const group=recordedVoiceGroup(cue)
-    // A fast kill can occur while the opening clip is still speaking. Let both
-    // Raven roars complete in order rather than mixing or cutting either one.
-    if((group==='raven'||group==='makua'||group==='mascute'||group==='dokudoku') && (cue.endsWith('-defeat')||group==='mascute'&&cue.endsWith('-victory'))) {
+    // A fast kill can occur during the opening. Keep both original recordings in order.
+    if(group && playsInFull(cue) && !cue.endsWith('-intro')) {
       const opening=[...this.voices].find(voice=>recordedVoiceGroup(voice.cue)===group && voice.cue.endsWith('-intro'))
       if(opening) {
-        const queued=this.ravenDefeatQueue={}
+        const queued={opening:opening.cue}
+        this.queuedFinishes.set(group,queued)
         const position=at?{x:at.x,z:at.z}:undefined
         opening.source.addEventListener('ended',()=>{
-          if(this.ravenDefeatQueue!==queued) return
-          this.ravenDefeatQueue=undefined
+          if(this.queuedFinishes.get(group)!==queued) return
+          this.queuedFinishes.delete(group)
           this.play(cue,position,intensity)
         },{once:true})
         return
       }
     }
-    if(group && !playsInFull(cue) && newMonsterFullVoices.some(item=>recordedVoiceGroup(item)===group && this.isPlaying(item))) return
+    if(group && !playsInFull(cue) && [...this.voices].some(voice=>recordedVoiceGroup(voice.cue)===group &&
+      playsInFull(voice.cue) && group!=='kouper' && group!=='ganmel' && group!=='kouencho' && group!=='revotenshi')) return
     if(group==='mascute'&&!playsInFull(cue)&&[...this.voices].some(voice=>recordedVoiceGroup(voice.cue)===group
       &&mascuteVoicePriority(voice.cue)>mascuteVoicePriority(cue)))return
     if(group) for(const voice of this.voices) {
       if(recordedVoiceGroup(voice.cue)===group && !playsInFull(voice.cue)) this.fade(voice,now)
     }
     if (this.voices.size >= maxVoices) {
-      const oldest = [...this.voices].find(voice => voice.cue !== justGuardCue && !playsInFull(voice.cue))
+      const active=[...this.voices]
+      const oldest=active.find(voice=>voice.cue!==justGuardCue&&!isMonsterVoice(voice.cue))
+        ??(isMonsterVoice(cue)?active.find(voice=>voice.cue!==justGuardCue&&!playsInFull(voice.cue)):undefined)
       if (oldest) this.fade(oldest, now)
+      else if(!playsInFull(cue))return
     }
     this.recent.set(cue, now)
 
     const source = context.createBufferSource()
     source.buffer = buffer
-    const isEnemyVoice = cue.includes('-voice-')
+    const isEnemyVoice = isMonsterVoice(cue)
     source.playbackRate.value = isEnemyVoice ? 1 : .954 + this.variation() * .093
     const gain = context.createGain()
     const { x, z, yaw } = this.listener
@@ -438,7 +485,9 @@ export class BattleAudio {
   }
 
   stopEffects(...keep:(SoundCue|undefined)[]) {
-    if(![...ravenFullVoices,...makuaFullVoices,...mascuteFullVoices,...kokkoFullVoices].some(cue=>keep.includes(cue))) this.ravenDefeatQueue=undefined
+    for(const [group,queued] of this.queuedFinishes)if(!keep.includes(queued.opening))this.queuedFinishes.delete(group)
+    this.audioEpoch++
+    this.pendingPlayback.clear()
     if (this.context) for (const voice of this.voices) {
       if(!keep.includes(voice.cue)) this.fade(voice, this.context.currentTime)
     }

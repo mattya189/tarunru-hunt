@@ -18,20 +18,20 @@ import { EmperorHeianDuoBattle } from './emperor-mr4/heian-duo'
 import { EmperorJungleWingsBattle } from './emperor-mr4/jungle-wings'
 import { MomimomiBattle } from './momimomi/battle'
 import { mr4Momimomi } from './momimomi/config'
-import { momimomiFullVoices, momimomiVoiceCues } from './momimomi/voice'
+import { momimomiVoiceCues } from './momimomi/voice'
 import { mr4JungleWings } from './emperor-mr4/jungle-wings-config'
 import { mr4HeianDuo } from './emperor-mr4/heian-duo-config'
 import { mr4TemplePaper } from './emperor-mr4/temple-paper-config'
 import { mr4ShoreDuo } from './emperor-mr4/shore-duo-config'
 import { DokudokuBattle } from './dokudoku/battle'
 import { mr4Dokudoku } from './dokudoku/config'
-import { kokkoVoiceCues, kokkoFullVoices } from './dokudoku/voice'
+import { kokkoVoiceCues } from './dokudoku/voice'
 import { MascuteBattle, ghostCues } from './mascute/battle'
 import { mr4Mascute } from './mascute/config'
-import { mascuteVoiceCues, mascuteVoices, mascuteFullVoices } from './mascute/voice'
+import { mascuteVoiceCues, mascuteVoices } from './mascute/voice'
 import { mr4Makua } from './makua/config'
 import { MakuaBattle } from './makua/battle'
-import { makuaVoice, makuaFullVoices } from './makua/voice'
+import { makuaVoice } from './makua/voice'
 import { EmperorShoreTrioBattle } from './emperor-mr4/battle'
 import { MultiBattle } from './multi-battle'
 import { voiceCues as curseVoices } from './utsumania/voices'
@@ -51,7 +51,7 @@ import { ganmel, ganmelVoices } from './ganmel/config'
 import ganmelIntroTimeline from './ganmel/intro-timeline.json'
 import { ACESFilmicToneMapping, PCFShadowMap, Scene, Group, SRGBColorSpace, WebGLRenderer } from 'three'
 import { Battle, battleStep } from './battle'
-import { BattleAudio, battleTrack, newMonsterFullVoices } from './battle-audio'
+import { BattleAudio, battleTrack, fullMonsterVoices } from './battle-audio'
 import { HuntCamera } from './camera'
 import { ContactShadow } from './contact'
 import { ControlLayout } from './control-layout'
@@ -108,7 +108,7 @@ import { noIntroCues, type MonsterIntro } from './monster-intro'
 import { IntroSoundtrack } from './intro-soundtrack'
 import { RavenBattle } from './raven/battle'
 import { raven, mr4RavenEmperor, isRavenEmperor } from './raven/config'
-import { ravenFullVoices, ravenVoices } from './raven/voice'
+import { ravenVoices } from './raven/voice'
 import { KouenchoBattle } from './kouencho/battle'
 import { kouencho, kouenchoVoices, mr4Enen } from './kouencho/config'
 import { WandaBattle } from './wanda/battle'
@@ -335,11 +335,8 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   if((next===null || next==='movie') && landscape.matches) audio.resume()
   else {
     audio.pauseMusic()
-    const keepRaven=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
-    audio.stopEffects(keepCue,...(keepRaven?[...ravenFullVoices,...makuaFullVoices,...mascuteFullVoices,...kokkoFullVoices,...momimomiFullVoices]:[]), next==='victory'?kouperVoices.defeat:next==='paused'?revotenshiVoices.intro:undefined,
-      next==='paused' || next==='settings' || next==='layout'?kouenchoVoices.intro:undefined,
-      next==='paused' || next==='settings' || next==='layout' || next==='joystick' || next==='control-menu'
-        ? ganmelVoices.intro:undefined)
+    const keepVoice=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
+    audio.stopEffects(keepCue,...(keepVoice?fullMonsterVoices:[]),next==='victory'?kouperVoices.defeat:undefined)
   }
   screen=next
   battle?.flare?.cancelCombo()
@@ -812,6 +809,10 @@ function questAudioCues(data:MonsterData,hunterId:HunterId) {
   if(isGaldhand(data)||data.id===mr4HeianDuo.id)voiceCues.push(...galdhandVoiceCues)
   if(isDosPou(data)||data.id===mr4TemplePaper.id)voiceCues.push(...pouVoiceCues)
   if(data.rageVoice) voiceCues.push(data.rageVoice)
+  if(isTarunruVariant(data))voiceCues.push('tarunru-voice-spin','tarunru-voice-rush')
+  if(isDarkFlare(data))for(const summon of createDarkFlareSummons(quests.map(q=>q.monster))) {
+    voiceCues.push(...questAudioCues(summon,hunterId))
+  }
   if(data.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
   if(data.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
   if(data.id===kouper.id || data.id===paperAndRaven.id || data.id===mr4TemplePaper.id) voiceCues.push(...Object.values(kouperVoices))
@@ -820,19 +821,13 @@ function questAudioCues(data:MonsterData,hunterId:HunterId) {
   if(data.id===revotenshi.id || data.id===veteran.id || data.id===mr4HeianDuo.id) voiceCues.push(...Object.values(revotenshiVoices))
   if(data.id===kouencho.id || data.id===mr4Enen.id) voiceCues.push(...Object.values(kouenchoVoices))
   if(data.id===ganmel.id || data.id===earthGanmelTrio.id) voiceCues.push(...Object.values(ganmelVoices))
-  return voiceCues
+  return [...new Set(voiceCues)]
 }
 function recordedQuestOpening(data:MonsterData) {
   return data.id===mr4Mascute.id?mascuteVoices.intro:data.id===mr4Makua.id?makuaVoice.intro:
     (isWraith(data)||data.id===mr4ShoreDuo.id)?wraithVoices.intro:
     isUtsumania(data)?curseVoices.intro:isGaldhand(data)?galdhandVoice.intro:
     isDosPou(data)?pouVoice.intro:undefined
-}
-
-function recordedOutcomeStillPlaying() {
-  return newMonsterFullVoices.some(cue=>audio.isPlaying(cue))
-    || [revotenshiVoices, kouenchoVoices, ganmelVoices].some(voices=>audio.isPlaying(voices.intro)||audio.isPlaying(voices.defeat))
-    || audio.isPlaying(kouperVoices.defeat)
 }
 
 async function advanceSequentialStage(run:SequentialHunt) {
@@ -979,10 +974,11 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     clearResult=undefined
     handledEventVictory=false
     huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
-    if(battle instanceof GaldhandBattle) battle.setRecordedVoices(true,true)
-    if(battle instanceof DosPouBattle) battle.markOpeningSpoken()
-    const recordedOpening=recordedQuestOpening(members?.[0]??selectedMonster)
-    openingPending=repeat?undefined:recordedOpening??(playedOpening?undefined:openingVoices[members?.[0]?.id??bossId]?.cue)
+    const openingMonster=members?.[0]??selectedMonster
+    const recordedOpening=recordedQuestOpening(openingMonster)
+    openingPending=recordedOpening??(playedOpening?undefined:openingVoices[openingMonster.id]?.cue)
+    if(battle instanceof GaldhandBattle) battle.setRecordedVoices(true,!!openingPending)
+    if(battle instanceof DosPouBattle&&openingPending) battle.markOpeningSpoken()
     startCuePending=true
     if(delayedMusic && battle instanceof MomimomiBattle)audio.start(battleTrack(selectedMonster))
     encounteredThisSession.add(bossId)
@@ -1243,7 +1239,7 @@ function updateViewport() {
     input.enabled=!blocked && screen===null
     accumulator=0
     latest=performance.now()
-    if(blocked) { premierePlayer.suspend(); activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat,...kokkoFullVoices,...momimomiFullVoices) }
+    if(blocked) { premierePlayer.suspend(); activeIntro?.soundtrack?.pause(); audio.pauseMusic(); audio.stopEffects(...fullMonsterVoices) }
     else if(!document.hidden) { premierePlayer.resume(); activeIntro?.soundtrack?.play() }
     else if(screen===null && !battle.outcome && !document.hidden) { audio.resume(); playStartCue() }
     else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) audio.resume()
@@ -1349,7 +1345,7 @@ function frame(now: number) {
       else { input.atStep(now-accumulator*1000); battle.update(step,input,camera.yaw); input.endFrame(); input.atStep() }
     }
     const intermission=battle.outcome==='victory'&&sequential&&sequential.index+1<sequential.members.length?sequential:undefined
-    if(intermission&&battle.outcomeTime>0&&!recordedOutcomeStillPlaying()){
+    if(intermission&&battle.outcomeTime>0&&!audio.hasUnfinishedMonsterVoice()){
       void advanceSequentialStage(intermission)
       return
     }
@@ -1405,10 +1401,7 @@ function frame(now: number) {
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
     if(!intermission && battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
-      && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)
-      && !audio.isPlaying(kouenchoVoices.intro) && !audio.isPlaying(kouenchoVoices.defeat)
-      && !audio.isPlaying(ganmelVoices.intro) && !audio.isPlaying(ganmelVoices.defeat)
-      && !newMonsterFullVoices.some(cue=>audio.isPlaying(cue))) {
+      && !audio.hasUnfinishedMonsterVoice()) {
       switchTo(battle.outcome)
     }
   } else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) {
@@ -1555,7 +1548,7 @@ async function init() {
         if(document.hidden) activeIntro.soundtrack?.pause()
         else if(landscape.matches) activeIntro.soundtrack?.play()
       }
-      if(document.hidden) { premierePlayer.suspend(); audio.pauseMusic(); audio.stopEffects(kouenchoVoices.intro,kouenchoVoices.defeat,ganmelVoices.intro,ganmelVoices.defeat,...kokkoFullVoices,...momimomiFullVoices) }
+      if(document.hidden) { premierePlayer.suspend(); audio.pauseMusic(); audio.stopEffects(...fullMonsterVoices) }
       else {
         if(landscape.matches) premierePlayer.resume()
         if(landscape.matches && (screen===null && !battle.outcome ||
