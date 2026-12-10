@@ -1,3 +1,4 @@
+import { assetBase } from '../content/asset-url'
 import { battleStep, type Battle, type BattleInput } from '../battle'
 import type { HuntCamera } from '../camera'
 import type { Effects } from '../effects'
@@ -105,7 +106,7 @@ export class MovieReplay {
 }
 
 export async function loadMovie(movie:HuntMovie) {
-  const result=await fetch(import.meta.env.BASE_URL+'movies/'+movie.id+'.json')
+  const result=await fetch(assetBase+'movies/'+movie.id+'.json')
   if(!result.ok) throw new Error('ムービーを読み込めなかった。')
   const {version,seed,ticks,lastHp,data}=await result.json()
   if(version!==1||ticks!==movie.ticks||!Number.isInteger(seed)||!Number.isFinite(lastHp)||typeof data!=='string'||data.length>80000)

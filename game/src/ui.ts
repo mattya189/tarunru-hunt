@@ -27,12 +27,12 @@ import { monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveS
 import { mountRankingScreen, type RankingBoard } from './ranking-screen'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'basic-controls' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie'
-export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'basic-controls' | 'basic-controls-back' | 'basic-controls-deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
+export type Screen = 'investigation' | 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'basic-controls' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie'
+export type Command = 'investigation' | 'investigation-retire' | 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'basic-controls' | 'basic-controls-back' | 'basic-controls-deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
 import { qualityLabels, type Quality } from './quality'
 export type { Quality } from './quality'
 export type ClearResult = { time: number; previousBest?: number }
-type MenuState={basicControlsBeforeDeparture?:boolean;guideHunter?:HunterId;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
+type MenuState={addedQuest?:(typeof quests)[number];investigation?:boolean;basicControlsBeforeDeparture?:boolean;guideHunter?:HunterId;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
 const hunterLabels: Record<HunterId,string> = {tachi:'太刀',greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const clock = (seconds: number) => {
@@ -362,6 +362,8 @@ export class Interface {
       <h2>クエスト</h2>
       <div class="difficulty-list quest-modes">
         <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>ストーリーを選ぶ</span></button>
+        <button class="secondary difficulty-button" data-directory><strong>モンスター検索</strong></button>
+        <button class="secondary difficulty-button" data-cmd="investigation"><strong>怪物異変調査</strong><span>調査依頼を選ぶ</span></button>
         <button class="secondary difficulty-button" data-cmd="onslaught"><strong>絶望襲来</strong><span>高難度討伐・タイムランキング</span></button>
         <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>特別な討伐依頼・クリア報酬</span></button>
       </div>
@@ -425,7 +427,7 @@ export class Interface {
     }
     const extra=state.extraHunt
     const onslaught=onslaughtQuests.find(quest=>quest.monster.id===this.data.id)
-    const selected=state.guildQuest?.hunt??onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id)??guildStories.flatMap(story=>story.quests).find(q=>q.hunt.monster.id===this.data.id)?.hunt)!
+    const selected=state.addedQuest??state.guildQuest?.hunt??onslaught??(this.data.id===darkFlareExtraQuest.monster.id?darkFlareExtraQuest:quests.find(quest=>quest.monster.id===this.data.id)??guildStories.flatMap(story=>story.quests).find(q=>q.hunt.monster.id===this.data.id)?.hunt)!
     const event=selected?.event
     const ranked=!!selected && !extra && isRankedQuest(selected)
     const reward=event?skinReward(selected.monster.id):undefined
@@ -572,7 +574,7 @@ export class Interface {
         content.innerHTML=pages[start]
       })
     }
-    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('basic-controls','基本操作の画像')}${button('help','操作方法')}${extra?'':button('retry','再挑戦')}${state.guildQuest?button('guild','集会所へ'):''}${button('title','タイトルへ')}${button('settings','オプション')}</div>`
+    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('basic-controls','基本操作の画像')}${button('help','操作方法')}${state.investigation?button('investigation-retire','リタイア'):extra?'':button('retry','再挑戦')}${state.guildQuest?button('guild','集会所へ'):''}${state.investigation?'':button('title','タイトルへ')}${button('settings','オプション')}</div>`
     if (screen==='settings') this.panel.innerHTML=`<h2>オプション</h2>${settings}<div class="menu-actions">${button('back','戻る')}</div>`
     if (screen==='control-menu') {
       this.panel.innerHTML=`<h2 tabindex="-1">操作配置</h2>

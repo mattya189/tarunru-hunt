@@ -52,13 +52,16 @@ try {
       assert.equal(core.bossHp,C.darkFlare.hp*(1-phase*.25))
       b.update(1/60,quiet,0)
       assert.ok(core.barrier)
-      assert.equal(b.reticleTargets.length,3)
-      assert.deepEqual(b.reticleTargets.slice(1).map(m=>m.data.name),foes.slice((phase-1)*2,phase*2).map(m=>m.monster.data.name))
-      hit(core.monster,500)
-      assert.equal(core.bossHp,C.darkFlare.hp*(1-phase*.25))
-      const [a,c]=b.reticleTargets.slice(1)
-      hit(a,10000);b.update(1/60,quiet,0);assert.ok(core.barrier)
-      hit(c,10000);b.update(1/60,quiet,0);assert.equal(core.barrier,false)
+      assert.deepEqual(b.reticleTargets,[foes[(phase-1)*2].monster])
+      const lockedHp=core.bossHp
+      for(const foe of foes.slice((phase-1)*2,phase*2)){
+        assert.equal(b.reticleTargets[0],foe.monster)
+        assert.equal(core.bossHp,lockedHp)
+        for(let hits=0;!foe.outcome && hits<20;hits++)hit(foe.monster,10000)
+        assert.equal(foe.outcome,'victory')
+        for(let frame=0;frame<60 && (b.reticleTargets[0]===foe.monster || !b.reticleTargets.length);frame++)b.update(1/60,quiet,0)
+      }
+      assert.equal(core.barrier,false)
       assert.equal(core.rage,phase===3)
     }
     hit(core.monster,10000)

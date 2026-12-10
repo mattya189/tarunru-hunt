@@ -1,3 +1,4 @@
+import { assetBase } from '../content/asset-url'
 import {
   CylinderGeometry, BufferAttribute, BufferGeometry, Euler, Points, PointsMaterial, Quaternion, CircleGeometry, Color, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial,
   RingGeometry, SphereGeometry, SRGBColorSpace, TextureLoader, TorusGeometry, Vector3,
@@ -48,7 +49,7 @@ export class NaganotamaModel {
   budget=11
   constructor() {
     this.body.add(this.motes,this.core);this.core.visible=false
-    const texture=new TextureLoader().load(import.meta.env.BASE_URL+'hunters/naganotama.jpg')
+    const texture=new TextureLoader().load(assetBase+'hunters/naganotama.jpg')
     texture.colorSpace=SRGBColorSpace
     const geo=new SphereGeometry(1,56,40)
     const points=geo.attributes.position

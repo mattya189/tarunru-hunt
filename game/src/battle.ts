@@ -82,7 +82,22 @@ export interface Battle {
   readonly penguinHud?:import('./makua/battle').MakuaBattle
   readonly curseHud?:Pick<import('./utsumania/battle').UtsumaniaBattle,'pollution'|'stacks'|'illness'>
 }
+export interface HunterBehavior{
+  /** Return true when the custom actor handled its player step. The world and AI still advance. */
+  step?(battle:Battle,delta:number,controls:BattleInput,yaw:number):boolean
+  reset?(battle:Battle):void
+  dispose?():void
+}
 export class Battle {
+  private behavior?:HunterBehavior
+  installHunterBehavior(behavior?:HunterBehavior){
+    this.behavior?.dispose?.()
+    this.behavior=behavior
+  }
+  strikeAbility(volume:HitVolume,damage:number,label:string,area=false){
+    return this.strikeWithMagic(volume,damage,label,area)
+  }
+
   private spaceMoveTempo=1
   /** Reservation wins over field attacks, including ones already telegraphed. */
   get spaceReserved(){return this.weatherStatus.major}
@@ -156,6 +171,7 @@ export class Battle {
   bossYaw = 0
   playerState: FighterState = 'free'
   bossState: BossState = 'idle'
+  get presentationTime(){return this.pt}
   private pt = 0
   private playerHitDuration = .42
   private controls?: BattleInput
@@ -350,6 +366,7 @@ export class Battle {
   private get activeSkill() { return this.flare ? emberHop : this.prankster ? (this.prankster.sidePlant?sidePlant:firecrackerDash) : advancingSlash }
 
   selectHunter(model?:FlareModel,reaper?:ReaperModel,prankster=false,meganeModels?:MeganeModels,sniper=false,naganotama=false,tachi=false) {
+    this.installHunterBehavior()
     this.sword.clear(); this.sword.counterReady=0
     this.tachi=tachi?new TachiCombat():undefined
     if(this.hunter.tachiModel)this.hunter.tachiModel.root.visible=tachi
@@ -396,6 +413,7 @@ export class Battle {
     this.reset()
   }
   reset() {
+    this.behavior?.reset?.(this)
     this.clearWeather()
     if(this.tachi){this.tachi=new TachiCombat();this.tachi.voice('start')}
     this.playerHost=undefined;this.usesOpponentClock=false
@@ -574,7 +592,7 @@ export class Battle {
     if(restrained && this.sniper) { this.rememberSniper(); this.sniperSkillTarget=undefined; this.sniperPending=undefined }
     const walking=this.weather && this.weatherStatus.canWalk && !restrained
     if(this.weather) this.weatherWalk.copy(this.p)
-    if(!restrained) this.updatePlayer(dt,input,viewYaw)
+    if(!restrained && !this.behavior?.step?.(this,dt,input,viewYaw))this.updatePlayer(dt,input,viewYaw)
     if(this.weather) this.weatherWalk.subVectors(this.p,this.weatherWalk)
     this.updateBoss(dt)
     const spell=this.spellAfterBoss

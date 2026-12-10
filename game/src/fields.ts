@@ -11,9 +11,13 @@ export interface FieldCamera {
   closeDistance?: number
 }
 
+import type { InvestigationFieldOptions } from './investigation/space/fields'
+
 interface FieldData {
+  investigation?: InvestigationFieldOptions
   name: string
   radius: number
+  heightAt?:(x:number,z:number)=>number
   boundary?: 'square'
   playerSpawn: Spawn
   monsterSpawn: Spawn
@@ -88,6 +92,7 @@ const fields = {
     },
   },
   FIELD_005: {
+    investigation:{dedicated:["field.005.root-rise","field.005.poison-flower","field.005.predator-lure"],walkable:(x:number,z:number,r:number)=>Math.hypot(x,z)+r<=24},
     name: '深緑の密林', radius: 30, playerSpawn: [0, 9], monsterSpawn: [0, -4],
     background: '#8daca0', fog: { color: '#83a194', density: .0105 },
     lighting: {
@@ -131,6 +136,7 @@ const fields = {
     landscape: { kind: 'city', path: 'fields/tokyo-scramble.glb', scale: 1, floor: 0 },
   },
   FIELD_008: {
+    investigation:{walkable:(x:number,z:number,r:number)=>Math.abs(x)+r<=12.5 && Math.abs(z)+r<=18},
     // The bridge deck and its approaches give a continuous level floor inside this square.
     name: '街中の川', radius: 21.8, boundary: 'square', playerSpawn: [0, 7.5], monsterSpawn: [0, -3],
     background: '#abd5f2', fog: { color: '#b8d8ed', density: .005 },
@@ -163,4 +169,12 @@ export type RegisteredField = FieldData & { id: FieldId }
 export function fieldFor(id: FieldId = defaultFieldId): RegisteredField {
   const resolved = Object.hasOwn(fields,id) ? id : defaultFieldId
   return { id: resolved, ...fields[resolved] }
+}
+
+export const registeredFieldIds=Object.freeze(Object.keys(fields) as FieldId[])
+// Historical seed order is an immutable save contract; new maps never join this list.
+export const historicalInvestigationFields=Object.freeze(['FIELD_001','FIELD_002','FIELD_003','FIELD_004','FIELD_005','FIELD_006','FIELD_007','FIELD_008','FIELD_009'] as const satisfies readonly FieldId[])
+export function investigationFieldVerified(field:RegisteredField) {
+  if(historicalInvestigationFields.some(id=>id===field.id))return field.investigation?.questVerified??true
+  return field.investigation?.questVerified===true && !!field.investigation.supportedMonsters?.length
 }

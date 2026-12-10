@@ -1,9 +1,10 @@
+import { skinCatalog } from './build/skins.mjs'
 import { battleAssetPacks } from './build/battle-assets.mjs'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
-  plugins: [battleAssetPacks(), {
+  plugins: [skinCatalog(),battleAssetPacks(), {
     name: 'game-build-id',
     apply: 'build',
     transformIndexHtml() {

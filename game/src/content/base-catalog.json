@@ -1,0 +1,1740 @@
+{
+  "cards": [
+    {
+      "id": "MON_001",
+      "kind": "monster",
+      "name": "サボッテンアンボン",
+      "aliases": [],
+      "family": "MON_001",
+      "variant": "通常",
+      "difficulty": "1",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-thorns",
+        "cactus-revenge"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/sabottenanbon/model_animated.glb"
+      ],
+      "thumbnail": "icons/sabottenanbon.webp"
+    },
+    {
+      "id": "MON_001_OVERGROWTH",
+      "kind": "monster",
+      "name": "サボッテンアンボン〈狂棘〉",
+      "aliases": [],
+      "family": "MON_001",
+      "variant": "強化",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-overgrowth",
+        "emperor-mr4-shore-trio"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/sabottenanbon/model_animated.glb"
+      ],
+      "thumbnail": "icons/sabottenanbon.webp"
+    },
+    {
+      "id": "kogobon",
+      "kind": "monster",
+      "name": "コウゴボン",
+      "aliases": [],
+      "family": "kogobon",
+      "variant": "通常",
+      "difficulty": "1",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "emperor-mr4-shore-trio"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/kogobon/kogobon.glb"
+      ],
+      "thumbnail": "icons/kogobon.webp"
+    },
+    {
+      "id": "kogobon-emperor",
+      "kind": "monster",
+      "name": "コウゴボン・エンペラー",
+      "aliases": [],
+      "family": "kogobon",
+      "variant": "強化",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "kogobon-emperor"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/kogobon/kogobon.glb"
+      ],
+      "thumbnail": "icons/kogobon.webp"
+    },
+    {
+      "id": "monster001",
+      "kind": "monster",
+      "name": "タルンルソルク",
+      "aliases": [],
+      "family": "monster001",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-emergency",
+        "earth_invasion_001"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/monster001_v4.glb"
+      ],
+      "thumbnail": "icons/tarunru.webp"
+    },
+    {
+      "id": "tarunru-emperor",
+      "kind": "monster",
+      "name": "タルンルソルクエンペラー",
+      "aliases": [],
+      "family": "monster001",
+      "variant": "強化",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "tarunru-emperor"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/monster001_v4.glb"
+      ],
+      "thumbnail": "icons/tarunru.webp"
+    },
+    {
+      "id": "tarunru-variant",
+      "kind": "monster",
+      "name": "タルンルソルク亜種",
+      "aliases": [
+        "earth-tarunru-variant"
+      ],
+      "family": "monster001",
+      "variant": "亜種",
+      "difficulty": "3",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "tarunru-variant",
+        "earth_invasion_005"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/monster001_v4.glb",
+        "movies/premiere/tarunru-variant.mp4"
+      ],
+      "thumbnail": "icons/tarunru-variant.webp"
+    },
+    {
+      "id": "kouencho",
+      "kind": "monster",
+      "name": "コウエン鳥",
+      "aliases": [],
+      "family": "kouencho",
+      "variant": "通常",
+      "difficulty": "1",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-embers"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/kouencho/kouencho.glb"
+      ],
+      "thumbnail": "icons/kouencho.webp"
+    },
+    {
+      "id": "kouencho-enen",
+      "kind": "monster",
+      "name": "コウエン鳥〈炎炎〉",
+      "aliases": [
+        "emperor-mr4-enen"
+      ],
+      "family": "kouencho",
+      "variant": "強化",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "emperor-mr4-enen"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/kouencho/kouencho.glb"
+      ],
+      "thumbnail": "icons/kouencho.webp"
+    },
+    {
+      "id": "ganmel",
+      "kind": "monster",
+      "name": "ガンベル",
+      "aliases": [],
+      "family": "ganmel",
+      "variant": "通常",
+      "difficulty": "1",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "temple-hammer",
+        "earth_invasion_004"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/ganmel/ganmel.glb"
+      ],
+      "thumbnail": "icons/ganmel.webp"
+    },
+    {
+      "id": "kabamagia",
+      "kind": "monster",
+      "name": "カバマジア",
+      "aliases": [],
+      "family": "kabamagia",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "heian-emergency",
+        "earth_invasion_006",
+        "onslaught/summit-trio"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/kabamagia/kabamagia.glb"
+      ],
+      "thumbnail": "icons/kabamagia.webp"
+    },
+    {
+      "id": "revotenshi",
+      "kind": "monster",
+      "name": "レボテンシ",
+      "aliases": [],
+      "family": "revotenshi",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "wind-track",
+        "emperor-mr4-heian-duo"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/revotenshi/revotenshi_animated.glb"
+      ],
+      "thumbnail": "icons/revotenshi.webp"
+    },
+    {
+      "id": "revotenshi-veteran",
+      "kind": "monster",
+      "name": "歴戦のレボテンシ",
+      "aliases": [],
+      "family": "revotenshi",
+      "variant": "歴戦",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "onslaught/revotenshi-veteran"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/revotenshi/revotenshi_animated.glb"
+      ],
+      "thumbnail": "icons/revotenshi.webp"
+    },
+    {
+      "id": "revotenshi-variant",
+      "kind": "monster",
+      "name": "レボテンシ亜種",
+      "aliases": [],
+      "family": "revotenshi",
+      "variant": "亜種",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "temple-variant",
+        "emperor-mr4-jungle-wings"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/revotenshi/revotenshi_animated.glb"
+      ],
+      "thumbnail": "icons/revotenshi-variant.webp"
+    },
+    {
+      "id": "terracular-raven",
+      "kind": "monster",
+      "name": "テラキュラーレイヴン",
+      "aliases": [],
+      "family": "terracular-raven",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "terracular-raven",
+        "kouper-raven-duo"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/raven/raven.glb",
+        "movies/premiere/raven.mp4"
+      ],
+      "thumbnail": "icons/terracular-raven.webp"
+    },
+    {
+      "id": "terracular-raven-emperor",
+      "kind": "monster",
+      "name": "レイヴンエンペラー",
+      "aliases": [
+        "emperor-mr4-raven"
+      ],
+      "family": "terracular-raven",
+      "variant": "強化",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "emperor-mr4-raven"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/raven/raven.glb"
+      ],
+      "thumbnail": "icons/terracular-raven.webp"
+    },
+    {
+      "id": "shikouki",
+      "kind": "monster",
+      "name": "紫煌機",
+      "aliases": [],
+      "family": "shikouki",
+      "variant": "通常",
+      "difficulty": "3",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shikouki",
+        "emperor-mr4-shore-duo",
+        "onslaught/summit-trio"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/shikouki/model.glb"
+      ],
+      "thumbnail": "icons/shikouki.webp"
+    },
+    {
+      "id": "kouper-toiper",
+      "kind": "monster",
+      "name": "コウパートイパー",
+      "aliases": [],
+      "family": "kouper-toiper",
+      "variant": "通常",
+      "difficulty": "3",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "kouper-toiper",
+        "kouper-raven-duo"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/kouper/kouper.glb"
+      ],
+      "thumbnail": "icons/kouper-toiper.webp"
+    },
+    {
+      "id": "manbunwaldo",
+      "kind": "monster",
+      "name": "マンブンワルド",
+      "aliases": [],
+      "family": "manbunwaldo",
+      "variant": "通常",
+      "difficulty": "3",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "manbunwaldo"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/manbunwaldo/ember-wyvern.glb"
+      ],
+      "thumbnail": "icons/manbunwaldo.webp"
+    },
+    {
+      "id": "wanda-butterfly-king",
+      "kind": "monster",
+      "name": "ワンダ・バタフ・キング",
+      "aliases": [],
+      "family": "wanda-butterfly-king",
+      "variant": "通常",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_003"
+      ],
+      "quests": [
+        "wanda-butterfly-king",
+        "onslaught/summit-trio"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/wanda/monarch.glb"
+      ],
+      "thumbnail": "icons/wanda-butterfly-king.webp"
+    },
+    {
+      "id": "dos-pou",
+      "kind": "monster",
+      "name": "ドスπ・na・ポウ",
+      "aliases": [
+        "earth-dos-pou"
+      ],
+      "family": "dos-pou",
+      "variant": "通常",
+      "difficulty": "1",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007"
+      ],
+      "quests": [
+        "dos-pou",
+        "earth_invasion_002"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/dos-pou/model.glb",
+        "movies/premiere/dos-pou.mp4"
+      ],
+      "thumbnail": "icons/dos-pou.webp"
+    },
+    {
+      "id": "utsumania",
+      "kind": "monster",
+      "name": "ウツマニア",
+      "aliases": [
+        "earth-utsumania"
+      ],
+      "family": "utsumania",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "utsumania",
+        "emperor-mr4-shore-trio",
+        "earth_invasion_007"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/utsumania/utsumania.gltf",
+        "movies/premiere/utsumania.mp4"
+      ],
+      "thumbnail": "icons/utsumania.webp"
+    },
+    {
+      "id": "wraith",
+      "kind": "monster",
+      "name": "オチメガネ",
+      "aliases": [
+        "earth-wraith"
+      ],
+      "family": "wraith",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "wraith",
+        "emperor-mr4-shore-duo",
+        "earth_invasion_003"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/wraith/wraith-face.glb",
+        "movies/premiere/ochimegane.mp4"
+      ],
+      "thumbnail": "icons/wraith.webp"
+    },
+    {
+      "id": "galdhand",
+      "kind": "monster",
+      "name": "ガルドハンド",
+      "aliases": [
+        "earth-galdhand"
+      ],
+      "family": "galdhand",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "galdhand",
+        "emperor-mr4-heian-duo",
+        "earth_invasion_008"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/galdhand/galdhand.glb",
+        "movies/premiere/galdhand.mp4"
+      ],
+      "thumbnail": "icons/galdhand.webp"
+    },
+    {
+      "id": "earth-dark-flare",
+      "kind": "monster",
+      "name": "闇堕ちフレア",
+      "aliases": [],
+      "family": "earth-dark-flare",
+      "variant": "通常",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_008"
+      ],
+      "quests": [
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "icons/dark-flare.webp"
+    },
+    {
+      "id": "makua_penguin",
+      "kind": "monster",
+      "name": "マクア・ペンギン",
+      "aliases": [
+        "emperor-mr4-makua"
+      ],
+      "family": "makua_penguin",
+      "variant": "通常",
+      "difficulty": "1",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "emperor-mr4-makua"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/makua/inversion-demon.glb",
+        "movies/premiere/makua-penguin.mp4"
+      ],
+      "thumbnail": "icons/makua_penguin.webp"
+    },
+    {
+      "id": "mascute",
+      "kind": "monster",
+      "name": "マスキュート",
+      "aliases": [
+        "emperor-mr4-mascute"
+      ],
+      "family": "mascute",
+      "variant": "通常",
+      "difficulty": "2",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "emperor-mr4-mascute"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/mascute/ghost.glb",
+        "movies/premiere/mascute.mp4"
+      ],
+      "thumbnail": "icons/mascute.webp"
+    },
+    {
+      "id": "dokudoku-kokko",
+      "kind": "monster",
+      "name": "ドクドクコッコー",
+      "aliases": [
+        "emperor-mr4-dokudoku"
+      ],
+      "family": "dokudoku-kokko",
+      "variant": "通常",
+      "difficulty": "3",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "emperor-mr4-dokudoku"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/dokudoku/dokudoku.glb",
+        "movies/premiere/dokudoku-kokko.mp4"
+      ],
+      "thumbnail": "icons/dokudoku-kokko.webp"
+    },
+    {
+      "id": "momimomi_g",
+      "kind": "monster",
+      "name": "モミモミG",
+      "aliases": [
+        "emperor-mr4-momimomi"
+      ],
+      "family": "momimomi_g",
+      "variant": "通常",
+      "difficulty": "4",
+      "fields": [
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007"
+      ],
+      "quests": [
+        "emperor-mr4-emergency-momimomi"
+      ],
+      "anomalies": [],
+      "assets": [
+        "models/momimomi/autumn.glb",
+        "movies/premiere/momimomi-g.mp4"
+      ],
+      "thumbnail": "icons/momimomi_g.webp"
+    },
+    {
+      "id": "flare",
+      "kind": "hunter",
+      "name": "フレア",
+      "aliases": [],
+      "family": "flare",
+      "variant": "通常",
+      "difficulty": "中級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/flare.webp"
+    },
+    {
+      "id": "greatsword",
+      "kind": "hunter",
+      "name": "大剣",
+      "aliases": [],
+      "family": "greatsword",
+      "variant": "通常",
+      "difficulty": "初心者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/greatsword.webp"
+    },
+    {
+      "id": "mimic",
+      "kind": "hunter",
+      "name": "ミミック",
+      "aliases": [],
+      "family": "mimic",
+      "variant": "通常",
+      "difficulty": "上級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/mimic.webp"
+    },
+    {
+      "id": "naganotama",
+      "kind": "hunter",
+      "name": "長野玉",
+      "aliases": [],
+      "family": "naganotama",
+      "variant": "通常",
+      "difficulty": "上級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/naganotama.jpg"
+    },
+    {
+      "id": "prankster",
+      "kind": "hunter",
+      "name": "スケベなガキ",
+      "aliases": [],
+      "family": "prankster",
+      "variant": "通常",
+      "difficulty": "中〜上級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/prankster.webp"
+    },
+    {
+      "id": "reaper",
+      "kind": "hunter",
+      "name": "死神",
+      "aliases": [],
+      "family": "reaper",
+      "variant": "通常",
+      "difficulty": "上級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/reaper.webp"
+    },
+    {
+      "id": "sniper",
+      "kind": "hunter",
+      "name": "スナイパー",
+      "aliases": [],
+      "family": "sniper",
+      "variant": "通常",
+      "difficulty": "上級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/sniper.svg"
+    },
+    {
+      "id": "tachi",
+      "kind": "hunter",
+      "name": "太刀",
+      "aliases": [],
+      "family": "tachi",
+      "variant": "通常",
+      "difficulty": "上級者向け",
+      "fields": [
+        "FIELD_001",
+        "FIELD_002",
+        "FIELD_003",
+        "FIELD_004",
+        "FIELD_005",
+        "FIELD_006",
+        "FIELD_007",
+        "FIELD_008",
+        "FIELD_009"
+      ],
+      "quests": [
+        "shore-brute",
+        "shore-thorns",
+        "shore-emergency",
+        "temple-hammer",
+        "shore-embers",
+        "temple-variant",
+        "heian-emergency",
+        "wind-track",
+        "shore-overgrowth",
+        "terracular-raven",
+        "kouper-toiper",
+        "tarunru-emperor",
+        "shikouki",
+        "manbunwaldo",
+        "kogobon-emperor",
+        "kouper-raven-duo",
+        "wanda-butterfly-king",
+        "emperor-mr4-shore-trio",
+        "emperor-mr4-makua",
+        "emperor-mr4-mascute",
+        "emperor-mr4-enen",
+        "emperor-mr4-raven",
+        "emperor-mr4-dokudoku",
+        "emperor-mr4-shore-duo",
+        "emperor-mr4-temple-paper",
+        "emperor-mr4-heian-duo",
+        "emperor-mr4-jungle-wings",
+        "emperor-mr4-emergency-momimomi",
+        "earth_invasion_001",
+        "earth_invasion_002",
+        "earth_invasion_003",
+        "earth_invasion_004",
+        "earth_invasion_005",
+        "earth_invasion_006",
+        "earth_invasion_007",
+        "earth_invasion_008",
+        "moonlit-tarunru",
+        "cactus-revenge",
+        "dos-pou",
+        "utsumania",
+        "wraith",
+        "galdhand",
+        "tarunru-variant",
+        "onslaught/revotenshi-veteran",
+        "onslaught/summit-trio",
+        "onslaught/dark-flare-onslaught",
+        "extra/earth-dark-flare"
+      ],
+      "anomalies": [],
+      "assets": [],
+      "thumbnail": "hunters/tachi.webp"
+    }
+  ],
+  "quests": [
+    {
+      "id": "shore-brute",
+      "name": "夜明け前の口止め",
+      "route": "guild",
+      "boss": "kogobon",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "shore-thorns",
+      "name": "税札の下の種",
+      "route": "guild",
+      "boss": "MON_001",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "shore-emergency",
+      "name": "閉ざされた渡し場",
+      "route": "guild",
+      "boss": "monster001",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "temple-hammer",
+      "name": "誰が槌を起こしたか",
+      "route": "guild",
+      "boss": "ganmel",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "shore-embers",
+      "name": "狼煙の消えた浜",
+      "route": "guild",
+      "boss": "kouencho",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "temple-variant",
+      "name": "羽音の向こうの封印",
+      "route": "guild",
+      "boss": "revotenshi-variant",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "heian-emergency",
+      "name": "泥に沈む判決書",
+      "route": "guild",
+      "boss": "kabamagia",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "wind-track",
+      "name": "空を塞ぐ検問",
+      "route": "guild",
+      "boss": "revotenshi",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "shore-overgrowth",
+      "name": "育てられた狂棘",
+      "route": "guild",
+      "boss": "MON_001_OVERGROWTH",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "terracular-raven",
+      "name": "黒翼が刻む住所",
+      "route": "guild",
+      "boss": "terracular-raven",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "kouper-toiper",
+      "name": "燃やされる勅命",
+      "route": "guild",
+      "boss": "kouper-toiper",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "tarunru-emperor",
+      "name": "皇帝の名を借りた獣",
+      "route": "guild",
+      "boss": "tarunru-emperor",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "shikouki",
+      "name": "結晶に通う命令",
+      "route": "guild",
+      "boss": "shikouki",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "manbunwaldo",
+      "name": "灰を降らせる勅令",
+      "route": "guild",
+      "boss": "manbunwaldo",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "kogobon-emperor",
+      "name": "帰還兵の証言",
+      "route": "guild",
+      "boss": "kogobon-emperor",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "kouper-raven-duo",
+      "name": "二重の証拠隠滅",
+      "route": "guild",
+      "boss": "kouper-raven-duo",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "wanda-butterfly-king",
+      "name": "嵐の上の監視塔",
+      "route": "guild",
+      "boss": "wanda-butterfly-king",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-shore-trio",
+      "name": "石浜に戻る影",
+      "route": "guild",
+      "boss": "emperor-mr4-shore-trio",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-makua",
+      "name": "月下の氷牢",
+      "route": "guild",
+      "boss": "emperor-mr4-makua",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-mascute",
+      "name": "浜を閉ざす紫の灯",
+      "route": "guild",
+      "boss": "emperor-mr4-mascute",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-enen",
+      "name": "炎の翼が守るもの",
+      "route": "guild",
+      "boss": "emperor-mr4-enen",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-raven",
+      "name": "灰の都を見張る眼",
+      "route": "guild",
+      "boss": "emperor-mr4-raven",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-dokudoku",
+      "name": "金の雨が消す足跡",
+      "route": "guild",
+      "boss": "emperor-mr4-dokudoku",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-shore-duo",
+      "name": "引き潮の紫信号",
+      "route": "guild",
+      "boss": "emperor-mr4-shore-duo",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-temple-paper",
+      "name": "紙の封印、二度の警報",
+      "route": "guild",
+      "boss": "emperor-mr4-temple-paper",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-heian-duo",
+      "name": "帰路を塞ぐ翼と掌",
+      "route": "guild",
+      "boss": "emperor-mr4-heian-duo",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-jungle-wings",
+      "name": "梢に潜む三つの影",
+      "route": "guild",
+      "boss": "emperor-mr4-jungle-wings",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "emperor-mr4-emergency-momimomi",
+      "name": "終秋の封印",
+      "route": "guild",
+      "boss": "emperor-mr4-momimomi",
+      "story": "emperor-rule"
+    },
+    {
+      "id": "earth_invasion_001",
+      "name": "かわいいプロレス",
+      "route": "guild",
+      "boss": "earth-tarunru-duo",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_002",
+      "name": "危ない機械",
+      "route": "guild",
+      "boss": "earth-dos-pou",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_003",
+      "name": "落ちたメガネ",
+      "route": "guild",
+      "boss": "earth-wraith",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_004",
+      "name": "憎いハンマー達",
+      "route": "guild",
+      "boss": "earth-ganmel-trio",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_005",
+      "name": "短足はかわいい",
+      "route": "guild",
+      "boss": "earth-tarunru-variant",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_006",
+      "name": "カバすぎる",
+      "route": "guild",
+      "boss": "earth-kaba-waves",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_007",
+      "name": "暗い空",
+      "route": "guild",
+      "boss": "earth-utsumania",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "earth_invasion_008",
+      "name": "魔の手が迫る",
+      "route": "guild",
+      "boss": "earth-galdhand",
+      "story": "earth-invasion"
+    },
+    {
+      "id": "moonlit-tarunru",
+      "name": "月夜の潮鳴り",
+      "route": "event",
+      "boss": "moonlit-tarunru"
+    },
+    {
+      "id": "cactus-revenge",
+      "name": "サボテンの逆襲",
+      "route": "event",
+      "boss": "cactus-revenge"
+    },
+    {
+      "id": "dos-pou",
+      "name": "暴走！シネマワールドの四輪隊",
+      "route": "event",
+      "boss": "dos-pou"
+    },
+    {
+      "id": "utsumania",
+      "name": "橋上に響く憂い",
+      "route": "event",
+      "boss": "utsumania"
+    },
+    {
+      "id": "wraith",
+      "name": "閉園後の三つの影",
+      "route": "event",
+      "boss": "wraith"
+    },
+    {
+      "id": "galdhand",
+      "name": "道頓堀の黒爪",
+      "route": "event",
+      "boss": "galdhand"
+    },
+    {
+      "id": "tarunru-variant",
+      "name": "星降る檻",
+      "route": "event",
+      "boss": "tarunru-variant"
+    },
+    {
+      "id": "onslaught/revotenshi-veteran",
+      "name": "歴戦のレボテンシ",
+      "route": "onslaught",
+      "boss": "revotenshi-veteran"
+    },
+    {
+      "id": "onslaught/summit-trio",
+      "name": "神頂に集う三つの災厄",
+      "route": "onslaught",
+      "boss": "summit-trio"
+    },
+    {
+      "id": "onslaught/dark-flare-onslaught",
+      "name": "闇堕ちフレア",
+      "route": "onslaught",
+      "boss": "dark-flare-onslaught"
+    },
+    {
+      "id": "extra/earth-dark-flare",
+      "name": "封印の先の黒い炎",
+      "route": "extra",
+      "boss": "earth-dark-flare"
+    }
+  ]
+}

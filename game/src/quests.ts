@@ -1,3 +1,4 @@
+import { assetBase } from './content/asset-url'
 import { soloPaceHp } from './solo-pace-hp'
 import { mr4Cactus, mr4Curse, mr4Brute, mr4ShoreTrio } from './emperor-mr4/config'
 import { mr4ShoreDuo, mr4ShoreShikouki, mr4ShoreWraith } from './emperor-mr4/shore-duo-config'
@@ -494,7 +495,7 @@ export const quests: readonly HuntQuest[] = [
 ]
 
 function iconUrl(icon: string) {
-  return import.meta.env.BASE_URL + 'icons/' + icon + '.webp'
+  return assetBase + 'icons/' + icon + '.webp'
 }
 
 export function questIcons(quest:HuntQuest) {

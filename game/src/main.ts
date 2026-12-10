@@ -1,9 +1,12 @@
+import { prepareAppearance, clearAppearanceWarm } from './skins/loadout'
+import { equippedId, equipId } from './hunter-skins'
+import type { SkinAppearance } from './skins/appearance'
 import { prepareHunter, warmHunterModule } from './hunters/registry'
 import { voiceCues as curseVoices } from './utsumania/voices'
 import { encounterFactory } from './encounters/registry'
 import { rotatedViewport } from './landscape-viewport'
 import { warmQuestModels } from './battle-assets'
-import { sequentialMembers } from './sequential-hunts'
+import { investigationSequentialMember, sequentialMembers } from './sequential-hunts'
 import { effectQuality, isQuality, renderQuality } from './quality'
 import { releaseRenderTrees } from './release-render-tree'
 import { FrameMeter } from './frame-meter'
@@ -109,14 +112,17 @@ try {
   if (isQuality(preference)) quality=preference
 } catch { /* Storage may be disabled. */ }
 
+const investigationRoute = new URLSearchParams(location.search).has('investigation')
+let investigation: Awaited<ReturnType<typeof import('./investigation/ui/mode').investigationMode>> | undefined
 let screen: Screen | null='loading'
 let helpFrom: Screen='title'
 let basicControlsFrom: 'hunters' | 'paused'='hunters'
 let settingsFrom: 'title' | 'paused'='title'
 let rankingFrom: 'title' | 'guild' | 'quest' | 'victory'='title'
+let addedQuest:(typeof quests)[number]|undefined
 let selectedMonster=tidebeast
 type SequentialHunt={
-  quest:MonsterData; members:readonly MonsterData[]; index:number; advancing:boolean
+  quest:MonsterData; members:readonly MonsterData[]; index:number; advancing:boolean; investigation:boolean
   configure:(next:Battle)=>void
 }
 let sequential:SequentialHunt|undefined
@@ -126,7 +132,9 @@ function syncRelayProgress(){
   relayProgress.hidden=!sequential
   relayProgress.textContent=sequential?`第${sequential.index+1}/${sequential.members.length}戦`:''
 }
-function stageInstance(master:string,index:number){return `/relay/${master}/${index}`}
+function stageInstance(master:string,index:number,investigation=false){
+  return `/relay/${investigation?'investigation/':''}${master}/${index}`
+}
 let guildProgress=readGuildProgress()
 let guildRank=guildProgress.rank
 let guildStory:GuildStory|undefined
@@ -146,6 +154,7 @@ let handledEventVictory=false
 const selectedEvent=()=>quests.some(quest=>quest.event && quest.monster.id===selectedMonster.id)
 let equippedSkin=savedSkin()
 let equippedFlareSkin=savedSkin('flare')
+let appearance:SkinAppearance|undefined
 let changingSkin=false
 let skinMessage=''
 let selectedHunter:HunterId='greatsword'
@@ -193,6 +202,7 @@ function rememberBattle(key:string,encounter:Battle,scope:Scene) {
 }
 function unloadBattle(key:string,encounter:Battle) {
   encounter.clearWeather()
+  encounter.installHunterBehavior()
   encounter.onEncounterRelease?.()
   const scope=battleRenderRoots.get(encounter)
   const models=[...new Set(encounter.cachedModels)]
@@ -214,7 +224,7 @@ function trimHuntCache() {
   const entries=[...battles.entries()].filter(([,entry])=>!keep.has(entry))
   // Retain only the most recent ordinary encounter while at the title. Once
   // another hunt starts, release the old one. This is not a graphics option.
-  const warm= battle===titleBattle ? entries.at(-1)?.[1]:undefined
+  const warm= battle===titleBattle ? entries.filter(([key])=>!key.includes('/investigation/')).at(-1)?.[1]:undefined
   let removed=false
   for(const [key,entry] of entries)if(entry!==warm){unloadBattle(key,entry);removed=true}
   const used=new Set([arena,battle.field,titleBattle.field,...[...battles.values()].map(entry=>entry.field)])
@@ -298,6 +308,7 @@ function mountSniperTrial() {
   document.querySelector('#panel')!.prepend(select,play)
 }
 function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>[0]) {
+  investigation?.pause(next!==null)
   frameMeter?.reset()
   if(next===null || next==='movie') audio.resume()
   else {
@@ -307,9 +318,10 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   }
   if(next!=='hunters' && next!=='basic-controls' && next!=='loading'){
     warmQuestModels([])
-    warmQuestModels([],'hunter')
+    if(next!=='intro')clearAppearanceWarm()
   }
   if(next==='title' || next==='failure' || next==='victory')warmQuestModels([],'relay')
+  if(next==='title' || next==='hunters' || next==='movie'){appearance?.dispose();appearance=undefined}
   if(next==='hunters' || next==='guild' && guildQuest) {
     const id=(guildQuest?.hunt.monster??selectedMonster).id
     const firstVisit=!testOpponent && !encounteredThisSession.has(id)
@@ -329,11 +341,16 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) battle.setSceneModelsVisible(next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='basic-controls' && next!=='boss-rankings' && next!=='rankings')
+  if(battle) battle.setSceneModelsVisible(next!=='investigation' && next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='basic-controls' && next!=='boss-rankings' && next!=='rankings')
   joystickEditor.close()
   const titleRanking=next==='rankings'&&rankingFrom==='title'
   const shownHunter=titleRanking?'greatsword':selectedHunter
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,guideHunter:next==='help'?(helpFrom==='hunters'?previewHunter:helpFrom==='paused'?selectedHunter:undefined):undefined,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon(),basicControlsBeforeDeparture:basicControlsFrom==='hunters'})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{addedQuest,investigation:!!investigation,equippedSkin:equippedId(next==='hunters'?previewHunter:'greatsword'),changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,guideHunter:next==='help'?(helpFrom==='hunters'?previewHunter:helpFrom==='paused'?selectedHunter:undefined):undefined,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon(),basicControlsBeforeDeparture:basicControlsFrom==='hunters'})
+  if(next==='investigation') investigation?.render(document.querySelector('#panel')!,()=>{
+    selectedMonster=investigation!.monsters()[0]
+    ui.selectMonster(selectedMonster)
+    openHunterSelection()
+  })
   if(next==='title' && privateTrial) {
     const targets=[ganmel,kouencho,mr4Enen,mr4Momimomi,earthGanmelTrio,raven,kabamagia,utsumania,mr4Mascute]
     const options=document.createElement('select')
@@ -425,6 +442,7 @@ function updateArena() {
 function openHunterSelection() {
   previewHunter=selectedHunter
   warmHunterModule(previewHunter)
+  void prepareAppearance(previewHunter,effectQuality(quality)==='low').catch(()=>{})
   skinMessage=''
   switchTo('hunters')
   const quest=guildQuest?.hunt.monster??selectedMonster
@@ -447,6 +465,7 @@ function chooseHunter(value:string) {
   if(screen!=='hunters' || !isHunterId(value) || value===previewHunter) return
   previewHunter=value
   warmHunterModule(value)
+  void prepareAppearance(value,effectQuality(quality)==='low').catch(()=>{})
   switchTo('hunters')
 }
 function chooseSpecialQuest(id:string) {
@@ -482,11 +501,66 @@ function chooseGuildQuest(id:string) {
   ui.selectMonster(quest.hunt.monster)
   switchTo('guild')
 }
+document.querySelector('#panel')!.addEventListener('click',async event=>{
+  if(!(event.target instanceof Element)||!event.target.closest('[data-directory]'))return
+  const at=screen
+  if(at!=='hunters' && at!=='quest-menu')return
+  try{
+    const {directory,showDirectory,extensionQuest}=await import('./content/directory')
+    if(screen!==at)return
+    showDirectory(at==='hunters'?'hunter':'monster',card=>{
+      if(card.kind==='hunter')return isHunterId(card.id) && !hunterUnlockHint(card.id,storyProgress(guildStory,guildProgress))
+      return directory.forQuest(card).some(link=>{
+        const story=guildStories.find(s=>s.id===link.story)
+        if(story){const quest=story.quests.find(q=>q.id===link.id);return !!quest&&guildQuestAvailable(quest,readGuildProgress(story),story)}
+        if(link.route==='onslaught'){const quest=onslaughtQuests.find(q=>q.monster.id===link.boss);return !!quest&&onslaughtUnlocked(quest,extraQuestWon(),darkFlareWon())}
+        return link.route==='event'||link.route==='extension'
+      })
+    },async (card,link)=>{
+      if(screen!==at)return
+      if(!link){chooseHunter(card.id);return}
+      if(link.route==='guild'){
+        const story=guildStories.find(s=>s.id===link.story)!
+        const quest=story.quests.find(q=>q.id===link.id)!
+        guildStory=story;guildProgress=readGuildProgress(story);guildRank=quest.rank;guildQuest=quest
+        switchTo('guild')
+      }else if(link.route==='extension'){
+        try{const quest=await extensionQuest(link.id);if(screen!==at)return
+          addedQuest=quest;selectedMonster=quest.monster;ui.selectMonster(selectedMonster);switchTo('quest')
+        }catch(error){fail(error)}
+      }else{
+        switchTo(link.route==='event'?'events':'onslaughts');chooseSpecialQuest(link.boss)
+      }
+    })
+  }catch(error){fail(error)}
+})
+document.querySelector('#panel')!.addEventListener('click',async event=>{
+  if(!(event.target instanceof Element)||!event.target.closest('[data-wardrobe]')||screen!=='hunters')return
+  const owner=previewHunter
+  const {showSkinBrowser}=await import('./skins/browser')
+  if(screen!=='hunters'||owner!==previewHunter)return
+  await showSkinBrowser(owner,async card=>{
+    if(!card||hunterSkins.some(s=>s.id===card.id)){
+      await chooseSkin(card?.id??'default')
+    }else{
+      const {grantSkin}=await import('./skins/inventory')
+      await grantSkin('hunter/'+owner,card.id)
+      equipId(owner,card.id)
+      equippedSkin=savedSkin();equippedFlareSkin=savedSkin('flare')
+      skinMessage=card.name+'を装備した'
+      switchTo('hunters')
+    }
+    void prepareAppearance(owner,effectQuality(quality)==='low').catch(()=>{})
+  })
+})
 async function chooseSkin(id:string) {
   const skinScreen=screen
   if((skinScreen!=='skins' && skinScreen!=='hunters') || changingSkin) return
   const target=skinScreen==='skins'?'greatsword':previewHunter
-  if(target!=='greatsword'&&target!=='flare') return
+  if(target!=='greatsword'&&target!=='flare'){
+    if(id==='default'){equipId(target);switchTo(skinScreen)}
+    return
+  }
   const skin=hunterSkins.find(candidate=>candidate.id===id && candidate.hunterId===target)
   if(id!=='default' && (!skin || !skinUnlocked(skin))) return
   if(target==='flare'){
@@ -496,7 +570,7 @@ async function chooseSkin(id:string) {
     skinMessage=skin?`${skin.name}を装備した`:'標準の見た目に戻した'
     switchTo(skinScreen);return
   }
-  if(skinScreen==='hunters' && skin===equippedSkin) return
+  if(skinScreen==='hunters' && skin===equippedSkin && equippedId(target)===skin?.id) return
   changingSkin=true
   skinMessage=''
   const loading=hunter.costumeNeedsLoading(skin)
@@ -606,6 +680,23 @@ function prepareQuestAudio(data:MonsterData,hunterId:HunterId,fireballIntro=fals
   return audio.ready([...new Set([...cues,...critical])])
 }
 
+async function attachInvestigationEffects(field:Arena) {
+  if(!investigation)return
+  const {applyQuestWeather}=await import('./investigation/weather/stage5')
+  const q=investigation.selected()
+  applyQuestWeather(q,{arena:field,battle,scene,
+    sound:(kind,at)=>{
+      fx.sound(kind==='meteors'?'earth-slam':kind==='thunder'||kind==='rain'?'beam-release':kind==='frost'?'crystal':'air-pressure',at,.48)
+      if(kind==='meteors'&&at.distanceToSquared(battle.p)<42)fx.shake=Math.max(fx.shake,.12)
+    }},effectQuality(quality)==='low')
+  const {applyQuestTerrain}=await import('./investigation/terrain/stage5')
+  applyQuestTerrain(q,{arena:field,battle,scene,clock:investigation.elapsedSeconds,
+    sound:(cue,at)=>fx.sound(cue,at,.46)},effectQuality(quality)==='low')
+  const {applyQuestSpace}=await import('./investigation/space/stage5')
+  applyQuestSpace(q,{arena:field,battle,scene,clock:investigation.normalElapsedSeconds,
+    sound:(cue,at)=>fx.sound(cue,at,.40)},effectQuality(quality)==='low')
+}
+
 async function advanceSequentialStage(run:SequentialHunt) {
   if(run.advancing||run.index+1>=run.members.length)return
   run.advancing=true
@@ -615,7 +706,7 @@ async function advanceSequentialStage(run:SequentialHunt) {
   previous.clearWeather()
   try{
     const [next]=await Promise.all([
-      loadBattle(data,field,field.prepare(),stageInstance(run.quest.id,index)),
+      loadBattle(data,field,field.prepare(),stageInstance(run.quest.id,index,run.investigation)),
       prepareQuestAudio(data,selectedHunter),
     ])
     if(sequential!==run||!isLoading())return
@@ -629,6 +720,7 @@ async function advanceSequentialStage(run:SequentialHunt) {
     battle.callout=`第${index+1}戦 · ${data.name}`
     camera.reset(battle)
     trimHuntCache()
+    if(run.investigation)await attachInvestigationEffects(field)
     if(sequential!==run||!isLoading())return
     // Let each stage introduce its own monster, even when the group had a different opening.
     const opening=recordedQuestOpening(data)??openingVoices[data.id]?.cue
@@ -641,6 +733,7 @@ async function advanceSequentialStage(run:SequentialHunt) {
 }
 
 async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedControls=false) {
+  if(investigationRoute && (mode!=='start' || !investigation?.selected() || investigation.active))return
   const offer=extraOffer
   if(mode==='extra' ? screen!=='victory' || !offer || !guildQuest :
     mode==='start' ? screen!==(confirmedControls?'basic-controls':'hunters') || changingSkin :
@@ -648,10 +741,10 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   const hunterId=mode==='start'?previewHunter:selectedHunter
   if(!(privateTrial && hunterId==='mimic') && !(sniperTrial && hunterId==='sniper') && hunterUnlockHint(hunterId,storyProgress(guildStory,guildProgress))) return
   const pendingExtra=mode==='extra'?offer:undefined
-  if(!guildQuest && selectedOnslaught() && !onslaughtReady()) return
+  if(!investigation && !guildQuest && selectedOnslaught() && !onslaughtReady()) return
   if(!pendingExtra && guildQuest && !guildQuestAvailable(guildQuest,guildProgress,guildStory)) return
   // Combat fixtures can jump straight into battle. The onboarding test opts in.
-  const normalDeparture=mode==='start' && !testOpponent && (!testMode || testFirstQuestControls)
+  const normalDeparture=!investigation && mode==='start' && !testOpponent && (!testMode || testFirstQuestControls)
   if(normalDeparture && !confirmedControls && !hasEnteredFirstQuest() &&
     !guildStories.some(story=>readGuildProgress(story).cleared.length>0) && !extraQuestWon() && !darkFlareWon()) {
     basicControlsFrom='hunters'
@@ -683,11 +776,15 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
   try {
     if(premiere) premierePlayer.prime(premiere)
-    const field=arenaFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId)
+    const field=arenaFor(investigation?.selected()?.fieldId ?? (templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId))
     const fieldReady=field.prepare()
-    const members=sequentialMembers(selectedMonster)
-    const [next,configure,fieldLoaded,shot]=await Promise.all([
-      loadBattle(members?.[0]??selectedMonster,field,fieldReady,members?stageInstance(selectedMonster.id,0):''),
+    const investigated=investigation?.selected()
+    const members=investigated&&investigated.targetCount>1
+      ? investigation!.monsters().map(investigationSequentialMember)
+      : sequentialMembers(selectedMonster)
+    appearance?.dispose();appearance=undefined
+    const [next,configure,fieldLoaded,shot,skinSpec]=await Promise.all([
+      loadBattle(members?.[0]??selectedMonster,field,fieldReady,members?stageInstance(selectedMonster.id,0,!!investigated):''),
       prepareHunter(hunterId,{
         hunter,
         async flare(){
@@ -699,6 +796,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
       }),
       fieldReady,
       intro && !premiere ? loadMonsterIntro(selectedMonster.id) : undefined,
+      prepareAppearance(hunterId,effectQuality(quality)==='low').catch(error=>{console.warn('Skin fallback',equippedId(hunterId),error);return undefined}),
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>hunter.equipSkin()),
       prepareQuestAudio(members?.[0]??selectedMonster,selectedHunter,!!intro && bossId===kouencho.id),
       audio.prepareAmbiance(field.data.ambiance),
@@ -720,9 +818,16 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
       battle=next
       scene.add(...battle.sceneModels.map(model=>model.root))
     }
-    if(members?.length&&members.length>1)sequential={quest:selectedMonster,members,index:0,advancing:false,configure}
+    if(members?.length&&members.length>1)sequential={quest:selectedMonster,members,index:0,advancing:false,investigation:!!investigated,configure}
     syncRelayProgress()
     configure(battle)
+    if(skinSpec?.layers.length){
+      try{
+        const {SkinAppearance}=await import('./skins/appearance')
+        appearance=await SkinAppearance.attach(skinSpec,name=>hunter.appearanceTarget(name))
+        appearance.sample('intro',0,audio.volume('sfx')/100)
+      }catch(error){console.warn('Skin fallback',equippedId(hunterId),error)}
+    }
     updateArena()
     trimHuntCache()
     battle.reset(); camera.reset(battle)
@@ -740,7 +845,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
 
     rankingRun=undefined
-    const request=testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : beginRun(huntQuestId(),selectedHunter).catch(()=>undefined)
+    const request=addedQuest || investigation || testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : beginRun(huntQuestId(),selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingRequest=request
     void request?.then(run=>{
@@ -752,12 +857,16 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
-    huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
+    huntStarted=investigation || (selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
     const openingMonster=members?.[0]??selectedMonster
     const recordedOpening=recordedQuestOpening(openingMonster)
     openingPending=recordedOpening??(playedOpening?undefined:openingVoices[openingMonster.id]?.cue)
     battle.onRecordedOpening?.(!!openingPending)
     startCuePending=true
+    if(investigation){
+      await attachInvestigationEffects(field)
+      await investigation.begin(selectedHunter)
+    }
     if(delayedMusic && battle.resumeIntroMusic)audio.start(battleTrack(selectedMonster))
     encounteredThisSession.add(bossId)
     if(normalDeparture) rememberFirstQuest()
@@ -885,10 +994,31 @@ function leaveExtra() {
   extraOffer=undefined
 }
 
+function endInvestigation(outcome:'clear'|'death'|'timeout'|'retire') {
+  if(!investigation?.active) return
+  battle.clearWeather()
+  // Read the deadline before pausing the screen or accepting a victory.
+  const pending=investigation.finish(outcome)
+  switchTo('loading')
+  void pending.catch(error=>{
+    fail(error)
+    const retry=document.createElement('button')
+    retry.textContent='戦闘結果の保存を再試行'
+    retry.onclick=()=>endInvestigation(outcome)
+    document.querySelector('#panel')!.append(retry)
+  })
+}
+
 function command(action: Command) {
   if(action==='refresh') { location.reload(); return }
   if(!battle) return
   switch(action) {
+    case 'investigation':
+      if(screen==='quest-menu') { const url=new URL(location.href);url.searchParams.set('investigation','');location.assign(url) }
+      break
+    case 'investigation-retire':
+      if(screen==='paused') endInvestigation('retire')
+      break
     case 'movies':
       if(screen==='title') switchTo('movies')
       break
@@ -914,6 +1044,7 @@ function command(action: Command) {
       switchTo('title')
       break
     case 'quest-menu':
+      addedQuest=undefined
       if(!changingSkin && (screen==='title' || screen==='stories' || screen==='events' || screen==='onslaughts' || screen==='quest' || screen==='victory' || screen==='failure')) {
         leaveExtra()
         guildQuest=undefined
@@ -953,7 +1084,7 @@ function command(action: Command) {
       }
       break
     case 'hunter-back':
-      if(screen==='hunters' && !changingSkin) switchTo(guildQuest?'guild':'quest')
+      if(screen==='hunters' && !changingSkin) switchTo(investigation?'investigation':guildQuest?'guild':'quest')
       break
     case 'skins':
       if(screen==='title') {
@@ -975,7 +1106,7 @@ function command(action: Command) {
     case 'ranking-back': switchTo(rankingFrom); break
     case 'start':
       if((screen==='guild' && guildQuest && guildQuestAvailable(guildQuest,guildProgress,guildStory)) ||
-        (screen==='quest' && (selectedEvent() || onslaughtReady()))) openHunterSelection()
+        (screen==='quest' && (addedQuest || selectedEvent() || onslaughtReady()))) openHunterSelection()
       break
     case 'deploy': void startHunt(); break
     case 'basic-controls':
@@ -1093,6 +1224,7 @@ function frame(now: number) {
     else if(screen==='paused') switchTo(null)
   }
   if(screen===null) {
+    if(investigation?.timedOut()){endInvestigation('timeout');return}
     if(frameMeter && !document.hidden && !battle.outcome) frameMeter.sample(now)
     const lookX=battle.drinking||battle.sniperReloading||battle.tamaFatigue?0:input.lookX
     input.lookX=0
@@ -1103,12 +1235,14 @@ function frame(now: number) {
       if(fx.hitstop>0) { input.freezeMimicBuffer(Math.min(step,fx.hitstop));fx.hitstop=Math.max(0,fx.hitstop-step) }
       else { input.atStep(now-accumulator*1000); battle.update(step,input,camera.yaw); input.endFrame(); input.atStep() }
     }
+    appearance?.sample(battle.outcome??battle.playerState,battle.outcome?battle.outcomeTime:battle.presentationTime,audio.volume('sfx')/100)
     const intermission=battle.outcome==='victory'&&sequential&&sequential.index+1<sequential.members.length?sequential:undefined
     if(intermission&&battle.outcomeTime>0&&!audio.hasUnfinishedMonsterVoice()){
       void advanceSequentialStage(intermission)
       return
     }
     if(!intermission){
+      if(battle.outcome && investigation?.active){endInvestigation(battle.outcome==='victory'?'clear':'death');return}
       if(battle.outcome) audio.pauseMusic()
       if(battle.outcome==='victory' && selectedEvent() && !handledEventVictory) {
         clearEvent(huntQuestId())
@@ -1340,7 +1474,12 @@ async function init() {
     }
     window.addEventListener('pointerup',recoverAudio)
     window.addEventListener('keydown',recoverAudio)
-    if(testOpponent) {
+    if(investigationRoute) {
+      const {investigationMode}=await import('./investigation/ui/mode')
+      investigation=await investigationMode(() => audio.volume('sfx'))
+      switchTo('investigation')
+    } else if(testOpponent) {
+
       selectedMonster=testOpponent;ui.selectMonster(testOpponent)
       switchTo('hunters')
     } else switchTo('title')

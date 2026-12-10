@@ -44,11 +44,11 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
   return `
     <header class="hunter-header">
       <h2 tabindex="-1">キャラクター選択</h2>
-      <p>${questName}</p>
+      <p>${questName}</p><button class="secondary" data-directory>キャラクター検索</button>
     </header>
     <div class="hunter-board">
       <div class="hunter-roster" role="group" aria-label="キャラクター一覧">
-        ${hunterIds.map(id=>{
+        ${hunterIds.slice(Math.floor(hunterIds.indexOf(hunter)/8)*8,Math.floor(hunterIds.indexOf(hunter)/8)*8+8).map(id=>{
           const locked=!!hunterUnlockHint(id,progress)
           const skin=hunterSkins.find(item=>item.hunterId===id && item.id===equippedSkin)
           return `<button class="hunter-card" data-hunter="${id}" aria-pressed="${id===hunter}" data-locked="${locked}">
@@ -67,6 +67,7 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
         </div>
         <fieldset class="hunter-skins">
           <legend>スキン</legend>
+          <button type="button" class="secondary" data-wardrobe>スキン一覧</button>
           ${skins.length?`<div class="hunter-skin-options">
             ${skinOption('default','標準',true)}
             ${skins.map(skin=>skinOption(skin.id,skin.name,skinUnlocked(skin),skin.unlock.questId)).join('')}

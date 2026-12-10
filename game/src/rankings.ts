@@ -2,7 +2,7 @@ const endpoint='https://rncgojznjoreexjcpgwq.supabase.co/rest/v1/rpc/hunt_'
 // This publishable key grants access only to public ranking and player-count RPCs.
 const apiKey='sb_publishable_DFU6z0RkXapoX8w_K_UnaQ_dPIDQTze'
 export const offlineHunt=import.meta.env?.VITE_OFFLINE_HUNT==='1' || import.meta.env?.MODE==='combo-trial' ||
-  !!import.meta.env?.DEV && new URLSearchParams(location.search).has('test')
+  !!import.meta.env?.DEV && typeof location!=='undefined' && new URLSearchParams(location.search).has('test')
 const playerKey='shiosai-ranking-player'
 let player:string|undefined
 

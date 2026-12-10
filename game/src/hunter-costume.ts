@@ -1,3 +1,4 @@
+import { releaseRenderTrees } from './release-render-tree'
 import { loadGameModel } from './battle-assets'
 import { Bone, Group, Mesh, Quaternion, Skeleton, SkinnedMesh, Uint16BufferAttribute, Float32BufferAttribute, Vector3, type Object3D } from 'three'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -89,6 +90,14 @@ export class HunterCostume {
 
   detach() {
     for(const part of [this.body,this.sleeves,this.helmet,this.sword,this.legs]) part.removeFromParent()
+  }
+
+  dispose(){
+    const pieces=[this.body,this.helmet,this.sword,this.legs,this.sleeves]
+    const skeletons=new Set<Skeleton>()
+    for(const root of pieces)root.traverse(node=>{if(node instanceof SkinnedMesh)skeletons.add(node.skeleton)})
+    for(const skeleton of skeletons)skeleton.dispose()
+    releaseRenderTrees(pieces)
   }
 
   pose(rig:Rig) {

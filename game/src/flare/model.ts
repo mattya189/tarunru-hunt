@@ -122,6 +122,12 @@ export class FlareModel {
     }
   }
 
+  disposePalette(){
+    this.setDarkSkin(false)
+    for(const material of this.darkPalette.values())material.dispose()
+    this.darkPalette.clear()
+  }
+
   reset() {
     this.linkingWalk=false;this.mixer.stopAllAction()
     this.current=undefined

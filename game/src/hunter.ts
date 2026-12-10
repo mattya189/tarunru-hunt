@@ -49,7 +49,8 @@ export class HunterModel {
   private stride = 0
   private readonly standardMeshes:Mesh[]=[]
   private readonly costumes=new Map<string,Promise<HunterCostume>>()
-  private readonly decodedCostumes=new Set<string>()
+  private readonly decodedCostumes=new Map<string,HunterCostume>()
+  private requestedCostume?:string
   private costume?:HunterCostume
   private reaper?:ReaperModel
   mimic?:MimicModel
@@ -186,7 +187,7 @@ export class HunterModel {
     if(!loaded){
       loaded=(skin.compactModel?HunterCostume.load(skin.compactModel).catch(()=>HunterCostume.load(skin.model)):
         HunterCostume.load(skin.model)).then(costume=>{
-        this.decodedCostumes.add(skin.id)
+        this.decodedCostumes.set(skin.id,costume)
         return costume
       }).catch(error=>{
         this.costumes.delete(skin.id)
@@ -198,12 +199,33 @@ export class HunterModel {
   }
 
   async equipSkin(skin?:HunterSkin) {
+    this.requestedCostume=skin?.id
     const costume=skin?await this.loadCostume(skin):undefined
-    if(this.costume===costume) return
+    if(this.requestedCostume!==skin?.id){
+      if(skin && costume && costume!==this.costume)this.releaseCostume(skin.id,costume)
+      return
+    }
+    if(this.costume===costume)return
     this.costume?.detach()
     this.costume=costume
+    for(const [id,previous] of this.decodedCostumes)
+      if(previous!==costume)this.releaseCostume(id,previous)
     costume?.attach(this.costumeRig)
     this.syncStandardMeshes()
+  }
+
+  private releaseCostume(id:string,costume:HunterCostume){
+    if(this.decodedCostumes.get(id)!==costume)return
+    this.decodedCostumes.delete(id)
+    this.costumes.delete(id)
+    costume.dispose()
+  }
+
+  appearanceTarget(slot?:string){
+    if(slot==='weapon')return this.weapon
+    if(slot==='torso')return this.torso
+    if(slot==='head')return this.head
+    return slot?this.root.getObjectByName(slot):this.root
   }
 
   equipReaper(model?:ReaperModel) {

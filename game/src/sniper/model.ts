@@ -11,11 +11,6 @@ type Rig = {
   shoulders: readonly Group[]; arms: readonly Group[]
 }
 
-let cached: Promise<Group> | undefined
-const load = () => cached ??= loadGameModel('models/sniper/hood-sniper.glb')
-  .then(asset=>asset.scene)
-  .catch(error=>{ cached=undefined; throw error })
-
 /** The authored geometry rides the same joints as the procedural equipment. */
 export class SniperModel {
   private readonly attachments: {part:Object3D; anchor:Group}[]
@@ -69,7 +64,7 @@ export class SniperModel {
     this.initialized=true
   }
 
-  static async load(rig:Rig) { return new SniperModel((await load()).clone(true),rig) }
+  static async load(rig:Rig) { return new SniperModel((await loadGameModel('models/sniper/hood-sniper.glb')).scene,rig) }
   private constructor(asset:Group,rig:Rig) {
     this.bodyChannels=[rig.torso,rig.head,...rig.thighs,...rig.shins].map(joint=>({joint,last:new Quaternion()}))
     const section=(name:string)=>{
