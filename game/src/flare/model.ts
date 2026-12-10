@@ -1,3 +1,4 @@
+import { assetBase } from '../content/asset-url'
 import { loadGameModel } from '../battle-assets'
 import { Color, Mesh, MeshStandardMaterial, AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Quaternion, QuaternionKeyframeTrack, Vector3, type AnimationAction, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
@@ -44,7 +45,7 @@ export class FlareModel {
   }
 
   static async loadAsset() {
-    const base=import.meta.env.BASE_URL+'models/flare/'
+    const base=assetBase+'models/flare/'
     const parts=await Promise.all(Array.from({length:modelParts},async (_,i)=>{
       const file=await fetch(base+'v12.gz.'+String(i).padStart(2,'0'))
       if(!file.ok) throw new Error('フレアの3Dモデルを読み込めなかった。')

@@ -21,6 +21,7 @@ type AttackRun = {
 }
 
 export class GaldhandBattle extends Battle {
+  onRecordedOpening(available:boolean) { this.setRecordedVoices(true,available) }
   readonly effects = new Group()
   private readonly warning = new GanmelWarnings()
   private readonly secondLane = new GanmelWarnings()

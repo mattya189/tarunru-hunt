@@ -69,6 +69,19 @@ export type SequentialCarry = Readonly<{
   prankster?:{plant:number}
 }>
 
+export interface Battle {
+  onEncounterRelease?():void
+  onEncounterQuality?(quality:'low'|'medium'|'high'):void
+  onEncounterFrame?(delta:number,active:boolean):void
+  onRecordedOpening?(available:boolean):void
+  readonly bossShadowSize?:number
+  readonly partnerShadowSize?:number
+  readonly resumeIntroMusic?:boolean
+  readonly bloomRuntimes?:readonly import('./sabottenanbon/attack-runtime').AttackRuntime[]
+  readonly ghostHud?:import('./mascute/battle').MascuteBattle
+  readonly penguinHud?:import('./makua/battle').MakuaBattle
+  readonly curseHud?:Pick<import('./utsumania/battle').UtsumaniaBattle,'pollution'|'stacks'|'illness'>
+}
 export class Battle {
   private spaceMoveTempo=1
   /** Reservation wins over field attacks, including ones already telegraphed. */

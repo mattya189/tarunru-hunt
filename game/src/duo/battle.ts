@@ -10,6 +10,8 @@ import type { Arena } from '../world'
 import { paperAndRaven } from './config'
 
 export class DuoBattle extends MultiBattle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.setQuality(quality) }
+  onEncounterFrame(dt:number,active:boolean) { this.frame(dt,active) }
   constructor(private readonly paperBoss:KouperBattle, private readonly ravenBoss:RavenBattle,
     hunter:HunterModel,arena:Arena,fx:Effects,weapon:WeaponData) {
     super([paperBoss,ravenBoss],paperAndRaven,[[-5.4,-2.5],[5.4,-2.5]],hunter,arena,fx,weapon)

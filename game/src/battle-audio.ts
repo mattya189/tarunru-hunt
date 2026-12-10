@@ -1,3 +1,4 @@
+import { assetBase } from './content/asset-url'
 import { sounds } from './battle-asset-manifest'
 import { ravenFullVoices, ravenVoiceCues } from './raven/voice'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
@@ -114,7 +115,7 @@ const justGuardCue = 'just-guard'
 const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-'))]
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
-const base = import.meta.env.BASE_URL + 'audio/'
+const base = assetBase + 'audio/'
 const defaultTrack = 'shadow-protocol.mp3'
 const seriesTracks = { veteran: 'o-sacra-fiamma-loop.m4a' } satisfies Record<NonNullable<MonsterData['series']>,string>
 
@@ -219,7 +220,7 @@ export class BattleAudio {
           const cancel = new AbortController()
           const timeout = setTimeout(()=>cancel.abort(),7000)
           try {
-            const response = await fetch(import.meta.env.BASE_URL+path,{signal:cancel.signal})
+            const response = await fetch(assetBase+path,{signal:cancel.signal})
             if (!response.ok) throw new Error('Sound pack unavailable')
             return await response.arrayBuffer()
           } finally { clearTimeout(timeout) }
@@ -605,7 +606,7 @@ export class BattleAudio {
         const controller=new AbortController()
         const timeout=setTimeout(()=>controller.abort(),3000)
         try{
-          const response=await fetch(import.meta.env.BASE_URL+key,{signal:controller.signal})
+          const response=await fetch(assetBase+key,{signal:controller.signal})
           if(response.ok)return await context.decodeAudioData(await response.arrayBuffer())
         }catch{ /* Keep the area playable without an ambient loop. */ }
         finally{clearTimeout(timeout)}

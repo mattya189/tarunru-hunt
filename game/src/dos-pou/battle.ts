@@ -29,6 +29,8 @@ type AttackRun={
 const lane=(a:Vector3,b:Vector3,width:number):Lane=>({from:a.clone(),yaw:yawTo(a,b),length:flatDistance(a,b),width})
 
 export class DosPouBattle extends Battle {
+  readonly partnerShadowSize=.49
+  onRecordedOpening(available:boolean) { if(available)this.markOpeningSpoken() }
   readonly effects=new Group()
   private escort:Escort[]=[]
   private models:MonsterModel[]=[]

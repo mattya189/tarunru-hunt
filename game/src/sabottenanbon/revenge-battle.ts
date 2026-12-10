@@ -8,6 +8,8 @@ import type { SabotBattle } from './battle'
 import { cactusRevenge } from './revenge-config'
 
 export class CactusRevengeBattle extends MultiBattle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.setQuality(quality) }
+  get bloomRuntimes() { return this.attackRuntimes }
   constructor(private readonly cacti:readonly SabotBattle[],hunter:HunterModel,arena:Arena,fx:Effects,weapon:WeaponData) {
     super(cacti,cactusRevenge,[[-5.6,-1.2],[0,-4],[5.6,-1.2]],hunter,arena,fx,weapon)
   }

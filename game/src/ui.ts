@@ -1,3 +1,4 @@
+import { assetBase } from './content/asset-url'
 import { shotMoves } from './prankster/combat'
 import { arts, tamaSlots, type TamaButton } from './naganotama/combat'
 import { publicPremieres } from './movies/premiere'
@@ -15,11 +16,7 @@ import { maxEnergy } from './flare/combat'
 import { swordCost, swordInputs, swordNames } from './greatsword/combat'
 import { branches, bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
 import { clamp } from './math'
-import { MascuteBattle } from './mascute/battle'
 import { moves as ghostMoves, multiples, royalIds } from './mascute/config'
-import { MakuaBattle } from './makua/battle'
-import { EmperorShoreTrioBattle } from './emperor-mr4/battle'
-import { UtsumaniaBattle } from './utsumania/battle'
 import { bestClearTime } from './clear-times'
 import { darkFlareWon, hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
@@ -343,7 +340,7 @@ export class Interface {
       <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('control-menu','操作配置')}${button('settings','オプション')}${button('movies','ムービー')}</div>`
     if (screen==='movies') {
       const cards=(intro:boolean)=>publicPremieres().filter(movie=>!!movie.bossIds===intro).map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
-          <img src="${import.meta.env.BASE_URL}icons/${movie.icon}.webp" alt="">
+          <img src="${assetBase}icons/${movie.icon}.webp" alt="">
           <span><strong>${movie.title}</strong><small>${movie.note}</small></span>
         </button>`).join('')
       this.panel.innerHTML=`
@@ -355,7 +352,7 @@ export class Interface {
       <p class="movie-note">絶望襲来「神頂に集う三つの災厄」</p>
       <div class="movie-list" aria-label="討伐ムービー">
         ${huntMovies.map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
-          <img src="${import.meta.env.BASE_URL}hunters/${movie.hunter}.webp" alt="">
+          <img src="${assetBase}hunters/${movie.hunter}.webp" alt="">
           <span><strong>${movie.name} · ${movie.style}</strong><small>${rankingTime(Math.floor(movie.ticks*1000/60))}</small></span>
         </button>`).join('')}
       </div>
@@ -400,7 +397,7 @@ export class Interface {
         <button class="secondary story-arrow" data-cmd="story-prev" aria-label="前のストーリー">&lt;</button>
         <div class="story-list" aria-live="polite">
           <button class="secondary story-card ${story.cover?'':'story-card-no-cover'}" data-story="${story.id}" aria-labelledby="story-${story.id}">
-            ${story.cover?`<img src="${import.meta.env.BASE_URL+story.cover}" alt="" width="585" height="640">`:''}
+            ${story.cover?`<img src="${assetBase+story.cover}" alt="" width="585" height="640">`:''}
             <span class="story-card-copy"><strong id="story-${story.id}">${story.title}</strong><span>${story.synopsis}</span></span>
           </button>
         </div>
@@ -916,7 +913,7 @@ export class Interface {
     const mudTime=Math.ceil(b.mudSeconds)
     this.mudDirty.hidden=mudTime===0 || this.current==='layout'
     if(mudTime) this.write(this.mudTime,`泥汚れ ${mudTime}秒`)
-    const ghost=b instanceof MascuteBattle?b:undefined
+    const ghost=b.ghostHud
     this.ghostHud.hidden=!ghost||this.current==='layout'
     if(ghost&&!this.ghostHud.hidden){
       this.ghostIcons.forEach((icon,i)=>{
@@ -936,7 +933,7 @@ export class Interface {
       this.write(this.ghostNote,note);this.ghostProgress.hidden=!ghost.fistWindow
       if(ghost.fistWindow)this.gauge(this.ghostProgress,ghost.interruptDamage,ghost.fistThreshold)
     }
-    const makua=b instanceof MakuaBattle?b:undefined
+    const makua=b.penguinHud
     this.makuaHud.hidden=!makua||this.current==='layout'
     this.hud.classList.toggle('makua-hud-active',!this.makuaHud.hidden)
     if(makua && !this.makuaHud.hidden){
@@ -946,7 +943,7 @@ export class Interface {
       this.makuaHud.dataset.form=makua.form
     }
     const curse=this.curseHud
-    const curseStatus=b instanceof UtsumaniaBattle?b:b instanceof EmperorShoreTrioBattle?b.curseStatus:undefined
+    const curseStatus=b.curseHud
     curse.hidden=!curseStatus || this.current==='layout'
     this.hud.classList.toggle('curse-hud-active',!curse.hidden)
     if(curseStatus && !curse.hidden){

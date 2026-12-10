@@ -18,6 +18,9 @@ import type { Arena } from '../world'
 import { mr4Brute, mr4Cactus, mr4Curse, mr4ShoreTrio } from './config'
 
 export class EmperorShoreTrioBattle extends MultiBattle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.setQuality(quality) }
+  get bloomRuntimes() { return this.attackRuntimes }
+  get curseHud() { return this.curseStatus }
   static async load(scene:Scene,arena:Arena,quality:Quality,hunter:HunterModel,fx:Effects,
     weapon:WeaponData,fieldReady?:Promise<boolean>) {
     const [[cactus,curse,brute,...dolls]]=await Promise.all([

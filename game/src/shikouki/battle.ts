@@ -16,6 +16,7 @@ import { ShikoukiVisuals } from './visuals'
 const duoBerserkAt=.48
 
 export class ShikoukiBattle extends Battle {
+  readonly bossShadowSize=1.18
   attacks!:ShikoukiAttacks
   visuals!:ShikoukiVisuals
   private readonly crystalHitPoint=new Vector3()

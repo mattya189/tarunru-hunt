@@ -55,6 +55,7 @@ export function lineDistanceSquared(x:number,z:number,ax:number,az:number,bx:num
 }
 
 export class WandaBattle extends Battle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.visuals.quality=quality }
   readonly visuals:WandaVisuals
   private readonly hazards=Array.from({length:112},hazard)
   private readonly cooldown=new Map<NormalAttack,number>()

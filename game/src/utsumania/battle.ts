@@ -15,6 +15,8 @@ type RushTrack={pos:Vector3,yaw:number,start:number,owner?:Doll,last:Vector3,pro
 const direction=(yaw:number)=>new Vector3(Math.sin(yaw),0,Math.cos(yaw))
 const special=(id:Move)=>id==='diary'||id==='surge'||id==='leave'||id==='rage'
 export class UtsumaniaBattle extends Battle {
+  onEncounterRelease() { this.releaseRushRig() }
+  get curseHud() { return this }
   readonly visuals=new CurseVisuals()
   private feet=new FootPlants(this.monster.root)
   private dolls:Doll[]=[]

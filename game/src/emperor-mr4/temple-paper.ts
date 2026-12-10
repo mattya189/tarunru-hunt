@@ -32,6 +32,8 @@ export class TemplePaperBoss extends KouperBattle {
 }
 
 export class EmperorTemplePaperBattle extends MultiBattle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.setQuality(quality) }
+  onEncounterFrame(dt:number,active:boolean) { this.frame(dt,active) }
   static async load(scene:Scene,arena:Arena,quality:Quality,hunter:HunterModel,fx:Effects,weapon:WeaponData,fieldReady?:Promise<boolean>) {
     // One reusable Pou rig set; the second reinforcement resets it only when it enters.
     const [master,pack]=await Promise.all([MonsterModel.load(mr4TempleKouper),MonsterModel.loadPouPack(templeSoloPou),fieldReady])

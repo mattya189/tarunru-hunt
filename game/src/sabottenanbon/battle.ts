@@ -15,6 +15,8 @@ const stateVoices = {
 } as const
 
 export class SabotBattle extends Battle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.attacksRuntime.setQuality(quality) }
+  get bloomRuntimes() { return [this.attacksRuntime] }
   private runtime!:AttackRuntime
   private readyAt:Record<SabotAttack,number>={attack_01:0,attack_05:0,special_01:0}
   private rageAttacks=0

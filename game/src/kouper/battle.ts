@@ -26,6 +26,9 @@ const openingWait=1.55
 const paperColor=0xe9d9ba
 
 export class KouperBattle extends Battle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.visuals.quality=quality }
+  onEncounterFrame(dt:number,active:boolean) { this.frame(dt,active) }
+  onEncounterRelease() { this.releaseDebug() }
   readonly visuals=new PaperVisuals(this.arena.height)
   private state:State='Idle'
   private stateAt=0

@@ -29,6 +29,7 @@ const breathAngle = .61
 const phaseState = { intro: 'idle', ready: 'idle', rage: 'rage', wind: 'windup', active: 'attack', rest: 'recovery' } as const
 
 export class ManbunwaldoBattle extends Battle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.monster.setWyvernShadow(quality!=='low') }
   readonly visuals = new WyvernVisuals(this.arena)
   private phase: Phase = 'intro'
   private attackToken?: Impact

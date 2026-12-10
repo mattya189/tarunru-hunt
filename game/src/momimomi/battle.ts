@@ -28,6 +28,8 @@ const armNames=['UpperArmR4','UpperArmL4','LowerArmR4','LowerArmL4']
 const v=()=>new Vector3()
 const tau=2*Math.PI
 export class MomimomiBattle extends Battle{
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.visuals.quality=quality }
+  readonly resumeIntroMusic=true
   readonly visuals=new AutumnVisuals()
   readonly grudge=new Grudge()
   fields:LeafField[]=[]

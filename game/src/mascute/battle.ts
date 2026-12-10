@@ -1,3 +1,5 @@
+import { sounds } from './sounds'
+export { ghostCues } from './sounds'
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import type { MonsterModel } from '../monster-model'
@@ -14,8 +16,6 @@ const ghostCamera={pitch:.28,distance:{portrait:9,landscape:8.3,victory:6.6},foc
 const up=new Vector3(0,1,0)
 type Part=MonsterModel['parts'][number]
 type Cast={id:Move;t:number;prev:number;end:number;scale:number;emp:boolean;target:Vector3;dir:Vector3;origin:Vector3;reach:number;contacts:Set<number>}
-const sounds:Partial<Record<Move,SoundCue>>={head:'mascute-head',hands:'mascute-hands',shot:'mascute-shot',warp:'mascute-warp',absorb:'mascute-absorb',counter:'mascute-counter',sword:'mascute-sword',gun:'mascute-gun',fist:'mascute-fist',rage:'mascute-rage',break:'mascute-break'}
-export const ghostCues=Object.values(sounds) as SoundCue[]
 const direction=(yaw:number)=>new Vector3(Math.sin(yaw),0,Math.cos(yaw))
 const openingVoice:Partial<Record<Move,SoundCue>>={
   head:voice.head,hands:voice.normal,shot:voice.normal,warp:voice.normal,
@@ -24,6 +24,8 @@ const openingVoice:Partial<Record<Move,SoundCue>>={
 }
 const normals=['head','hands','shot','warp','absorb','counter'] as const
 export class MascuteBattle extends Battle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.visuals.quality=quality }
+  get ghostHud() { return this }
   readonly visuals=new MascuteVisuals(this.monster.root)
   armor=2
   hits=0

@@ -1,3 +1,4 @@
+import { assetBase } from './content/asset-url'
 type Playback = 'waiting' | 'playing' | 'blocked' | 'fallback'
 
 export class IntroSoundtrack {
@@ -9,7 +10,7 @@ export class IntroSoundtrack {
   playback: Playback = 'waiting'
 
   constructor(file: string, volume: number) {
-    const media = this.media = new Audio(import.meta.env.BASE_URL + 'audio/cutscenes/' + file)
+    const media = this.media = new Audio(assetBase + 'audio/cutscenes/' + file)
     media.preload = 'auto'
     media.volume = volume / 100
     media.addEventListener('error', () => this.fallback(), {once:true})

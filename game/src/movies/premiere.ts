@@ -1,3 +1,4 @@
+import { assetBase } from '../content/asset-url'
 import { mr4Dokudoku } from '../dokudoku/config'
 import { mr4Mascute } from '../mascute/config'
 import { mr4Makua } from '../makua/config'
@@ -22,7 +23,7 @@ export const premieres:readonly Premiere[]=[
 ]
 export const publicPremieres=()=>premieres.filter(movie=>!movie.hiddenUntilDarkFlare||darkFlareWon())
 export const premiereForBoss=(id:string)=>premieres.find(movie=>movie.bossIds?.includes(id))
-export const premiereUrl=(id:string)=>import.meta.env.BASE_URL+'movies/premiere/'+id+'.mp4'
+export const premiereUrl=(id:string)=>assetBase+'movies/premiere/'+id+'.mp4'
 
 export class PremierePlayer {
   private close?: () => void
@@ -118,7 +119,15 @@ export class PremierePlayer {
       }
       v.addEventListener('playing',()=>{this.playButton.hidden=true},opts)
       v.addEventListener('ended',()=>{if(!gallery)this.finish()},opts)
+      let retried=false
       v.addEventListener('error',()=>{
+        console.warn('Premiere playback',movie.id,v.error?.code)
+        if(!retried){
+          retried=true
+          v.load()
+          void this.play()
+          return
+        }
         this.status.textContent='ムービーを読み込めなかった。'
         this.playButton.hidden=true
         if(!gallery)this.finish()

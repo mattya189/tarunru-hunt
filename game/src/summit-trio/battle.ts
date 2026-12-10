@@ -17,6 +17,7 @@ const supportDelay=.5
 const active=(b:Battle)=>!b.outcome && (b.bossState==='windup'||b.bossState==='attack'||b.bossState==='rage')
 
 export class SummitTrioBattle extends MultiBattle {
+  onEncounterQuality(quality:'low'|'medium'|'high') { this.setQuality(quality) }
   private slot?:Battle
   private cursor=0
   private idleTime=0

@@ -25,6 +25,7 @@ type Front={center:Vector3;at:number;speed:number;max:number;water:boolean;cast:
 const untargeted=new Set<Move>(['hubris','flip','shrink','fatigue','frenzy'])
 
 export class MakuaBattle extends Battle {
+  get penguinHud() { return this }
   readonly visuals=new MakuaVisuals()
   form:Form='penguin'
   pride=0
