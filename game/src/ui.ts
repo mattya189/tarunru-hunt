@@ -296,6 +296,14 @@ export class Interface {
     this.skillButton.classList.toggle('mimic-return',mimic)
     delete this.skillButton.dataset.technique
     this.keyHint.textContent='WASD 移動　 J 通常攻撃　 K 固有技①　 E 固有技②　 '+(flare||sniper?'F':'R')+' 固有技③　 Space 回避　 L ガード　 H 回復薬　 Q 照準'
+    if (edit) {
+      for (const button of [this.markButton,this.focusButton,this.leapButton,this.flightButton,this.scanButton,this.scatterButton,condense]) button.hidden=true
+      this.specialButton.textContent='技1'
+      this.skillLabel.textContent='技2'
+      this.skillButton.setAttribute('aria-label','技2')
+      this.counterButton.firstChild!.textContent='技3'
+      this.attackButton.textContent='通常攻撃'
+    }
     if (!screen || screen==='layout' || screen==='intro' || watching) return
     if(screen==='basic-controls') {
       mountFirstQuestControls(this.panel,this.coarse,!!state.basicControlsBeforeDeparture)
@@ -687,7 +695,7 @@ export class Interface {
     this.potionButton.setAttribute('aria-disabled',String(this.current!=='layout' && !b.canDrinkPotion))
     const primary=b.primaryBossHealth
     this.write(this.bossName,primary.name)
-    if(b.flare) {
+    if(b.flare && this.current!=='layout') {
       const energy=Math.floor(b.flare.energy)
       const spell=b.flare.available
       this.gauge(this.energy,energy,maxEnergy)
