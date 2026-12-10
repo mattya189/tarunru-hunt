@@ -47,6 +47,34 @@ export class PremierePlayer {
       video.load()
     }
   }
+  prime(movie:Premiere){
+    this.prepare(movie)
+    // Unlock this media element on the departure tap for iOS.
+    void this.video.play().catch(()=>{})
+    this.video.pause()
+  }
+  waitForStart():Promise<boolean>{
+    const video=this.video
+    if(video.error)return Promise.resolve(false)
+    if(video.readyState>=HTMLMediaElement.HAVE_FUTURE_DATA)return Promise.resolve(true)
+    return new Promise(resolve=>{
+      const events=new AbortController()
+      const skip=document.createElement('button')
+      skip.className='secondary'
+      skip.textContent='動画を待たずに出撃'
+      document.querySelector('#panel')?.append(skip)
+      const done=(ready:boolean)=>{
+        skip.remove()
+        events.abort()
+        window.clearTimeout(timeout)
+        resolve(ready)
+      }
+      const timeout=window.setTimeout(()=>done(false),3500)
+      skip.addEventListener('click',()=>done(false),{signal:events.signal})
+      video.addEventListener('canplay',()=>done(true),{signal:events.signal})
+      video.addEventListener('error',()=>done(false),{signal:events.signal})
+    })
+  }
   finish(){this.close?.()}
   suspend(){
     if(!this.close)return

@@ -993,3 +993,9 @@ body[data-screen="movie"] #stick i {
 .first-controls-footer { justify-content:space-between; }
 .first-controls-footer button { border-radius:6px; }
 .first-controls-footer .primary { min-width:clamp(108px,23cqw,195px); }
+
+.hunt-loading-glasses { display:flex; gap:6px; align-items:center; position:relative; width:max-content; color:var(--gold); animation:hunt-glasses-turn 2.3s ease-in-out infinite; }
+.hunt-loading-glasses i { width:28px; height:19px; border:3px solid currentColor; border-radius:6px 6px 12px 12px; }
+.hunt-loading-glasses::before { content:""; position:absolute; left:45%; width:10%; top:34%; border-top:3px solid currentColor; }
+@keyframes hunt-glasses-turn { 0%,30%,100% { transform:perspective(120px) rotateY(0); } 80% { transform:perspective(120px) rotateY(360deg); } }
+@media(prefers-reduced-motion:reduce) { .hunt-loading-glasses { animation:none; } }

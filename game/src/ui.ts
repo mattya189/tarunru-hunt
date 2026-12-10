@@ -324,7 +324,20 @@ export class Interface {
       <p id="minimum-quality-help" class="quality-note">最低：影を簡略化し、登場動画は「ムービー」から再生。操作・攻撃判定は共通。</p>
       <div class="settings bgm-settings"><span>戦闘BGM</span><div role="group" aria-label="戦闘BGM"><button data-bgm="on" aria-pressed="${this.audio.enabled}">あり</button><button data-bgm="off" aria-pressed="${!this.audio.enabled}">なし</button></div></div>
       <div class="volume-settings">${volume('bgm','BGM音量')}${volume('sfx','効果音音量')}</div></div>`
-    if (screen==='loading') this.panel.innerHTML='<div class="eyebrow">MEGANE HUNT</div><h1>メガネハント</h1><p role="status">闘技場を読み込み中…</p><div class="loading-line"></div>'
+    if (screen==='loading') {
+      const tips:Record<HunterId,string>={
+        greatsword:'大剣は、敵が攻撃を空振りした隙に溜め斬りを狙おう。',
+        flare:'フレアは魔弾でゲージを回収。大きな隙が詠唱のチャンス。',
+        reaper:'血装は体力を消費する。発動前に残り体力を確認しよう。',
+        mimic:'ミミックは敵の一撃にガードを合わせるのが得意だ。',
+        prankster:'爆竹を置いたら、敵が背を向けた瞬間に起爆しよう。',
+        sniper:'見極めショットは、敵との距離を取ってから狙おう。',
+        naganotama:'毒のフィールドに敵を誘い込んでダメージを稼ごう。',
+        tachi:'太刀は通常攻撃で剣気をためて、断月斬につなげよう。',
+      }
+      const hints=[tips[hunter],'回復薬は5回まで。敵の大技が終わった直後が飲みどき。','回避に使うスタミナを残して攻めよう。']
+      this.panel.innerHTML=`<div class="hunt-loading-glasses" aria-hidden="true"><i></i><i></i></div><h2 role="status">狩場を準備中…</h2><p>${hints[Math.floor(Math.random()*hints.length)]}</p>`
+    }
     if (screen==='title') this.panel.innerHTML=`
       <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
       <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('control-menu','操作配置')}${button('settings','オプション')}${button('movies','ムービー')}</div>`

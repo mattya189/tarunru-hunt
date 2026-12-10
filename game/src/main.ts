@@ -264,6 +264,7 @@ let fx: Effects
 let battle: Battle
 input.captureReaper=button=>battle?.reaperIntent(button)
 let titleBattle: Battle
+let rankingRequest: Promise<RankingRun | undefined> | undefined
 let rankingRun: RankingRun | undefined
 let rankingResult: Promise<number|null> | undefined
 let hunterShadow: ContactShadow, bossShadow: ContactShadow
@@ -347,7 +348,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
     const id=(guildQuest?.hunt.monster??selectedMonster).id
     const firstVisit=!testOpponent && !encounteredThisSession.has(id)
     premierePlayer.prepare(firstVisit && quality!=='minimum'?premiereForBoss(id):undefined)
-    if(firstVisit && next==='hunters')void loadMonsterIntro(id)
+    if(firstVisit && !premiereForBoss(id) && next==='hunters')void loadMonsterIntro(id)
   } else if(next!=='basic-controls' && next!=='loading' && next!=='intro') premierePlayer.prepare()
   screen=next
   battle?.flare?.cancelCombo()
@@ -858,7 +859,7 @@ function prepareQuestAudio(data:MonsterData,hunterId:HunterId,fireballIntro=fals
   const critical:Parameters<BattleAudio['play']>[0][]=opening?[opening]:[]
   if(fireballIntro) critical.push('kouencho-voice-shot')
   audio.limitQuestVoices([...cues,...critical])
-  return audio.ready(cues,critical)
+  return audio.ready([...new Set([...cues,...critical])])
 }
 
 async function advanceSequentialStage(run:SequentialHunt) {
@@ -938,9 +939,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   const sfxVolume=audio.volume('sfx')
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
   try {
-    // Start the prerecorded intro on the departure gesture. The loading screen remains
-    // underneath, so skipping or a media error never enables input on a partial scene.
-    const movieFinished=premiere?premierePlayer.show(premiere,false,sfxVolume):undefined
+    if(premiere) premierePlayer.prime(premiere)
     const field=arenaFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId)
     const fieldReady=field.prepare()
     const members=sequentialMembers(selectedMonster)
@@ -948,7 +947,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
       loadBattle(members?.[0]??selectedMonster,field,fieldReady,members?stageInstance(selectedMonster.id,0):''),
       selectedHunter==='flare'?flareModel ?? FlareModel.load(effectQuality(quality)==='low'):undefined,
       fieldReady,
-      intro ? loadMonsterIntro(selectedMonster.id) : undefined,
+      intro && !premiere ? loadMonsterIntro(selectedMonster.id) : undefined,
       selectedHunter==='reaper'?reaperModel ?? ReaperModel.load():undefined,
       selectedHunter==='mimic'?loadMeganesama():undefined,
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
@@ -984,18 +983,28 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     trimHuntCache()
     battle.reset(); camera.reset(battle)
     let playedOpening=false
-    if(shot && !movieFinished) playedOpening=await playMonsterIntro(shot,soundtrack)
     if(fieldLoaded && typeof field.data.landscape==='object') {
       if(quality!=='minimum') field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }
-    if(movieFinished) await movieFinished
-    else if(!shot) soundtrack?.stop()
+    renderer.render(scene,camera.camera)
+    if(premiere) {
+      if(await premierePlayer.waitForStart() && isLoading()) await premierePlayer.show(premiere,false,sfxVolume)
+    } else if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
+    else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
 
-    rankingRun=testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : await beginRun(huntQuestId(),selectedHunter).catch(()=>undefined)
+    rankingRun=undefined
+    const request=testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : beginRun(huntQuestId(),selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
+    rankingRequest=request
+    void request?.then(run=>{
+      if(rankingRequest===request) {
+        rankingRun=run
+        rankingRequest=undefined
+      }
+    })
     rankingResult=undefined
     clearResult=undefined
     handledEventVictory=false
@@ -1411,7 +1420,7 @@ function frame(now: number) {
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
     if(!intermission && battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
-      && !audio.hasUnfinishedMonsterVoice()) {
+      && (battle.outcome!=='victory' || !rankingRequest) && !audio.hasUnfinishedMonsterVoice()) {
       switchTo(battle.outcome)
     }
   } else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) {

@@ -318,28 +318,20 @@ export class BattleAudio {
     }
   }
 
-  async ready(voiceCues:readonly SoundCue[] = [], openingCues?:readonly SoundCue[]) {
+  async ready(voiceCues:readonly SoundCue[] = []) {
     const context=this.context
     if(!context || !this.preparing) return
-    const prepare=(cue:SoundCue)=>{
+    const voices=voiceCues.map(cue=>{
       const common=this.commonDecodes.get(cue)
       return common ? common.then(()=>this.prepareVoice(cue,context)) : this.prepareVoice(cue,context)
-    }
-    if(openingCues) {
-      const critical=new Set<SoundCue>(['quest-start',...openingCues])
-      const opening=[...critical].map(prepare)
-      for(const cue of voiceCues) if(!critical.has(cue)) void prepare(cue)
-      await Promise.all([this.guardPreparing,...opening])
-      return
-    }
-    const voices=voiceCues.map(prepare)
+    })
     let timer = 0
     try {
       // A slow or offline connection should never hold the quest on the loading screen.
       await Promise.race([Promise.all([this.preparing,...voices]), new Promise<void>(resolve => { timer = window.setTimeout(resolve, 2500) })])
     } finally { window.clearTimeout(timer) }
-    // Wait for the bounded downloads of intro and defeat recordings (including the cutscene fireball).
-    await Promise.all([this.guardPreparing, ...voices.filter((_, index) => playsInFull(voiceCues[index]) || voiceCues[index]==='kouencho-voice-shot')])
+    // Wait for the bounded downloads of opening recordings. Delayed defeat clips can finish loading during combat.
+    await Promise.all([this.guardPreparing, ...voices.filter((_, index) => (playsInFull(voiceCues[index]) && !isTerminalMonsterVoice(voiceCues[index])) || voiceCues[index]==='kouencho-voice-shot')])
   }
 
   setListener(point: Point, yaw: number) {
