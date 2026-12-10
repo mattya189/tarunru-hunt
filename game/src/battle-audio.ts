@@ -110,7 +110,9 @@ export const newMonsterFullVoices:readonly SoundCue[]=[
   'wraith-voice-intro','wraith-voice-defeat','utsu-voice-intro','utsu-voice-defeat',
   galdhandVoice.intro,galdhandVoice.defeat,pouVoice.intro,pouVoice.defeat,
 ]
-const clipNames = (Object.keys(cues) as SoundCue[]).filter(cue=>!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-'))
+const justGuardCue = 'just-guard'
+// Fetch the timing-critical guard clip before the bulk sound requests.
+const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-'))]
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
@@ -121,6 +123,7 @@ export function battleTrack(monster: Pick<MonsterData,'series'|'bgm'>) {
   return monster.series ? seriesTracks[monster.series] : monster.bgm
 }
 const maxVoices = 14
+const guardResumeWindowMs = 180
 const enemyVoiceGain = 2
 
 function initialVolume(bus: Bus, fallback: number) {
@@ -149,6 +152,13 @@ export class BattleAudio {
   private context?: AudioContext
   private bgm?: GainNode
   private sfx?: GainNode
+  private worldSfx?: GainNode
+  private worldMusic?: GainNode
+  private guardFallback?: AudioBuffer
+  private guardClipFailed = false
+  private guardClipRetried = false
+  private guardResume?: Promise<void>
+  private latestGuardAt = -Infinity
   private track?: HTMLAudioElement
   private trackFile = defaultTrack
   private musicOutput?: MediaElementAudioSourceNode
@@ -220,10 +230,12 @@ export class BattleAudio {
         limiter.connect(safety).connect(ceiling).connect(context.destination)
         this.bgm = context.createGain()
         this.sfx = context.createGain()
+        this.worldSfx = context.createGain()
+        this.worldMusic = context.createGain()
         this.bgm.gain.value = this.levels.bgm / 100
         this.sfx.gain.value = this.levels.sfx / 100
-        this.bgm.connect(limiter)
-        this.sfx.connect(limiter)
+        this.bgm.connect(this.worldMusic).connect(limiter)
+        this.worldSfx.connect(this.sfx).connect(limiter)
         this.context = context
       } catch { return }
     }
@@ -238,7 +250,11 @@ export class BattleAudio {
         try {
           const bytes = await pending.get(cue)
           if (bytes) this.buffers.set(cue, await context.decodeAudioData(bytes))
-        } catch { /* If one file fails, play the rest and keep combat available. */ }
+          else if (cue === justGuardCue) this.guardClipFailed = true
+        } catch {
+          if (cue === justGuardCue) this.guardClipFailed = true
+          // If one file fails, play the rest and keep combat available.
+        }
       })).then(() => undefined)
     }
   }
@@ -286,7 +302,12 @@ export class BattleAudio {
   play(cue: SoundCue, at?: Point, intensity = 1) {
     const context = this.context
     const buffer = this.buffers.get(cue)
-    if (!context || context.state !== 'running' || !buffer || !this.levels.sfx || document.hidden) return
+    if (!context || !this.levels.sfx || document.hidden) return
+    if (cue === justGuardCue) {
+      this.playJustGuard(context, buffer)
+      return
+    }
+    if (context.state !== 'running' || !buffer) return
     const now = context.currentTime
     const interval = cue === 'crystal' || cue === 'thorn-explode' ? .095 : .039
     if (now - (this.recent.get(cue) ?? -Infinity) < interval) return
@@ -313,7 +334,7 @@ export class BattleAudio {
       if(recordedVoiceGroup(voice.cue)===group && !playsInFull(voice.cue)) this.fade(voice,now)
     }
     if (this.voices.size >= maxVoices) {
-      const oldest = [...this.voices].find(voice => !playsInFull(voice.cue))
+      const oldest = [...this.voices].find(voice => voice.cue !== justGuardCue && !playsInFull(voice.cue))
       if (oldest) this.fade(oldest, now)
     }
     this.recent.set(cue, now)
@@ -334,8 +355,8 @@ export class BattleAudio {
     if (distance > .2 && typeof context.createStereoPanner === 'function') {
       voice.pan = context.createStereoPanner()
       voice.pan.pan.value = (dz * Math.sin(yaw) - dx * Math.cos(yaw)) / (distance + 2.2) * .66
-      gain.connect(voice.pan).connect(this.sfx!)
-    } else gain.connect(this.sfx!)
+      gain.connect(voice.pan).connect(this.worldSfx!)
+    } else gain.connect(this.worldSfx!)
     this.voices.add(voice)
     source.onended = () => {
       this.voices.delete(voice)
@@ -344,6 +365,78 @@ export class BattleAudio {
       voice.pan?.disconnect()
     }
     source.start()
+  }
+
+  private playJustGuard(context: AudioContext, clip?: AudioBuffer) {
+    if (context.state === 'closed' || !this.levels.sfx || document.hidden) return
+    if (context.state !== 'running') {
+      // Mobile audio can be temporarily interrupted. Only recover a fresh success;
+      // never play a queued sound from before a pause, retry, or screen transition.
+      this.latestGuardAt = performance.now()
+      if (!this.guardResume) {
+        this.guardResume = context.resume().then(() => {
+          const age = performance.now() - this.latestGuardAt
+          if (context.state === 'running' && age <= guardResumeWindowMs)
+            this.playJustGuard(context, this.buffers.get(justGuardCue))
+        }).catch(() => {}).finally(() => {
+          this.guardResume = undefined
+          this.latestGuardAt = -Infinity
+        })
+      }
+      return
+    }
+
+    const now = context.currentTime
+    if (now - (this.recent.get(justGuardCue) ?? -Infinity) < .039) return
+    this.recent.set(justGuardCue, now)
+    // Preserve the attack's original sound, but leave space for the success cue.
+    this.duck(this.worldSfx!, now, .43)
+    this.duck(this.worldMusic!, now, .75)
+    for (const voice of this.voices) if (voice.cue === justGuardCue) this.fade(voice, now)
+    const source = context.createBufferSource()
+    const gain = context.createGain()
+    source.buffer = clip ?? (this.guardFallback ??= this.makeGuardFallback(context))
+    if (!clip && this.guardClipFailed && !this.guardClipRetried) {
+      this.guardClipRetried = true
+      // Recover the original for later guards, never replay this guard on completion.
+      void loadClip(justGuardCue).then(async bytes => {
+        if (bytes && context.state !== 'closed')
+          this.buffers.set(justGuardCue, await context.decodeAudioData(bytes))
+      }).catch(() => {})
+    }
+    gain.gain.value = cues[justGuardCue] * 1.12
+    // No random detune, positional falloff, or general SFX voice eviction.
+    source.connect(gain).connect(this.sfx!)
+    const voice = { source, gain, cue: justGuardCue } satisfies Voice
+    this.voices.add(voice)
+    source.onended = () => {
+      this.voices.delete(voice)
+      source.disconnect()
+      gain.disconnect()
+    }
+    source.start()
+  }
+
+  private duck(bus: GainNode, now: number, level: number) {
+    bus.gain.cancelScheduledValues(now)
+    bus.gain.setValueAtTime(level, now)
+    bus.gain.setValueAtTime(level, now + .08)
+    bus.gain.linearRampToValueAtTime(1, now + .24)
+  }
+
+  private makeGuardFallback(context: AudioContext) {
+    // A short metallic cue when the original WAV is still loading or unavailable.
+    const buffer = context.createBuffer(1, Math.round(context.sampleRate * .25), context.sampleRate)
+    const samples = buffer.getChannelData(0), tau = 2 * Math.PI
+    for (let i = 0; i < samples.length; i++) {
+      const t = i / buffer.sampleRate, chime = Math.max(0, t - .032)
+      const attack = Math.min(1, t / .003) * Math.min(1, (.25 - t) / .025)
+      samples[i] = attack * (
+        (.45 * Math.sin(tau * 1120 * t) + .24 * Math.sin(tau * 2090 * t)) * Math.exp(-t * 32) +
+        .28 * Math.min(1, chime / .002) * Math.sin(tau * 1680 * chime) * Math.exp(-chime * 19)
+      )
+    }
+    return buffer
   }
 
   private variation() {
@@ -372,6 +465,12 @@ export class BattleAudio {
       if(!keep.includes(voice.cue)) this.fade(voice, this.context.currentTime)
     }
     this.recent.clear()
+    this.latestGuardAt = -Infinity
+    if (this.context) for (const bus of [this.worldSfx, this.worldMusic]) {
+      if (!bus) continue
+      bus.gain.cancelScheduledValues(this.context.currentTime)
+      bus.gain.setValueAtTime(1, this.context.currentTime)
+    }
   }
 
   start(trackFile = defaultTrack) {
@@ -425,7 +524,7 @@ export class BattleAudio {
     voice.buffer = ambiance.buffer
     voice.loop = true
     gain.gain.value = ambiance.volume
-    voice.connect(gain).connect(this.sfx!)
+    voice.connect(gain).connect(this.worldSfx!)
     voice.onended = () => { voice.disconnect(); gain.disconnect() }
     this.ambientVoice = voice
     voice.start()
