@@ -992,3 +992,32 @@ body[data-screen="movie"] #stick i {
   background:conic-gradient(#ffcee4 var(--tachi-route),#8a3b5d66 0);
   mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0); mask-composite:exclude;
 }
+
+/* First departure: keep the full instruction graphic and both actions in view. */
+#menu[data-screen="basic-controls"] {
+  background:#0d1714;
+  padding-block: max(5px, env(safe-area-inset-top)) max(5px, env(safe-area-inset-bottom));
+}
+#menu[data-screen="basic-controls"] .menu-card {
+  width:min(1224px,100%); height:min(560px,100%); max-height:none; overflow:hidden;
+  grid-template-rows:auto minmax(0,1fr) auto; align-content:stretch;
+  gap:clamp(4px,1.5dvh,10px); padding:0;
+  touch-action:manipulation;
+}
+.first-controls-header,.first-controls-footer {
+  display:flex; align-items:center; gap:clamp(6px,1.4cqw,16px);
+}
+.first-controls-header h2 { margin:0; font-size:clamp(20px,6.7dvh,38px); white-space:nowrap; }
+.first-controls-note { font-size:clamp(11px,3.5dvh,16px); color:#cfdfd0; }
+.first-controls-devices { display:flex; gap:5px; margin-inline-start:auto; }
+.first-controls-devices button {
+  min-width:clamp(56px,10cqw,118px); min-height:44px; border-radius:6px; padding:4px 9px;
+}
+.first-controls-devices button[aria-pressed="true"] {
+  color:#29271d; background:#f4d39b; border-color:#ffe7b9; text-shadow:none; box-shadow:inset 0 -3px #92744560;
+}
+.first-controls-figure { min-width:0; min-height:0; display:grid; place-items:center; }
+.first-controls-figure img { display:block; width:100%; height:100%; min-height:0; object-fit:contain; }
+.first-controls-footer { justify-content:space-between; }
+.first-controls-footer button { border-radius:6px; }
+.first-controls-footer .primary { min-width:clamp(108px,23cqw,195px); }

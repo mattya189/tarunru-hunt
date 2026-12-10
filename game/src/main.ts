@@ -82,6 +82,7 @@ import { MonsterModel } from './monster-model'
 import { beginRun, finishRun, offlineHunt, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { maxTargetSlots, TargetControls } from './target-controls'
+import { hasEnteredFirstQuest, rememberFirstQuest } from './first-quest-controls'
 import { clearGuildQuest, guildQuestAvailable, guildStories, readGuildProgress, storyProgress, type GuildQuest, type GuildStory } from './guild'
 import { Interface, type ClearResult, type Command, type Quality, type Screen } from './ui'
 import { Arena } from './world'
@@ -146,6 +147,7 @@ try {
 
 let screen: Screen | null='loading'
 let helpFrom: Screen='title'
+let basicControlsFrom: 'hunters' | 'paused'='hunters'
 let settingsFrom: 'title' | 'paused'='title'
 let wideTouch=false
 let rankingFrom: 'title' | 'guild' | 'quest' | 'victory'='title'
@@ -284,6 +286,7 @@ const testOpponent=(swordTest || import.meta.env.DEV) && swordOpponents.find(m=>
 const privateTrial=import.meta.env.VITE_MIMIC_TRIAL==='1'
 const sniperTrial=import.meta.env.VITE_SNIPER_TRIAL==='1'
 const testMode=import.meta.env.DEV && new URLSearchParams(location.search).has('test')
+const testFirstQuestControls=testMode && new URLSearchParams(location.search).has('first-quest-controls')
 const flarePrototype=import.meta.env.MODE==='flare-prototype'
 const templeTrial=(testMode || flarePrototype) && new URLSearchParams(location.search).get('field')==='temple'
 const controlsLayout=new ControlLayout(() => switchTo('control-menu'),joystickPreferences,joystick)
@@ -345,11 +348,11 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   accumulator=0
   dirty=true
   targeting.clear()
-  if(battle) battle.setSceneModelsVisible(next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='boss-rankings' && next!=='rankings')
+  if(battle) battle.setSceneModelsVisible(next!=='quest-menu' && next!=='events' && next!=='onslaughts' && next!=='stories' && next!=='guild' && next!=='skins' && next!=='hunters' && next!=='quest' && next!=='quest-guide' && next!=='basic-controls' && next!=='boss-rankings' && next!=='rankings')
   joystickEditor.close()
   const titleRanking=next==='rankings'&&rankingFrom==='title'
   const shownHunter=titleRanking?'greatsword':selectedHunter
-  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,guideHunter:next==='help'?(helpFrom==='hunters'?previewHunter:helpFrom==='paused'?selectedHunter:undefined):undefined,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon()})
+  ui.show(next,quality,battle,undefined,rankingRun,rankingResult,shownHunter,clearResult,{equippedSkin:(next==='hunters'&&previewHunter==='flare'?equippedFlareSkin:equippedSkin)?.id,changingSkin,skinMessage,guildProgress,guildRank,guildStory,guildQuest,storyIndex,previewHunter,guildResult,guideHunter:next==='help'?(helpFrom==='hunters'?previewHunter:helpFrom==='paused'?selectedHunter:undefined):undefined,extraOffered:extraOffer?.kind,extraHunt,extraWon:extraQuestWon(),basicControlsBeforeDeparture:basicControlsFrom==='hunters'})
   if(next==='title' && privateTrial) {
     const targets=[ganmel,kouencho,mr4Enen,mr4Momimomi,earthGanmelTrio,raven,kabamagia,utsumania,mr4Mascute]
     const options=document.createElement('select')
@@ -850,22 +853,30 @@ async function advanceSequentialStage(run:SequentialHunt) {
   }catch(error){fail(error)}
 }
 
-async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
+async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedControls=false) {
   if(!landscape.matches) return
   const offer=extraOffer
   if(mode==='extra' ? screen!=='victory' || !offer || !guildQuest :
-    mode==='start' ? screen!=='hunters' || changingSkin :
+    mode==='start' ? screen!==(confirmedControls?'basic-controls':'hunters') || changingSkin :
     extraHunt || screen!=='paused' && screen!=='victory' && screen!=='failure') return
   const hunterId=mode==='start'?previewHunter:selectedHunter
   if(!(privateTrial && hunterId==='mimic') && !(sniperTrial && hunterId==='sniper') && hunterUnlockHint(hunterId,storyProgress(guildStory,guildProgress))) return
   const pendingExtra=mode==='extra'?offer:undefined
   if(!guildQuest && selectedOnslaught() && !onslaughtReady()) return
+  if(!pendingExtra && guildQuest && !guildQuestAvailable(guildQuest,guildProgress,guildStory)) return
+  // Combat fixtures can jump straight into battle. The onboarding test opts in.
+  const normalDeparture=mode==='start' && !testOpponent && (!testMode || testFirstQuestControls)
+  if(normalDeparture && !confirmedControls && !hasEnteredFirstQuest() &&
+    !guildStories.some(story=>readGuildProgress(story).cleared.length>0) && !extraQuestWon() && !darkFlareWon()) {
+    basicControlsFrom='hunters'
+    switchTo('basic-controls')
+    return
+  }
   if(pendingExtra) {
     selectedMonster=pendingExtra.kind==='dark-flare'?darkFlare:veteranQuest.monster
     ui.selectMonster(selectedMonster)
     guildResult=''
   } else if(guildQuest) {
-    if(!guildQuestAvailable(guildQuest,guildProgress,guildStory)) return
     selectedMonster=guildQuest.hunt.monster
     guildResult=''
   }
@@ -960,6 +971,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start') {
     startCuePending=true
     if(delayedMusic && battle instanceof MomimomiBattle)audio.start(battleTrack(selectedMonster))
     encounteredThisSession.add(bossId)
+    if(normalDeparture) rememberFirstQuest()
     switchTo(null)
     ui.status(battle,battle.lock)
   } catch(error) { soundtrack?.stop(); fail(error) }
@@ -1169,6 +1181,21 @@ function command(action: Command) {
         (screen==='quest' && (selectedEvent() || onslaughtReady()))) openHunterSelection()
       break
     case 'deploy': void startHunt(); break
+    case 'basic-controls':
+      if(screen==='paused') {
+        basicControlsFrom='paused'
+        switchTo('basic-controls')
+      }
+      break
+    case 'basic-controls-back':
+      if(screen==='basic-controls') {
+        switchTo(basicControlsFrom)
+        document.querySelector<HTMLElement>(basicControlsFrom==='hunters'?'[data-cmd="deploy"]':'[data-cmd="basic-controls"]')?.focus({preventScroll:true})
+      }
+      break
+    case 'basic-controls-deploy':
+      if(screen==='basic-controls' && basicControlsFrom==='hunters') void startHunt('start',true)
+      break
     case 'retry': void startHunt('retry'); break
     case 'resume': switchTo(null); break
     case 'control-menu': if(screen==='title') switchTo('control-menu'); break
@@ -1291,6 +1318,7 @@ function frame(now: number) {
   }
   if(input.take('pause') && battle) {
     if(screen==='movie') toggleMovie()
+    else if(screen==='basic-controls') command('basic-controls-back')
     else if(!battle.outcome && screen===null) switchTo('paused')
     else if(screen==='paused') switchTo(null)
   }
