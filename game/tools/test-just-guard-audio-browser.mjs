@@ -50,21 +50,23 @@ try{
       return b.resolvePlayerDamage({damage:38,knockdown:false,...attack},b.m,1)
     }
     const guard=()=>[...a.voices].find(x=>x.cue==='just-guard')
-    const scheduled=[]
-    const duckParam=a.worldSfx.gain, originalSet=duckParam.setValueAtTime.bind(duckParam)
-    duckParam.setValueAtTime=(value,time)=>{scheduled.push(value);return originalSet(value,time)}
-    a.stopEffects();b.hp=100;b.stamina=80;b.immune=0;b.guard=true;b.justGuardUntil=b.elapsed+.1
+    const sfxVolume=a.sfx.gain.value, musicVolume=a.bgm.gain.value
+    a.stopEffects()
+    a.play('makua-voice-intro')
+    if(!a.isPlaying('makua-voice-intro')) throw Error('original Makua recording did not start')
+    b.hp=100;b.stamina=80;b.immune=0;b.guard=true;b.justGuardUntil=b.elapsed+.1
     b.start('flash');const cast=b.active
     cast.t=2.3-1/120;cast.done.add(91);cast.done.add(92)
     b.advance(cast,1/60)
     if(cast.result!=='perfect'||!a.isPlaying('crystal-burst')) throw Error('flash orb impact did not coincide with a real guard')
     const v=guard()
-    if(!v||v.source.buffer!==a.guardFallback||a.buffers.has('just-guard')) throw Error('expected original fetch failure and live fallback')
+    if(!v||v.source.buffer!==a.buffers.get('just-guard')) throw Error('the retry must play the original guard WAV')
+    const voiceUnchanged=a.isPlaying('makua-voice-intro')&&a.sfx.gain.value===sfxVolume&&a.bgm.gain.value===musicVolume&&a.worldSfx===undefined&&a.worldMusic===undefined
     const rate=v.source.playbackRate.value
-    // Run synchronously so the fallback's natural end does not race a virtualized audio clock.
+    // Run synchronously so the clip's natural end does not race the audio clock.
     const crowd=[...a.buffers.keys()].filter(cue=>cue!=='just-guard'&&!cue.includes('-voice-'))
     for(const cue of crowd)a.play(cue,b.p)
-    const stayed=guard()===v, duck=Math.min(...scheduled), peak=v.source.buffer.getChannelData(0).reduce((x,y)=>Math.max(x,Math.abs(y)),0)
+    const stayed=guard()===v, peak=v.source.buffer.getChannelData(0).reduce((x,y)=>Math.max(x,Math.abs(y)),0)
     const normal=def('normal'), normalAudio=a.isPlaying('guard-hit')&&!guard()
     def('just',{unblockable:true})
     const unblockable=a.isPlaying('hit-player')&&!guard()
@@ -72,14 +74,12 @@ try{
     const muted=!guard()
     a.setVolume('sfx',75)
     a.stopEffects()
-    duckParam.setValueAtTime=originalSet
-    const reset=a.worldSfx.gain.value===1&&a.worldMusic.gain.value===1
     b.update=original
-    return {rate,stayed,duck,peak,normal,normalAudio,unblockable,muted,reset}
+    return {rate,stayed,peak,normal,normalAudio,unblockable,muted,voiceUnchanged}
   })
   assert.equal(first.rate,1)
-  assert.ok(first.peak>.35 && first.duck<.8, JSON.stringify(first))
-  for(const key of ['stayed','normalAudio','unblockable','muted','reset'])assert.ok(first[key],key)
+  assert.ok(first.peak>.35, JSON.stringify(first))
+  for(const key of ['stayed','normalAudio','unblockable','muted','voiceUnchanged'])assert.ok(first[key],key)
   assert.equal(first.normal,'guarded')
   await page.waitForFunction(()=>huntTest.fx.audio.buffers.has('just-guard'))
   assert.equal(clipRequests,2)

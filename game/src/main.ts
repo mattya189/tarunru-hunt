@@ -822,6 +822,19 @@ function questAudioCues(data:MonsterData,hunterId:HunterId) {
   if(data.id===ganmel.id || data.id===earthGanmelTrio.id) voiceCues.push(...Object.values(ganmelVoices))
   return voiceCues
 }
+function recordedQuestOpening(data:MonsterData) {
+  return data.id===mr4Mascute.id?mascuteVoices.intro:data.id===mr4Makua.id?makuaVoice.intro:
+    (isWraith(data)||data.id===mr4ShoreDuo.id)?wraithVoices.intro:
+    isUtsumania(data)?curseVoices.intro:isGaldhand(data)?galdhandVoice.intro:
+    isDosPou(data)?pouVoice.intro:undefined
+}
+
+function recordedOutcomeStillPlaying() {
+  return newMonsterFullVoices.some(cue=>audio.isPlaying(cue))
+    || [revotenshiVoices, kouenchoVoices, ganmelVoices].some(voices=>audio.isPlaying(voices.intro)||audio.isPlaying(voices.defeat))
+    || audio.isPlaying(kouperVoices.defeat)
+}
+
 async function advanceSequentialStage(run:SequentialHunt) {
   if(run.advancing||run.index+1>=run.members.length)return
   run.advancing=true
@@ -847,10 +860,14 @@ async function advanceSequentialStage(run:SequentialHunt) {
     camera.reset(battle)
     trimHuntCache()
     if(sequential!==run||!isLoading())return
-    if(battle instanceof GaldhandBattle)battle.setRecordedVoices(true,true)
-    if(battle instanceof DosPouBattle)battle.markOpeningSpoken()
+    // Let each stage introduce its own monster, even when the group had a different opening.
+    const opening=recordedQuestOpening(data)??openingVoices[data.id]?.cue
+    if(battle instanceof GaldhandBattle)battle.setRecordedVoices(true,!!opening)
+    if(battle instanceof DosPouBattle&&opening)battle.markOpeningSpoken()
     if(testMode)Object.assign((window as unknown as {huntTest?:object}).huntTest??{},{battle})
-    switchTo(null);ui.status(battle,battle.lock)
+    switchTo(null)
+    if(opening)audio.play(opening)
+    ui.status(battle,battle.lock)
   }catch(error){fail(error)}
 }
 
@@ -964,11 +981,8 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     huntStarted=(selectedEvent()&&selectedMonster.id!==utsumania.id)||extraHunt?undefined:performance.now()
     if(battle instanceof GaldhandBattle) battle.setRecordedVoices(true,true)
     if(battle instanceof DosPouBattle) battle.markOpeningSpoken()
-    const recordedOpening=selectedMonster.id===mr4Mascute.id?mascuteVoices.intro:selectedMonster.id===mr4Makua.id?makuaVoice.intro:
-      (isWraith(selectedMonster)||selectedMonster.id===mr4ShoreDuo.id)?wraithVoices.intro:
-      isUtsumania(selectedMonster)?curseVoices.intro:isGaldhand(selectedMonster)?galdhandVoice.intro:
-      isDosPou(selectedMonster)?pouVoice.intro:undefined
-    openingPending=repeat?undefined:recordedOpening??(playedOpening?undefined:openingVoices[bossId]?.cue)
+    const recordedOpening=recordedQuestOpening(members?.[0]??selectedMonster)
+    openingPending=repeat?undefined:recordedOpening??(playedOpening?undefined:openingVoices[members?.[0]?.id??bossId]?.cue)
     startCuePending=true
     if(delayedMusic && battle instanceof MomimomiBattle)audio.start(battleTrack(selectedMonster))
     encounteredThisSession.add(bossId)
@@ -1333,60 +1347,64 @@ function frame(now: number) {
       accumulator-=step
       if(fx.hitstop>0) { input.freezeMimicBuffer(Math.min(step,fx.hitstop));fx.hitstop=Math.max(0,fx.hitstop-step) }
       else { input.atStep(now-accumulator*1000); battle.update(step,input,camera.yaw); input.endFrame(); input.atStep() }
-      if(battle.outcome==='victory'&&sequential&&sequential.index+1<sequential.members.length){
-        void advanceSequentialStage(sequential);return
+    }
+    const intermission=battle.outcome==='victory'&&sequential&&sequential.index+1<sequential.members.length?sequential:undefined
+    if(intermission&&battle.outcomeTime>0&&!recordedOutcomeStillPlaying()){
+      void advanceSequentialStage(intermission)
+      return
+    }
+    if(!intermission){
+      if(battle.outcome) audio.pauseMusic()
+      if(battle.outcome==='victory' && selectedEvent() && !handledEventVictory) {
+        clearEvent(huntQuestId())
+        handledEventVictory=true
       }
-    }
-    if(battle.outcome) audio.pauseMusic()
-    if(battle.outcome==='victory' && selectedEvent() && !handledEventVictory) {
-      clearEvent(huntQuestId())
-      handledEventVictory=true
-    }
-    if(battle.outcome==='victory' && extraHunt && !guildResult) {
-      if(extraHunt==='dark-flare') {
-        guildResult=clearEvent(darkFlare.id)
-          ?'討伐成功 · 闇堕ちフレアのスキン獲得 · 絶望襲来 解放'
-          :'クエストクリア'
-      } else {
-        const firstClear=!extraQuestWon()
-        guildResult=rewardExtraQuest()
-          ?firstClear?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'クエストクリア'
-          :'討伐完了 · 称号を保存できなかった'
+      if(battle.outcome==='victory' && extraHunt && !guildResult) {
+        if(extraHunt==='dark-flare') {
+          guildResult=clearEvent(darkFlare.id)
+            ?'討伐成功 · 闇堕ちフレアのスキン獲得 · 絶望襲来 解放'
+            :'クエストクリア'
+        } else {
+          const firstClear=!extraQuestWon()
+          guildResult=rewardExtraQuest()
+            ?firstClear?'称号獲得 · 歴戦の翼を越えし者 · 絶望襲来 解放':'クエストクリア'
+            :'討伐完了 · 称号を保存できなかった'
+        }
       }
-    }
-    if(battle.outcome==='victory' && guildQuest && !extraHunt && !guildResult) {
-      const rank=guildProgress.rank
-      const before=storyProgress(guildStory,guildProgress)
-      guildProgress=clearGuildQuest(guildQuest,guildProgress,guildStory)
-      if(earthStory() && guildQuest.id==='earth_invasion_008') {
-        if(rollDarkFlareExtra()) extraOffer={kind:'dark-flare'}
-      } else if(!earthStory() && guildQuest.rank===1 && guildQuest.emergency) {
-        const token=rollExtraQuest()
-        if(token) extraOffer={kind:'veteran',token}
+      if(battle.outcome==='victory' && guildQuest && !extraHunt && !guildResult) {
+        const rank=guildProgress.rank
+        const before=storyProgress(guildStory,guildProgress)
+        guildProgress=clearGuildQuest(guildQuest,guildProgress,guildStory)
+        if(earthStory() && guildQuest.id==='earth_invasion_008') {
+          if(rollDarkFlareExtra()) extraOffer={kind:'dark-flare'}
+        } else if(!earthStory() && guildQuest.rank===1 && guildQuest.emergency) {
+          const token=rollExtraQuest()
+          if(token) extraOffer={kind:'veteran',token}
+        }
+        guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
+        guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
+        const after=storyProgress(guildStory,guildProgress)
+        for(const [id,label] of [['prankster','スケベなガキ'],['mimic','ミミック'],['sniper','スナイパー'],['naganotama','長野玉']] as const) {
+          if(hunterUnlockHint(id,before) && !hunterUnlockHint(id,after)) guildResult+=` · ${label}解放`
+        }
       }
-      guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
-      guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
-      const after=storyProgress(guildStory,guildProgress)
-      for(const [id,label] of [['prankster','スケベなガキ'],['mimic','ミミック'],['sniper','スナイパー'],['naganotama','長野玉']] as const) {
-        if(hunterUnlockHint(id,before) && !hunterUnlockHint(id,after)) guildResult+=` · ${label}解放`
+      if(battle.outcome==='victory' && huntStarted!==undefined) {
+        const boss=huntQuestId()
+        const time=Math.max(1,Math.round(performance.now()-huntStarted))
+        clearResult={time,previousBest:bestClearTime(boss,selectedHunter)}
+        recordClearTime(boss,selectedHunter,time)
+        huntStarted=undefined
       }
-    }
-    if(battle.outcome==='victory' && huntStarted!==undefined) {
-      const boss=huntQuestId()
-      const time=Math.max(1,Math.round(performance.now()-huntStarted))
-      clearResult={time,previousBest:bestClearTime(boss,selectedHunter)}
-      recordClearTime(boss,selectedHunter,time)
-      huntStarted=undefined
-    }
-    if(battle.outcome==='victory' && rankingRun && !rankingResult) {
-      rankingResult=finishRun(rankingRun).catch(()=>null)
+      if(battle.outcome==='victory' && rankingRun && !rankingResult) {
+        rankingResult=finishRun(rankingRun).catch(()=>null)
+      }
     }
     camera.update(dt,battle,battle.drinking||battle.sniperReloading||battle.tamaFatigue?0:lookX,fx.shake)
     fx.update(dt,p=>p.project(camera.camera))
     targeting.render(battle)
     uiTimer+=dt
     if(uiTimer>=.05) { ui.status(battle,battle.lock); uiTimer=0 }
-    if(battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
+    if(!intermission && battle.outcome && battle.outcomeTime>(battle.outcome==='victory'?Math.max(2.45,battle.defeatDuration+.35):1.45)
       && !audio.isPlaying(revotenshiVoices.intro) && !audio.isPlaying(revotenshiVoices.defeat)
       && !audio.isPlaying(kouenchoVoices.intro) && !audio.isPlaying(kouenchoVoices.defeat)
       && !audio.isPlaying(ganmelVoices.intro) && !audio.isPlaying(ganmelVoices.defeat)
