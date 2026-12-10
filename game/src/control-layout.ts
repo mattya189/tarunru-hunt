@@ -1,4 +1,3 @@
-import { bindEditorButton } from './input'
 import type { Box, Joystick } from './joystick'
 import { clamp } from './math'
 import { maxTargetSlots } from './target-controls'
@@ -38,7 +37,9 @@ function readLayout(orientation: Orientation): Layout {
 export class ControlLayout {
   private readonly surface = document.querySelector<HTMLElement>('#touch')!
   private readonly editor = document.querySelector<HTMLElement>('#control-editor')!
-  private readonly panelSide = this.editor.querySelector<HTMLButtonElement>('#layout-panel-side')!
+  private readonly grip = this.editor.querySelector<HTMLButtonElement>('#layout-grip')!
+  private panelPosition = { x: 0, y: 0 }
+  private panelDrag?: { pointer: number; offsetX: number; offsetY: number }
   private readonly panelToggle = this.editor.querySelector<HTMLButtonElement>('#layout-panel-toggle')!
   private readonly select = this.editor.querySelector<HTMLSelectElement>('#control-item')!
   private readonly range = this.editor.querySelector<HTMLInputElement>('#control-size')!
@@ -68,16 +69,36 @@ export class ControlLayout {
         if(flight)this.change({x:flight.x/screen.width,y:flight.y/screen.height,scale})
       }
     })
-    this.bindButton('layout-panel-side', () => this.placePanel(this.editor.dataset.edge === 'top' ? 'bottom' : 'top'))
+    this.grip.addEventListener('pointerdown', event => {
+      if (!this.draft || this.panelDrag || this.drag || event.button !== 0) return
+      event.preventDefault()
+      this.grip.focus({ preventScroll: true })
+      this.panelDrag = { pointer: event.pointerId, offsetX: event.clientX - this.panelPosition.x, offsetY: event.clientY - this.panelPosition.y }
+      this.grip.setPointerCapture(event.pointerId)
+    })
+    this.grip.addEventListener('pointermove', event => {
+      if (event.pointerId === this.panelDrag?.pointer) {
+        this.movePanel(event.clientX - this.panelDrag.offsetX, event.clientY - this.panelDrag.offsetY)
+      }
+    })
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) {
+      this.grip.addEventListener(type, event => {
+        if (event.pointerId === this.panelDrag?.pointer) this.endPanelDrag()
+      })
+    }
+    this.grip.addEventListener('keydown', event => {
+      const step = keyboardSteps[event.key]
+      if (!step || event.altKey) return
+      event.preventDefault()
+      this.movePanel(this.panelPosition.x + step[0] * 5, this.panelPosition.y + step[1] * 5)
+    })
     this.bindButton('layout-panel-toggle', () => {
       this.collapsePanel(this.editor.dataset.collapsed !== 'true')
-      this.keepPanelClear()
     })
     this.bindButton('layout-default', () => {
       const { stick } = this.draft![this.orientation]
       this.draft![this.orientation] = { stick }
       this.refresh()
-      this.keepPanelClear()
     })
     this.bindButton('layout-cancel', back)
     this.bindButton('layout-save', () => {
@@ -98,7 +119,6 @@ export class ControlLayout {
       this.surface.addEventListener(eventName, event => {
         if (event.pointerId !== this.drag?.pointer) return
         this.cancelDrag()
-        this.keepPanelClear()
       })
     }
     this.editor.addEventListener('keydown', event => {
@@ -108,29 +128,29 @@ export class ControlLayout {
       const center = this.centers.get(this.selected)
       if (!center) return
       this.placeAt(center.x + offset[0] * 5, center.y + offset[1] * 5)
-      this.keepPanelClear()
     })
   }
 
   open() {
     this.draft = { portrait: { ...this.saved.portrait }, landscape: { ...this.saved.landscape } }
     this.editor.hidden = false
-    this.placePanel('top')
     this.collapsePanel(false)
     this.surface.classList.add('editing')
     this.selectControl(this.selected)
-    this.editor.querySelector<HTMLElement>('h2')!.focus({ preventScroll: true })
+    this.grip.focus({ preventScroll: true })
   }
 
   close() {
     if (!this.draft) return
     this.draft = undefined
+    this.endPanelDrag()
     this.cancelDrag()
     this.surface.classList.remove('editing')
     this.editor.hidden = true
   }
 
   setLandscape(landscape: boolean) {
+    this.endPanelDrag()
     this.cancelDrag()
     this.orientation=landscape?'landscape':'portrait'
   }
@@ -160,6 +180,7 @@ export class ControlLayout {
     const geometry = this.joystickGeometry(screen, placements)
     this.joystick.configure(this.preferences.value, geometry.surface, geometry.base)
     if (this.draft) {
+      this.movePanel(this.panelPosition.x, this.panelPosition.y)
       const percent = Math.round(this.placement(this.selected, screen).scale * 100)
       this.range.value = String(percent)
       this.output.value = `${percent}%`
@@ -218,7 +239,7 @@ export class ControlLayout {
 
   private bindButton(id: string, action: () => void) {
     const button = this.editor.querySelector<HTMLButtonElement>('#' + id)!
-    bindEditorButton(button, () => { if (this.draft) action() })
+    button.addEventListener('click', () => { if (this.draft) action() })
   }
 
   private dimensions(): Dimensions {
@@ -280,31 +301,32 @@ export class ControlLayout {
     this.selected = id
     this.select.value = id
     this.refresh()
-    this.keepPanelClear()
   }
 
-  private placePanel(edge: 'top' | 'bottom') {
-    this.editor.dataset.edge = edge
-    this.panelSide.textContent = edge === 'top' ? 'パネルを下へ' : 'パネルを上へ'
+  private movePanel(x: number, y: number) {
+    this.panelPosition = {
+      x: clamp(x, 0, Math.max(0, this.surface.clientWidth - this.editor.offsetWidth)),
+      y: clamp(y, 0, Math.max(0, this.surface.clientHeight - this.editor.offsetHeight)),
+    }
+    this.editor.style.setProperty('--panel-x', this.panelPosition.x + 'px')
+    this.editor.style.setProperty('--panel-y', this.panelPosition.y + 'px')
+  }
+
+  private endPanelDrag() {
+    const pointer = this.panelDrag?.pointer
+    this.panelDrag = undefined
+    if (pointer !== undefined && this.grip.hasPointerCapture(pointer)) this.grip.releasePointerCapture(pointer)
   }
 
   private collapsePanel(collapsed: boolean) {
     this.editor.dataset.collapsed = String(collapsed)
     this.panelToggle.setAttribute('aria-expanded', String(!collapsed))
-    this.panelToggle.textContent = collapsed ? '設定を開く' : 'たたむ'
-  }
-
-  private keepPanelClear() {
-    const bounds = this.elements.get(this.selected)![0].getBoundingClientRect()
-    const panel = this.editor.getBoundingClientRect()
-    if (bounds.top < panel.bottom && bounds.bottom > panel.top) {
-      const game = this.game.getBoundingClientRect()
-      this.placePanel((bounds.top + bounds.bottom) / 2 < game.top + game.height / 2 ? 'bottom' : 'top')
-    }
+    this.panelToggle.textContent = collapsed ? '開く' : 'たたむ'
+    this.movePanel(this.panelPosition.x, this.panelPosition.y)
   }
 
   private beginDrag(event: PointerEvent) {
-    if (!this.draft || this.drag || event.button !== 0) return
+    if (!this.draft || this.drag || this.panelDrag || event.button !== 0) return
     const target = event.target as HTMLElement
     const id = target.closest<HTMLElement>('[data-control]')?.dataset.control as Control | undefined
     if (!id) return

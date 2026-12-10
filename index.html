@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-CSMG9dCH.js"></script>
+  <script type="module" crossorigin src="./assets/index-BUzxJ_FR.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-CrzEX31Z.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-Db_LWQHs.css">
-  <meta name="game-build" content="mxhgc00a">
+  <link rel="stylesheet" crossorigin href="./assets/index-3jQwuCNL.css">
+  <meta name="game-build" content="mxhn6r24">
 </head>
 <body>
   <div id="game">
@@ -104,16 +104,12 @@
     <main id="menu">
       <div class="menu-card" id="panel"></div>
     </main>
-    <section id="control-editor" aria-labelledby="layout-title" data-edge="top" hidden>
+    <section id="control-editor" aria-labelledby="layout-title" hidden>
       <div class="layout-header">
-        <h2 id="layout-title" tabindex="-1">ボタン配置</h2>
-        <div class="layout-panel-buttons">
-          <button type="button" class="secondary" id="layout-panel-side">パネルを下へ</button>
-          <button type="button" class="secondary" id="layout-panel-toggle" aria-expanded="true">たたむ</button>
-        </div>
+        <h2 id="layout-title"><button type="button" id="layout-grip" aria-label="ボタン配置パネルを移動" title="ドラッグまたは矢印キーで移動"><span aria-hidden="true">⠿</span>ボタン配置</button></h2>
+        <button type="button" class="secondary" id="layout-panel-toggle" aria-expanded="true">たたむ</button>
       </div>
-      <p>ボタンをドラッグして移動。</p>
-      <label for="control-item">調整するボタン</label>
+      <label for="control-item">対象</label>
       <select id="control-item"></select>
       <label for="control-size">大きさ</label>
       <div class="layout-size"><input id="control-size" type="range" min="65" max="160" step="5"><output for="control-size"></output></div>
