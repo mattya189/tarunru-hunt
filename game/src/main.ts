@@ -203,7 +203,7 @@ const introLoaders = new Map([
   [kogobon.id, async (): Promise<MonsterIntro> => (await import('./kogobon/intro')).KogobonIntro.create()],
   [sabottenanbon.id, async (): Promise<MonsterIntro> => (await import('./sabottenanbon/intro')).SabottenanbonIntro.create()],
 ])
-const introCache = new Map<string,MonsterIntro>()
+const introCache = new Map<string,Promise<MonsterIntro | undefined>>()
 const encounteredThisSession = new Set<string>()
 let activeMovie:MovieReplay|undefined
 const movieToggle=document.querySelector<HTMLButtonElement>('#movie-toggle')!
@@ -343,6 +343,12 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
     audio.stopEffects(keepCue,...(keepVoice||next==='victory'||next==='failure'?fullMonsterVoices:[]))
   }
   if(next!=='hunters' && next!=='basic-controls' && next!=='loading') warmQuestModels([])
+  if(next==='hunters' || next==='guild' && guildQuest) {
+    const id=(guildQuest?.hunt.monster??selectedMonster).id
+    const firstVisit=!testOpponent && !encounteredThisSession.has(id)
+    premierePlayer.prepare(firstVisit && quality!=='minimum'?premiereForBoss(id):undefined)
+    if(firstVisit && next==='hunters')void loadMonsterIntro(id)
+  } else if(next!=='basic-controls' && next!=='loading' && next!=='intro') premierePlayer.prepare()
   screen=next
   battle?.flare?.cancelCombo()
   input.flareInput=battle?.flare?action=>battle.captureFlareInput(action,input.held('attack')):undefined
@@ -768,14 +774,13 @@ async function loadMonsterIntro(id: string) {
   if (cached) return cached
   const load = introLoaders.get(id)
   if (!load) return undefined
-  try {
-    const shot = await load()
-    introCache.set(id,shot)
-    return shot
-  } catch (error) {
+  const pending=load().catch(error=>{
+    introCache.delete(id)
     console.warn('モンスターの登場演出を読み込めなかった',error)
     return undefined
-  }
+  })
+  introCache.set(id,pending)
+  return pending
 }
 function playMonsterIntro(shot: MonsterIntro, soundtrack?: IntroSoundtrack) {
   return new Promise<boolean>(resolve => {
@@ -971,14 +976,14 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     updateArena()
     trimHuntCache()
     battle.reset(); camera.reset(battle)
+    let playedOpening=false
+    if(shot && !movieFinished) playedOpening=await playMonsterIntro(shot,soundtrack)
     if(fieldLoaded && typeof field.data.landscape==='object') {
       if(quality!=='minimum') field.warmTextures(renderer)
       await renderer.compileAsync(scene,camera.camera)
     }
-    let playedOpening=false
     if(movieFinished) await movieFinished
-    else if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
-    else soundtrack?.stop()
+    else if(!shot) soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
 
@@ -1002,6 +1007,14 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   } catch(error) { soundtrack?.stop(); fail(error) }
   finally { if(premiere) premierePlayer.finish() }
 }
+function prepareGalleryMovie(event:Event) {
+  if(screen!=='movies' || !(event.target instanceof Element)) return
+  const id=event.target.closest<HTMLElement>('[data-movie]')?.dataset.movie
+  if(id) premierePlayer.prepare(publicPremieres().find(movie=>movie.id===id))
+}
+document.addEventListener('pointerdown',prepareGalleryMovie)
+document.addEventListener('focusin',prepareGalleryMovie)
+
 async function watchMovie(id:string) {
   if(screen!=='movies') return
   const premiere=publicPremieres().find(entry=>entry.id===id)

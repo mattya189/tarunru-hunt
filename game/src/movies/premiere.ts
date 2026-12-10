@@ -34,6 +34,19 @@ export class PremierePlayer {
     closeButton.addEventListener('click',()=>this.finish())
     playButton.addEventListener('click',()=>void this.play())
   }
+  prepare(movie?:Premiere){
+    if(this.close)return
+    const url=movie && premiereUrl(movie.id)
+    const video=this.video
+    if(video.getAttribute('src')===(url??null))return
+    if(url){
+      video.preload='auto'
+      video.src=url
+    }else{
+      video.removeAttribute('src')
+      video.load()
+    }
+  }
   finish(){this.close?.()}
   suspend(){
     if(!this.close)return
@@ -82,7 +95,8 @@ export class PremierePlayer {
         this.playButton.hidden=true
         if(!gallery)this.finish()
       },opts)
-      v.src=premiereUrl(movie.id)
+      const url=premiereUrl(movie.id)
+      if(v.getAttribute('src')!==url)v.src=url
       this.closeButton.focus({preventScroll:true})
       void this.play()
     })
