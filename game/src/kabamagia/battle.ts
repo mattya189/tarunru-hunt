@@ -5,18 +5,29 @@ import type { HippoPose } from './model'
 import { chooseAttack } from './ai'
 import { attackIds, attacks, mudRules, rage, ultimate, type MudAttack } from './config'
 import { SeekingMud } from './mud'
+import { MudMotion, inMudFan, sweepInner, sweepOuter } from './mud-motion'
 import { mudColor, MudVisuals, splashColor } from './visuals'
 
 type Phase = 'intro' | 'ready' | 'windup' | 'active' | 'recovery' | 'rage' | 'focus' | 'release' | 'wave' | 'fatigue' | 'down'
 const twoPi = Math.PI * 2
 const pressReach = 2.2
+const soloSpitRadius = 1.3
+const soloSpitDelay = .39
+const soloMudDuration = 2.4
 const pressRadius = 3.5
 const biteReach = 3.05
 const biteRadius = 1.6
 
 export class KabamagiaBattle extends Battle {
   readonly visuals = new MudVisuals()
-  private readonly mud = new SeekingMud(mudRules.capacity)
+  private readonly mud: SeekingMud
+  private readonly mudMotion?:MudMotion
+  private sweepYaw=0
+  private sweepSide=1
+  private sweepRadius=sweepInner
+  private readonly holdMud = (x:number,z:number) => this.attackType === 'sweep' &&
+    (this.phase === 'windup' || this.phase === 'active') &&
+    inMudFan(x,z,this.origin.x,this.origin.z,this.sweepYaw,sweepInner-.3,sweepOuter+.15)
   private readonly heading = new Vector3()
   private readonly side = new Vector3()
   private readonly origin = new Vector3()
@@ -29,7 +40,7 @@ export class KabamagiaBattle extends Battle {
   private readonly mouth = new Vector3()
   private readonly targets = [new Vector3(), new Vector3(), new Vector3()]
   private readonly history: MudAttack[] = []
-  private readonly cooldownsAt = { charge: 0, bite: 0, press: 0, spit: 0, roll: 0, scatter: 0 }
+  private readonly cooldownsAt = { charge: 0, bite: 0, press: 0, spit: 0, roll: 0, scatter: 0, sweep: 0 }
   private phase: Phase = 'intro'
   private attackType?: MudAttack
   private meter = 0
@@ -64,9 +75,14 @@ export class KabamagiaBattle extends Battle {
   }
 
   constructor(monster:Battle['monster'],hunter:Battle['hunter'],arena:Battle['field'],
-    fx:ConstructorParameters<typeof Battle>[3],weapon:ConstructorParameters<typeof Battle>[4],private readonly tactical=false) {
+    fx:ConstructorParameters<typeof Battle>[3],weapon:ConstructorParameters<typeof Battle>[4],private readonly tactical=false, private readonly soloMud=false) {
     super(monster,hunter,arena,fx,weapon)
+    this.mud=new SeekingMud(mudRules.capacity,soloMud)
     this.visuals.root.add(this.mud.mesh)
+    if (soloMud) {
+      this.mudMotion = new MudMotion()
+      this.visuals.root.add(this.mudMotion.root)
+    }
     this.monster.groundHeight = this.arena.height
     this.reset()
   }
@@ -79,7 +95,7 @@ export class KabamagiaBattle extends Battle {
 
   override reset() {
     super.reset()
-    if (!this.visuals) return
+    if (!this.visuals || !this.mud) return
     this.clearHazards()
     this.phase = 'intro'
     this.attackType = undefined
@@ -112,6 +128,7 @@ export class KabamagiaBattle extends Battle {
   private clearHazards() {
     this.visuals.reset()
     this.mud.reset()
+    this.mudMotion?.reset()
     this.muddyUntil = this.waveRadius = 0
   }
 
@@ -143,7 +160,8 @@ export class KabamagiaBattle extends Battle {
     this.delta.y = 0
     this.velocity.lerp(this.delta, Math.min(1, dt * 8))
     this.previousPlayer.copy(this.p)
-    this.mud.step(dt, this.elapsed, this.m, this.p, this.rage ? 2 : 1.5, this.heightAt, this.onMudContact, this.onAbsorb)
+    this.mud.step(dt, this.elapsed, this.m, this.p, this.rage ? 2 : 1.5, this.heightAt, this.onMudContact, this.onAbsorb,
+      this.soloMud ? this.holdMud : undefined)
     this.updateShots(dt)
     if (this.outcome) return
 
@@ -161,6 +179,7 @@ export class KabamagiaBattle extends Battle {
       case 'down': this.down(); break
     }
 
+    this.mudMotion?.step(dt,this.heightAt)
     this.visuals.coat(this.p, this.playerYaw, this.mudSeconds > 0, this.m, this.bossYaw, this.meter)
     const glow = this.phase === 'focus' || this.phase === 'release' || this.queued && this.meter === 100
       ? .69 + Math.sin(this.elapsed * 17) * .25 : this.meter >= 80 ? .26 + Math.sin(this.elapsed * 9) * .10 : 0
@@ -217,29 +236,36 @@ export class KabamagiaBattle extends Battle {
     this.flankTime = distance < 4.5 && front > .78 && front < 1.98
       ? this.flankTime + dt : Math.max(0, this.flankTime - dt * 2.8)
     const edge = this.arena.edgeDistance(this.m.x, this.m.z)
+    const playerEdge = this.soloMud ? this.arena.edgeDistance(this.p.x,this.p.z) : Infinity
+    const nearWall = this.soloMud && (edge<3.5 || playerEdge<2.5)
     if (this.mayStartAttack && this.elapsed >= this.nextAction && this.elapsed >= this.reactionUntil) {
       this.nextAction = this.elapsed + .13
       const direction = forward(yaw, this.heading)
       const side = forward(this.bossYaw + Math.sign(angle || 1) * Math.PI / 2, this.side)
+      const canSweep = this.soloMud && !nearWall && this.elapsed>=this.cooldownsAt.sweep && this.planSweep(angle,distance)
       const next = chooseAttack({
         distance, angle: front, flankTime: this.flankTime, retreat: clamp(this.velocity.dot(direction), -6, 6),
         mud: this.mud.count, meter: this.meter, chargeSpace: front < .75 && distance > 4 ? this.clearPath(direction, 12) : 0,
         rollSpace: front > .75 && distance < 4.5 ? this.clearPath(side, 4) : 0,
+        solo:this.soloMud ? {sweep:canSweep,nearWall,lateral:this.velocity.dot(side)} : undefined,
         tactics:this.tactical?{
           lateral:this.velocity.dot(side), committed:this.guarding||this.playerState==='charge'||this.playerState==='drink',
           edge:this.arena.edgeDistance(this.p.x,this.p.z),
         }:undefined,
       }, this.history, id => this.elapsed >= this.cooldownsAt[id])
-      if (next) { this.begin(next, yaw, angle); return }
+      if (next) {
+        if (next !== 'spit' || !this.soloMud || this.planSpit()) { this.begin(next,yaw,angle); return }
+      }
     }
 
-    const holdFlank = this.flankTime > 0 && this.elapsed >= this.cooldownsAt.roll && edge > 4
+    const holdFlank = !nearWall && this.flankTime > 0 && this.elapsed >= this.cooldownsAt.roll && edge > 4
     const turning = holdFlank ? .40 : this.monster.data.ai.turnSpeed
     this.bossYaw += clamp(angle, -turning * dt, turning * dt)
-    const moving = (distance > 3.65 && front < 1.05 && !holdFlank || edge < 3.6) && this.elapsed >= this.reactionUntil
+    const moving = (distance > 3.65 && front < 1.05 && !holdFlank || edge < 3.6 || nearWall && distance>5.5) && this.elapsed >= this.reactionUntil
     let moved = false
     if (moving) {
       const stepYaw = edge < 3.6 ? Math.atan2(-this.m.x, -this.m.z) : this.bossYaw +
+        (nearWall && distance>5.5 ? .34*Math.sign(angle||1) : 0) +
         (this.tactical && !this.mayStartAttack && distance<8 ? .82 : 0)
       const step = this.monster.data.speed * (this.rage ? rage.movement : 1) * dt
       moved = this.tryStep(forward(stepYaw, this.heading), step) ||
@@ -254,6 +280,85 @@ export class KabamagiaBattle extends Battle {
     const reaction = Math.max(0, this.reactionUntil - this.elapsed)
     this.pose({ pitch: -.72 * reaction, crouch: Math.sin(this.elapsed * 3.4) * .031, gait: this.stepCycle,
       stride: moved ? .30 : walking ? .095 : 0, turn: clamp(angle, -1, 1) })
+  }
+
+  private canExit(endIsDanger:(x:number,z:number)=>boolean, reach:number) {
+    const dry = (x:number,z:number)=>!this.mud.items.some(m=>m.active && Math.hypot(x-m.x,z-m.z)<m.radius+.32)
+    if (!endIsDanger(this.p.x,this.p.z) && dry(this.p.x,this.p.z)) return true
+    for(let i=0;i<16;i++) {
+      const a=i*Math.PI/8, x=Math.sin(a),z=Math.cos(a)
+      for(let d=.34;d<=reach;d+=.34) {
+        const xx=this.p.x+x*d,zz=this.p.z+z*d
+        if (this.arena.blocksGround(xx,zz,.43) || Math.hypot(xx-this.m.x,zz-this.m.z)<2.05) break
+        if(!endIsDanger(xx,zz)&&dry(xx,zz)) return true
+      }
+    }
+    return false
+  }
+
+  private planSweep(angle:number,distance:number) {
+    if(distance<2.2||distance>7.75||Math.abs(angle)>1.84||this.mud.count===0) return false
+    const lateral=this.velocity.x*Math.cos(this.bossYaw)-this.velocity.z*Math.sin(this.bossYaw)
+    const intended=Math.sign(Math.abs(angle)>.25 ? angle : lateral) || 1
+    for (const turn of [intended,-intended]) {
+      const yaw=this.bossYaw+turn*.88
+      if (!this.mud.items.some(m=>m.active && inMudFan(m.x,m.z,this.m.x,this.m.z,yaw,sweepInner-.25,sweepOuter+.1))) continue
+      const clear=[-.65,0,.65].every(delta=>!this.arena.blocksGround(this.m.x+Math.sin(yaw+delta)*sweepOuter,
+        this.m.z+Math.cos(yaw+delta)*sweepOuter,.32))
+      if(!clear || !this.canExit((x,z)=>inMudFan(x,z,this.m.x,this.m.z,yaw,sweepInner,sweepOuter,.38),3.4)) continue
+      this.sweepYaw=yaw
+      this.sweepSide=turn
+      return true
+    }
+    return false
+  }
+
+  private planSpit() {
+    const leadX=clamp(this.velocity.x*.34,-1.9,1.9),leadZ=clamp(this.velocity.z*.34,-1.9,1.9)
+    for (const lead of [1,.55,0]) {
+      this.predicted.copy(this.p)
+      this.predicted.x+=leadX*lead
+      this.predicted.z+=leadZ*lead
+      this.arena.resolve(this.predicted,1.15)
+      const heading=yawTo(this.m,this.predicted)
+      const dist=clamp(flatDistance(this.m,this.predicted),6.2,17.5)
+      const width=clamp(3.35/dist,.18,.42)
+      for(let i=0;i<3;i++) {
+        const a=heading+(i===1?-width:i===2?width:0)
+        const r=dist+(i===0?0:.65)
+        const pos=this.targets[i].set(this.m.x+Math.sin(a)*r,0,this.m.z+Math.cos(a)*r)
+        this.arena.resolve(pos,1.3)
+      }
+      if (this.targets.some((a,i)=>this.targets.some((b,j)=>i<j&&flatDistance(a,b)<2.7))) continue
+      if (this.canExit((x,z)=>this.targets.some(t=>Math.hypot(x-t.x,z-t.z)<soloSpitRadius+.34),3.65)) return true
+    }
+    return false
+  }
+
+  private sweep(t:number) {
+    const drive=smooth(t/.68), release=smooth((t-.64)/.36)
+    const leg=.44-.97*drive+.32*release
+    this.pose({pitch:.10+.23*drive-.16*release,bank:this.sweepSide*(-.25+.57*drive-.61*release),
+      crouch:-.19+.13*release,head:.16+.19*drive-.2*release,jaw:-.23-.17*drive,turn:this.sweepSide*(1.34-.43*drive),
+      tuck:.24-.09*release,foreL:this.sweepSide<0?leg:0,foreR:this.sweepSide>0?leg:0})
+    const last=this.sweepRadius
+    const r=sweepInner+(sweepOuter-sweepInner)*(.64*t+.36*smooth(t))
+    if(last===sweepInner) {
+      const x=this.origin.x+Math.sin(this.sweepYaw)*2.28,z=this.origin.z+Math.cos(this.sweepYaw)*2.28
+      this.point.set(x,this.heightAt(x,z),z)
+      this.fx.sound('mud-splash',this.point,1.08)
+      this.fx.sound('mud-step',this.m,.77)
+      this.mudMotion?.splash(x,this.point.y,z,this.sweepYaw,.85,this.heightAt,13,true)
+    }
+    this.sweepRadius=r
+    this.mud.take((x,z)=>inMudFan(x,z,this.origin.x,this.origin.z,this.sweepYaw,sweepInner-.3,r+.15),
+      (x,z)=>this.mudMotion?.splash(x,this.heightAt(x,z),z,this.sweepYaw,1.13,this.heightAt,12,true))
+    if(!this.hit && inMudFan(this.p.x,this.p.z,this.origin.x,this.origin.z,this.sweepYaw,Math.max(sweepInner,last-.56),r,.20)) {
+      this.hit=true
+      this.hurt('sweep',this.origin)
+    }
+    this.mudMotion?.moving(r)
+    if(t>=1) this.mudMotion?.end()
   }
 
   private clearPath(direction: Vector3, limit: number) {
@@ -279,7 +384,7 @@ export class KabamagiaBattle extends Battle {
     this.cooldownsAt[id] = this.elapsed + attacks[id].cooldown
     this.hit = false
     this.travel = this.trail = 0
-    if (id !== 'roll' && id !== 'scatter') this.bossYaw = yaw
+    if (id !== 'roll' && id !== 'scatter' && id !== 'sweep') this.bossYaw = yaw
     this.rollSign = Math.sign(angle || 1)
     forward(this.bossYaw, this.heading)
     forward(this.bossYaw + this.rollSign * Math.PI / 2, this.side)
@@ -290,7 +395,10 @@ export class KabamagiaBattle extends Battle {
 
   private lockAttack(id: MudAttack) {
     this.origin.copy(this.m)
-    if (id === 'charge' || id === 'roll') {
+    if (id === 'sweep') {
+      this.sweepRadius=sweepInner
+      this.mudMotion?.aim(this.origin.x,this.origin.z,this.sweepYaw,this.arena)
+    } else if (id === 'charge' || id === 'roll') {
       const direction = id === 'charge' ? this.heading : this.side
       this.travel = this.clearPath(direction, id === 'charge' ? clamp(flatDistance(this.m,this.p) + 1.5, 6.5, 12) : 4.15)
       this.visuals.path(this.m.x, this.m.y, this.m.z, Math.atan2(direction.x, direction.z), this.travel, id === 'charge' ? 2.9 : 3.8)
@@ -298,6 +406,10 @@ export class KabamagiaBattle extends Battle {
       this.point.copy(this.m).addScaledVector(this.heading, id === 'press' ? pressReach : biteReach)
       this.visuals.circle(0, this.point.x, this.heightAt(this.point.x, this.point.z), this.point.z, id === 'press' ? pressRadius : biteRadius)
     } else if (id === 'spit') {
+      if (this.soloMud) {
+        this.targets.forEach((target,i)=>this.visuals.circle(i,target.x,target.y,target.z,soloSpitRadius))
+        return
+      }
       this.predicted.copy(this.p)
       if(this.tactical) {
         this.predicted.x+=clamp(this.velocity.x*.45,-2.7,2.7)
@@ -316,7 +428,9 @@ export class KabamagiaBattle extends Battle {
   }
 
   private windup(dt:number,id: MudAttack) {
-    const duration = attacks[id].windup / (this.rage ? rage.tempo : 1)
+    const duration = this.soloMud && id === 'spit' ? .88
+      : id === 'sweep' ? (this.rage ? 1.02 : attacks.sweep.windup)
+      : attacks[id].windup / (this.rage ? rage.tempo : 1)
     if(this.tactical && id==='charge' && duration-this.bt>.37) {
       this.predicted.copy(this.p)
       this.predicted.x+=clamp(this.velocity.x*.18,-1.4,1.4)
@@ -332,7 +446,18 @@ export class KabamagiaBattle extends Battle {
       case 'charge': this.pose({ pitch: .19*t, crouch: -.15*t, head: .20*t, paw: -.13*t }); break
       case 'bite': this.pose({ head: -.18*t, jaw: -.38*t, pitch: -.06*t }); break
       case 'press': this.pose({ pitch: -.49*t, paw: .84*t, head: -.11*t, jaw: -.14*t }); break
-      case 'spit': this.pose({ head: -.26*t, jaw: -.24*t, pitch: -.08*t }); break
+      case 'spit':
+        this.pose(this.soloMud ? {head:-.33*t,jaw:-.32*t,pitch:-.15*t,crouch:-.075*t,bank:.083*t,turn:-.38*t}
+          : {head:-.26*t,jaw:-.24*t,pitch:-.08*t})
+        break
+      case 'sweep': {
+        const load=smooth(t/.55), dig=smooth((t-.45)/.55)
+        this.mudMotion?.prime(t)
+        this.pose({pitch:-.17*load+.27*dig,bank:this.sweepSide*(.15*load-.40*dig),crouch:-.19*dig,head:.16*dig,
+          jaw:-.23*dig,tuck:.24*load,foreL:this.sweepSide<0?.87*load-.43*dig:0,foreR:this.sweepSide>0?.87*load-.43*dig:0,
+          turn:this.sweepSide*1.35*dig})
+        break
+      }
       case 'roll': this.pose({ bank: -this.rollSign*.26*t, crouch: -.17*t, paw: .16*t }); break
       case 'scatter': this.pose({ bank: Math.sin(t*39)*.1*t, pitch: -.12*t, head: Math.sin(t*42)*.09*t, jaw: -.15*t }); break
     }
@@ -343,9 +468,10 @@ export class KabamagiaBattle extends Battle {
   }
 
   private active(dt: number, id: MudAttack) {
-    const time = attacks[id].active / (this.rage ? rage.tempo : 1)
+    const time = id === 'sweep' ? attacks.sweep.active : attacks[id].active / (this.rage ? rage.tempo : 1)
     const t = clamp(this.bt / time, 0, 1)
     if (id === 'charge' || id === 'roll') this.moveAttack(dt, id, t)
+    else if (id === 'sweep') this.sweep(t)
     else if (id === 'bite') {
       this.pose({ head: .145 * t, jaw: -.38 * (1 - t), pitch: .12 * t })
       if (t >= .52 && !this.hit) {
@@ -365,7 +491,8 @@ export class KabamagiaBattle extends Battle {
         this.hit = true
       }
     } else if (id === 'spit') {
-      this.pose({ head: -.25 + .39 * smooth(t), jaw: -.24 - .20 * Math.sin(t*Math.PI) })
+      this.pose(this.soloMud ? {head:-.33+.51*smooth(t),jaw:-.30-.34*Math.sin(t*Math.PI),turn:-.42+.81*t,pitch:-.14+.29*t}
+        : { head: -.25 + .39 * smooth(t), jaw: -.24 - .20 * Math.sin(t*Math.PI) })
       if (t >= .40 && !this.hit) { this.fire(); this.hit = true }
     } else {
       this.pose({ bank: Math.sin(t*28)*.17*(1-t), head: .11, jaw: -.24*(1-t) })
@@ -416,7 +543,14 @@ export class KabamagiaBattle extends Battle {
       case 'charge': this.pose({ pitch: .15*t, head: .16*t, crouch: -.12*Math.sin(t*Math.PI) }); break
       case 'bite': this.pose({ head: .145*t, pitch: .12*t }); break
       case 'press': this.pose({ pitch: .20*t, crouch: -.12*t }); break
-      case 'spit': this.pose({ head: .14*t, jaw: -.24*t }); break
+      case 'spit': {
+        const second=this.soloMud ? (this.visuals.shots[1].age-soloSpitDelay) : -1
+        const kick=second>=0&&second<=.24?Math.sin(second/.24*Math.PI):0
+        this.pose({head:.14*t+.31*kick,jaw:-.24*t-.57*kick,turn:.89*kick,crouch:-.06*kick})
+        break
+      }
+      case 'sweep': this.pose({pitch:.17*t,bank:-this.sweepSide*.29*t,head:.15*t,jaw:-.15*t,
+        foreL:this.sweepSide<0?-.53*t:0,foreR:this.sweepSide>0?-.53*t:0,tuck:.15*t,turn:this.sweepSide*.88*t}); break
       case 'roll': this.pose({ bank: -this.rollSign*1.48*t, paw: .3*t, crouch: -.19*t }); break
       case 'scatter': this.pose({ head: .11*t }); break
     }
@@ -432,8 +566,9 @@ export class KabamagiaBattle extends Battle {
 
   private hurt(id: MudAttack, source: Vector3) {
     if (this.outcome) return false
-    return this.damagePlayer({ damage: Math.round(this.weapon.hp * attacks[id].damage), knockdown: false },
-      source, this.monster.data.power*(this.rage ? rage.damage : 1), this.mudSeconds ? mudRules.damage : 1, undefined, attacks[id].name)
+    return this.damagePlayer({ damage: Math.round(this.weapon.hp * attacks[id].damage), knockdown: false,
+      soloImpact:this.soloMud && (id==='sweep'||id==='spit') ? 'fixed' : undefined },
+      source, this.monster.data.power*(this.rage ? rage.damage : 1), !this.soloMud && this.mudSeconds ? mudRules.damage : 1, undefined, attacks[id].name)
   }
 
   private mudAt(x: number, z: number, radius: number) {
@@ -465,17 +600,22 @@ export class KabamagiaBattle extends Battle {
     }
   }
 
+  private hitSpit=false
   private fire() {
+    this.hitSpit=false
     this.monster.emitter('KabamagiaMouth', this.mouth)
+    const soloFlight=clamp(flatDistance(this.mouth,this.targets[0])/16,.48,.82)
     this.visuals.shots.forEach((shot, i) => {
       shot.start.copy(this.mouth)
       shot.end.copy(this.targets[i])
       shot.age = 0
-      shot.flight = clamp(flatDistance(shot.start, shot.end) / 14, .5, 1.08)
-      shot.active = shot.mesh.visible = true
+      shot.flight = this.soloMud ? soloFlight : clamp(flatDistance(shot.start, shot.end) / 14, .5, 1.08)
+      shot.active = true
+      shot.launched = shot.mesh.visible = !this.soloMud || i === 0
       shot.mesh.position.copy(shot.start)
       shot.mesh.scale.setScalar(.37)
     })
+    if (this.soloMud) this.mudMotion?.splash(this.mouth.x,this.mouth.y,this.mouth.z,this.bossYaw,.44,this.heightAt,8,true)
     this.fx.sound('mud-spit', this.m)
   }
 
@@ -484,15 +624,30 @@ export class KabamagiaBattle extends Battle {
       const shot = this.visuals.shots[i]
       if (!shot.active) continue
       shot.age += dt
-      const t = clamp(shot.age / shot.flight, 0, 1)
+      const delay=this.soloMud && i!==0 ? soloSpitDelay : 0
+      if(shot.age<delay) continue
+      if(!shot.launched) {
+        this.monster.emitter('KabamagiaMouth', shot.start)
+        shot.launched=shot.mesh.visible=true
+        if(i===1) {
+          this.fx.sound('mud-spit', this.m,.78)
+          this.mudMotion?.splash(shot.start.x,shot.start.y,shot.start.z,this.bossYaw,.44,this.heightAt,8,true)
+        }
+      }
+      const t = clamp((shot.age-delay) / shot.flight, 0, 1)
       shot.mesh.position.lerpVectors(shot.start, shot.end, t).y += 2.1 * 4 * t * (1 - t)
       shot.mesh.rotation.set(t*9, t*11, t*5)
       if (t < 1) continue
       shot.active = shot.mesh.visible = false
       this.visuals.hideCircle(i)
-      this.mudAt(shot.end.x, shot.end.z, 1.04)
-      if (flatDistance(shot.end, this.p) <= 1.18) this.hurt('spit', shot.end)
-      this.impact(shot.end, 1.18, .029)
+      const radius=this.soloMud?soloSpitRadius:1.18
+      this.mudAt(shot.end.x, shot.end.z, this.soloMud ? 1.13 : 1.04)
+      if (flatDistance(shot.end, this.p) <= radius && (!this.soloMud || !this.hitSpit)) {
+        this.hurt('spit', shot.end)
+        this.hitSpit=true
+      }
+      this.mudMotion?.splash(shot.end.x,shot.end.y,shot.end.z,this.bossYaw,1,this.heightAt,16)
+      this.impact(shot.end, radius, .029)
     }
   }
 
@@ -504,7 +659,7 @@ export class KabamagiaBattle extends Battle {
   }
 
   private dirty() {
-    this.muddyUntil = this.elapsed + mudRules.duration
+    this.muddyUntil = this.elapsed + (this.soloMud ? soloMudDuration : mudRules.duration)
   }
 
   private enrage() {
@@ -529,6 +684,9 @@ export class KabamagiaBattle extends Battle {
     const t = clamp(this.bt / ultimate.focus, 0, 1)
     this.pose({ head: .18*t, jaw: -.06*t, crouch: -.23*t, bank: Math.sin(this.bt*41)*.045*t })
     if (t >= 1) {
+      if(this.soloMud) this.mud.take(()=>true,(x,z)=> {
+        this.mudMotion?.splash(x,this.heightAt(x,z),z,Math.atan2(this.m.x-x,this.m.z-z),.56,this.heightAt,3,true)
+      })
       this.state('release', 'windup', '泥魔大崩壊 · 波に合わせて回避・ガード')
       this.fx.sound('mud-roar', this.m, 1.17)
     }
@@ -558,8 +716,9 @@ export class KabamagiaBattle extends Battle {
     if (!this.hit && previous <= distance + .36 && this.waveRadius >= distance - .36 && distance <= ultimate.radius + .05) {
       this.hit = true
       const multiplier = this.monster.data.power*(this.rage ? rage.damage : 1)
-      if (this.damagePlayer({ damage: Math.round(this.weapon.hp * ultimate.damage), knockdown: true, foresight:false },
-        this.m, multiplier, this.mudSeconds ? mudRules.damage : 1, undefined, '泥魔大崩壊')) this.dirty()
+      if (this.damagePlayer({ damage: Math.round(this.weapon.hp * (this.soloMud ? .48 : ultimate.damage)), knockdown: true, foresight:false,
+          soloImpact:this.soloMud ? 'fixed' : undefined },
+        this.m, multiplier, !this.soloMud && this.mudSeconds ? mudRules.damage : 1, undefined, '泥魔大崩壊')) this.dirty()
     }
     this.visuals.wave(this.m, this.waveRadius, this.arena)
     if (this.waveRadius >= ultimate.radius) {

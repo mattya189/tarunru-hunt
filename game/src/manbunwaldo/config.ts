@@ -34,6 +34,7 @@ export const tailTurnOffsets = {
 } satisfies Partial<Record<WyvernMove, number>>
 
 export const rageOdds = [.05, .12, .22, .35, .50, .70, 1] as const
+export const attentionPerSecond = .5
 export const attentionGain = { light: 8, normal: 15, heavy: 25 } as const
 export type ImpactClass = keyof typeof attentionGain
 

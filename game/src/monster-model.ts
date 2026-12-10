@@ -34,6 +34,7 @@ import { kogobonEmperor } from './kogobon/emperor-config'
 import { isGaldhand } from './galdhand/config'
 import { prepareGaldhand, type HandPose } from './galdhand/model'
 import { kogobonEmperorClips } from './kogobon/emperor-animation'
+import { kogobonFundamentalsClips, usesKogobonFundamentals } from './kogobon/fundamentals'
 
 type Parts = { config: MonsterData['parts'][number]; bone: Object3D; local: Vector3; center: Vector3 }
 const ganmelGlow = new Color(0xd64032)
@@ -184,7 +185,8 @@ export class MonsterModel {
     const rigidPivot = data.id === ganmel.id ? prepareGanmel(asset.scene) : undefined
     const hippo = data.id === kabamagia.id ? prepareKabamagia(asset.scene) : undefined
     const veteranScars=data.id===veteran.id?prepareVeteranModel(asset.scene,asset.animations):undefined
-    const model=new MonsterModel(data, asset.scene, asset.animations, rigidPivot, hippo, veteranScars)
+    const clips=usesKogobonFundamentals(data)?kogobonFundamentalsClips(asset.animations):asset.animations
+    const model=new MonsterModel(data, asset.scene, clips, rigidPivot, hippo, veteranScars)
     // Kabamagia's stock rig creates skinned meshes around the same geometries.
     // Retain the original glTF mapping by geometry instead of by the replacement mesh name.
     model.drawDetail=retainDrawPositions(data.model,asset.scene,node=>{
@@ -371,6 +373,7 @@ export class MonsterModel {
     }
   }
 
+  motionClip(motion: Motion) { return this.actions.get(motion)?.getClip() }
   duration(motion: Motion) { return this.actions.get(motion)?.getClip().duration ?? 1 }
 
   setEnraged(value: boolean) {
@@ -488,7 +491,7 @@ export class MonsterModel {
     this.updateContact()
   }
 
-  animate(motion: Motion, dt: number, progress?: number) {
+  animate(motion: Motion, dt: number, progress?: number, afterSample?:()=>void) {
     if(this.kokko){this.rigidIdle=dt===0?0:this.rigidIdle+dt;this.poseKokko(this.rigidIdle,{},0);return}
     if(this.ghostRig){this.poseGhost('idle',0,0,false,0,0,20,0);return}
     if(this.makuaRig){ this.poseMakua({motion:'idle',t:0,age:0,demon:0,lift:0});return }
@@ -527,6 +530,7 @@ export class MonsterModel {
     if (progress !== undefined) action.time = Math.min(action.getClip().duration - .0001, progress * action.getClip().duration)
     else action.timeScale = this.data.motions[motion]?.speed ?? 1
     this.mixer.update(dt)
+    afterSample?.()
     if(this.data.groundRigid) {
       const wing=this.emitters.get('Wing')!
       // Every clip supplies a wing track. Apply the rage stance to the sampled pose.

@@ -22,7 +22,7 @@ export class MudVisuals {
   private readonly playerDirt = Array.from({ length: 7 }, () => new Mesh(this.stone, this.dark))
   private readonly bossDirt = Array.from({ length: 9 }, () => new Mesh(this.stone, this.dark))
   readonly shots = Array.from({ length: 3 }, () => ({
-    mesh: new Mesh(this.stone, this.wet), start: new Vector3(), end: new Vector3(), age: 0, flight: 0, active: false,
+    mesh: new Mesh(this.stone, this.wet), start: new Vector3(), end: new Vector3(), age: 0, flight: 0, active: false, launched:false,
   }))
 
   constructor() {
@@ -115,6 +115,6 @@ export class MudVisuals {
     this.clearWarnings()
     this.waveClods.count = this.cracks.count = 0
     for (const mesh of [this.waveRing, ...this.playerDirt, ...this.bossDirt]) mesh.visible = false
-    for (const shot of this.shots) shot.active = shot.mesh.visible = false
+    for (const shot of this.shots) shot.launched = shot.active = shot.mesh.visible = false
   }
 }

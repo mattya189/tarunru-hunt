@@ -94,10 +94,10 @@ export class PranksterCombat {
     this.marker.add(casing,this.spark)
   }
 
-  plant(target:MonsterModel, position:Vector3, elapsed:number, fromBehind:boolean) {
+  plant(target:MonsterModel, position:Vector3, elapsed:number, fromBehind:boolean,riskBonuses=false) {
     const perfect=this.perfectUntil>elapsed
     this.perfectUntil=0
-    this.mark={target,expires:elapsed+8,power:(fromBehind?1.4:1)*(perfect?1.45:1),quickCharge:fromBehind || perfect}
+    this.mark={target,expires:elapsed+(riskBonuses&&(fromBehind||perfect)?9.25:8),power:(fromBehind?1.4:1)*(perfect?1.45:1),quickCharge:fromBehind || perfect}
     // Transfer the same visible casing from the fingertips to the moving model.
     const fromHand=this.sidePlant && !!this.marker.parent
     if(fromHand) this.marker.getWorldPosition(this.touchPoint)

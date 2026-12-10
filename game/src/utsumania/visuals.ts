@@ -1,5 +1,7 @@
-import { BoxGeometry, Object3D, PlaneGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite, SpriteMaterial, Vector3 } from 'three'
+import { AnimationMixer, BoxGeometry, Object3D, PlaneGeometry, CanvasTexture, DoubleSide, Group, Mesh, MeshBasicMaterial, RingGeometry, SphereGeometry, Sprite, SpriteMaterial, SkinnedMesh, Vector3 } from 'three'
+import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { GanmelWarnings } from '../ganmel/warnings'
+import type { Motion } from '../config'
 import type { MonsterModel } from '../monster-model'
 
 export const violet=0xb363ff, teal=0x46ffda, red=0xff3745
@@ -8,7 +10,18 @@ function sector(angle:number,inner=0,opacity=.26) {
   const geo=new RingGeometry(inner,1,48,1,-Math.PI/2-angle/2,angle).rotateX(-Math.PI/2)
   return new Mesh(geo,new MeshBasicMaterial({color:red,transparent:true,opacity,side:DoubleSide,depthWrite:false}))
 }
+const rushTrailSize=7
 export class CurseVisuals {
+  private shade?:Group
+  private shadeMixer?:AnimationMixer
+  private shadeMotion?:Motion
+  private shadeModel?:MonsterModel
+  private readonly shadeMaterial=new MeshBasicMaterial({color:0xc080ff,transparent:true,opacity:.67,depthWrite:false,toneMapped:false})
+  private readonly rushEffects=Array.from({length:2},()=>({
+    warning:new GanmelWarnings(),aura:new GanmelWarnings(),stamps:Array.from({length:rushTrailSize},()=>new Mesh(
+      new RingGeometry(.58,1,24).rotateX(-Math.PI/2),
+      new MeshBasicMaterial({color:0xd8a5ff,side:DoubleSide,transparent:true,opacity:.31,depthWrite:false,toneMapped:false}))),
+  }))
   readonly root=new Group()
   readonly shield=new Mesh(new SphereGeometry(1,20,12),new MeshBasicMaterial({color:0x8467ff,wireframe:true,transparent:true,opacity:.16,depthWrite:false}))
   readonly core=new Mesh(new SphereGeometry(.16,10,8),solid(0xefe1ff))
@@ -26,6 +39,7 @@ export class CurseVisuals {
   readonly hpBars=[this.bar(),this.bar()]
   private glyphs:Sprite[]=[]
   constructor() {
+    for(const {warning,aura,stamps} of this.rushEffects)this.root.add(warning.root,aura.root,...stamps)
     this.root.add(this.floor,this.slash,this.shield,this.core,this.book,...this.orbs,...Object.values(this.arcs),...this.hpBars)
     for(const item of [this.warning,this.clock,...this.fields,...this.safes]) this.root.add(item.root)
     const cover=new Mesh(new BoxGeometry(.36,.04,.52),solid(0x522036))
@@ -39,6 +53,53 @@ export class CurseVisuals {
     const material=new SpriteMaterial({map:new CanvasTexture(canvas),depthWrite:false})
     for(let i=0;i<8;i++) {const glyph=new Sprite(material);this.glyphs.push(glyph);this.root.add(glyph)}
     this.clear()
+  }
+  enableShade(model:MonsterModel){
+    if(this.shade)return
+    const shade=cloneSkeleton(model.root) as Group
+    this.shadeModel=model
+    shade.traverse(node=>{
+      if(node instanceof Mesh){node.material=this.shadeMaterial;node.castShadow=node.receiveShadow=false;node.renderOrder=4}
+    })
+    shade.visible=false;this.root.add(shade);this.shade=shade;this.shadeMixer=new AnimationMixer(shade)
+  }
+  shadePose(p:Vector3,yaw:number,motion:Motion,dt:number,progress:number,opacity:number){
+    if(!this.shade||!this.shadeMixer)return
+    this.shade.visible=true;this.shade.position.copy(p);this.shade.rotation.y=yaw
+    this.shadeMaterial.opacity=opacity
+    const clip=this.shadeModel?.motionClip(motion)
+    if(!clip)return
+    const action=this.shadeMixer.clipAction(clip)
+    if(this.shadeMotion!==motion){this.shadeMixer.stopAllAction();action.reset().play();this.shadeMotion=motion}
+    if(motion!=='run')action.time=Math.min(.999,progress)*clip.duration
+    this.shadeMixer.update(motion==='run'?dt:0)
+  }
+  rushCue(p:Vector3,dir:Vector3,length:number,width:number,age:number,shade:boolean,charging:boolean,locked:boolean){
+    const {warning,aura,stamps}=this.rushEffects[shade?1:0]
+    const tint=shade?0xd889ff:0xff8a63
+    warning.line(p,dir,Math.max(.09,length),width,false)
+    warning.styleLane(tint,charging?(locked?.46:.25):.18)
+    if(charging){
+      aura.circle(p,.8+.20*Math.sin(age*13)**2,tint)
+      return
+    }
+    aura.hide()
+    const frame=Math.floor(age*23),stamp=stamps[frame%rushTrailSize]
+    stamp.userData.at=frame;stamp.position.copy(p);stamp.position.y+=.043;stamp.visible=true
+    for(const m of stamps)if(m.visible){
+      const life=(frame-m.userData.at)/rushTrailSize
+      m.visible=life<1;m.scale.setScalar(.64+life*.8)
+      m.material.color.setHex(tint);m.material.opacity=.34*(1-life)
+    }
+  }
+  clearRush(shadeOnly=false){
+    for(let i=shadeOnly?1:0;i<this.rushEffects.length;i++){
+      const {warning,aura,stamps}=this.rushEffects[i]
+      warning.hide();aura.hide()
+      for(const mesh of stamps)mesh.visible=false
+    }
+    if(this.shade)this.shade.visible=false
+    this.shadeMixer?.stopAllAction();this.shadeMotion=undefined
   }
   private bar(){
     const frame=new Group(),back=new Sprite(new SpriteMaterial({color:0x291b38})),fill=new Sprite(new SpriteMaterial({color:0xe9a6ff}))
@@ -78,6 +139,7 @@ export class CurseVisuals {
     this.slash.material.opacity=.68*Math.sin(Math.PI*Math.min(1,t))
   }
   clearAttack() {
+    this.clearRush()
     this.floor.visible=this.slash.visible=false
     for(const item of [this.warning,this.clock,...this.safes])item.hide()
     for(const mesh of [...Object.values(this.arcs),this.book,...this.glyphs])mesh.visible=false
@@ -87,7 +149,18 @@ export class CurseVisuals {
     for(const f of this.fields)f.hide()
     for(const mesh of [...this.orbs,...this.hpBars,this.core,this.shield])mesh.visible=false
   }
+  releaseShade(){
+    this.shadeMixer?.stopAllAction()
+    if(!this.shade)return
+    this.shadeMixer?.uncacheRoot(this.shade)
+    const skeletons=new Set<SkinnedMesh['skeleton']>()
+    this.shade.traverse(node=>{if(node instanceof SkinnedMesh)skeletons.add(node.skeleton)})
+    skeletons.forEach(s=>s.dispose());this.shade.removeFromParent()
+    this.shadeMaterial.dispose();this.shade=this.shadeMixer=this.shadeModel=undefined
+  }
   dispose() {
+    // The spectral skeleton owns its pose, never the source geometry/textures.
+    this.releaseShade()
     this.root.removeFromParent()
     const geometry=new Set<Mesh['geometry']>(),materials=new Set<MeshBasicMaterial|SpriteMaterial>()
     this.root.traverse(node=>{

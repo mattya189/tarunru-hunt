@@ -20,7 +20,7 @@ export class ShikoukiBattle extends Battle {
   visuals!:ShikoukiVisuals
   private readonly crystalHitPoint=new Vector3()
 
-  constructor(monster:MonsterModel, hunter:HunterModel, arena:Arena, fx:Effects, weapon:WeaponData, private readonly tactical=false) {
+  constructor(monster:MonsterModel, hunter:HunterModel, arena:Arena, fx:Effects, weapon:WeaponData, private readonly tactical=false, readonly soloTrial=false) {
     super(monster,hunter,arena,fx,weapon)
     this.visuals=new ShikoukiVisuals()
     this.reset()
@@ -31,6 +31,9 @@ export class ShikoukiBattle extends Battle {
     this.attacks=new ShikoukiAttacks(this.m,this.arena.data.radius,{
       ground:this.arena.height,
       resolve:p=>this.arena.resolve(p,this.monster.data.radius),
+      clear:(x,z,r)=>!this.arena.blocksGround(x,z,r),
+      shotFraction:(a,b)=>this.arena.shotFraction(a,b),
+      edge:(x,z)=>this.arena.edgeDistance(x,z),
       damage:(damage,source,knockdown,scale,foresight=true,energy=false)=> {
         if(this.outcome) return false
         if(!this.shoreDuo) return this.damagePlayer({damage,knockdown,foresight},source,this.monster.data.power,scale)
@@ -43,7 +46,7 @@ export class ShikoukiBattle extends Battle {
       },
       ring:(p,size,color)=>this.fx.ring(p,.4,size,.52,color),
       sound:(cue,p,level)=>this.fx.sound(cue,p,level),
-    }, {maxHp:this.monster.data.hp,tactical:this.tactical,ultimate:!this.tactical,
+    }, {maxHp:this.monster.data.hp,tactical:this.tactical,solo:this.soloTrial,ultimate:!this.tactical,
       ...(this.shoreDuo?{ultimatePillars:false,berserkAt:duoBerserkAt,bonusRecovery:.32}:{})})
     this.visuals?.clear()
   }

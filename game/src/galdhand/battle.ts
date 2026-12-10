@@ -4,7 +4,7 @@ import { heianDuoDamage } from '../emperor-mr4/heian-duo-config'
 import { GanmelWarnings } from '../ganmel/warnings'
 import { clamp, flatDistance, forward, smooth, wrap, yawTo } from '../math'
 import { attackVoice, galdhandVoice } from './voice'
-import { earthGaldhand, earthGaldhandTuning, mr4HeianGaldhand, moves, trap, type MoveId } from './config'
+import { earthGaldhand, earthGaldhandTuning, hasEmergencyGaldhandProfile, mr4HeianGaldhand, moves, trap, type MoveId } from './config'
 
 const purple = 0xc67bff
 const red = 0xff5544
@@ -101,9 +101,13 @@ export class GaldhandBattle extends Battle {
 
   protected override canInterruptBoss() { return false }
 
+  protected override get soloImpactTuningId() {
+    return hasEmergencyGaldhandProfile(this.monster.data)?earthGaldhand.id:super.soloImpactTuningId
+  }
+
   protected override bossPartDamage(part: Battle['monster']['parts'][number], damage: number) {
     const weak=this.elapsed<this.downAt+downTime&&part.config.bone==='GaldhandCrystal'?1.4:1
-    if(this.monster.data.id!==earthGaldhand.id) return weak===1?damage:Math.round(damage*weak)
+    if(!hasEmergencyGaldhandProfile(this.monster.data)) return weak===1?damage:Math.round(damage*weak)
     const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
     const adjusted=Math.round(damage*weak*earthGaldhandTuning.hunterDamage[id])
     // Keep the strongest shot below full boss HP while compensating for this fight's short openings.

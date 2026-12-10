@@ -148,6 +148,9 @@ thead { color: var(--gold); }
 select.ranking-field { display:block; margin-top:7px; }
 input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-select:text; }
 .ranking-hunters { margin-top:6px; }
+.ranking-eras { display:flex; gap:6px; margin-top:6px; }
+.ranking-eras button { min-height:38px; }
+.ranking-local { font:inherit; font-size:.78rem; margin:4px 0; color:var(--paper); }
 .ranking-hunters [role="group"] { flex-wrap:wrap; gap:4px; }
 .ranking-hunters button { min-height:44px; padding-inline:8px; white-space:nowrap; }
 .ranking-target .ranking-field { width:100%; margin-top:0; }

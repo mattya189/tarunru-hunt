@@ -17,7 +17,27 @@ export const galdhand: MonsterData = {
 
 export const earthGaldhand:MonsterData={...galdhand,id:'earth-galdhand',hp:1600}
 export const mr4HeianGaldhand:MonsterData={...galdhand,id:'emperor-mr4-heian-galdhand',fieldId:'FIELD_004',hp:1410}
-export const isGaldhand=(data:MonsterData)=>data.id===galdhand.id||data.id===earthGaldhand.id||data.id===mr4HeianGaldhand.id
+type EmergencyGaldhand = MonsterData & { galdhandProfile: 'earth-emergency' }
+
+/** The solo emergency quest is the source of truth for new Galdhand encounters. */
+export const emergencyGaldhandBase: EmergencyGaldhand = {
+  ...earthGaldhand, hp: 2700, soloImpactTuned: true, galdhandProfile: 'earth-emergency',
+}
+
+/** Give new quests their own ID while retaining the emergency behavior and balance. */
+export function createEmergencyGaldhand(options: {
+  id: string; fieldId?: MonsterData['fieldId']; hp?: number
+}): EmergencyGaldhand {
+  const {id,fieldId=emergencyGaldhandBase.fieldId,hp=emergencyGaldhandBase.hp}=options
+  if (!id.trim() || [galdhand.id,earthGaldhand.id,mr4HeianGaldhand.id].includes(id))
+    throw new Error('Use a distinct monster ID for a new Galdhand encounter.')
+  if (!Number.isInteger(hp) || hp<=0) throw new Error('Galdhand HP must be a positive integer.')
+  return {...emergencyGaldhandBase,id,fieldId,hp}
+}
+export const hasEmergencyGaldhandProfile=(data:MonsterData)=>
+  data.id===earthGaldhand.id || ('galdhandProfile' in data && data.galdhandProfile==='earth-emergency')
+export const isGaldhand=(data:MonsterData)=>
+  data.id===galdhand.id || data.id===mr4HeianGaldhand.id || hasEmergencyGaldhandProfile(data)
 export const earthGaldhandTuning={
   targetClearSeconds:55,
   sniperHitCap:1400,

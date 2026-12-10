@@ -6,10 +6,10 @@ export function createEffects(scene: Scene, actor: Object3D, config: {
   height: number
 }): {
   mouth(out:Vector3):Vector3
-  charge():void
-  beam():void
+  charge(duration?:number):void
+  beam(guide?:()=>{origin:Vector3;yaw:number;near:number;range:number;width:number;height?:number}):void
   spin():void
-  tornado(position:Vector3,tag?:string):Group
+  tornado(position:Vector3,tag?:string,pressureRadius?:number):Group
   barrier():void
   summon(positions:Vector3[]):void
   rage():void

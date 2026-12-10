@@ -26,6 +26,7 @@ export const attacks = {
   press: { name: '重圧ボディプレス', hint: '側面か後方へ', windup: .90, active: .22, recovery: 1.20, damage: .20, cooldown: 2.5, mud: 3 },
   spit: { name: '泥弾吐き', hint: '着弾の円の間へ', windup: .70, active: .23, recovery: .80, damage: .07, cooldown: 3.5, mud: 3 },
   roll: { name: '横転圧殺', hint: '倒れる側から離れろ', windup: .65, active: .62, recovery: 1.00, damage: .14, cooldown: 5.0, mud: 2 },
+  sweep: { name: '泥かき横薙ぎ', hint: '乾いた肩側へ', windup: 1.14, active: .61, recovery: 1.53, damage: .21, cooldown: 7.5, mud: 0 },
   scatter: { name: '泥魔散布', hint: '散布後に反撃', windup: 1.0, active: .26, recovery: 1.30, damage: 0, cooldown: 8, mud: 6 },
 }
 

@@ -1,15 +1,15 @@
 import type { MonsterData } from '../config'
+import { earthDosPou } from '../dos-pou/config'
 import { kouper } from '../kouper/config'
-import type { HunterId } from '../rankings'
+import { soloPaceHp } from '../solo-pace-hp'
 
-export const mr4TempleKouper:MonsterData={...kouper,id:'emperor-mr4-temple-kouper',hp:3050}
+export const mr4TempleKouper:MonsterData={
+  ...kouper,id:'emperor-mr4-temple-kouper',hp:soloPaceHp[kouper.id]??3400,soloImpactTuned:true,
+}
 export const mr4TemplePaper:MonsterData={
   ...mr4TempleKouper,id:'emperor-mr4-temple-paper',name:'紙の封印、二度の警報',
 }
+export const templeSoloPou:MonsterData={
+  ...earthDosPou,fieldId:mr4TemplePaper.fieldId,hp:soloPaceHp[earthDosPou.id]??3700,soloImpactTuned:true,
+}
 export const templeReinforcements=[.70,.30] as const
-export const templePaperDamage={impact:44,stamp:27,hotStamp:34,attached:34} as const
-export const templePouDamage=34
-// Quest-only corrections. The playable hunters' base damage is unchanged.
-export const templePaperMatchups={
-  greatsword:1.16,flare:.855,reaper:.94,prankster:1.47,mimic:.957,sniper:.84,naganotama:.54,tachi:.685,
-} satisfies Record<HunterId,number>

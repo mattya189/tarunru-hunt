@@ -46,7 +46,10 @@ export class EmperorShoreTrioBattle extends MultiBattle {
   override get secondaryBossHealth() { return this.curse.primaryBossHealth }
   override get tertiaryBossHealth() { return this.brute.primaryBossHealth }
   get curseStatus() { return this.curse.outcome?undefined:this.curse }
-  protected override get opponentThreatScale() { return this.naganotama && this.tamaFieldFollowing ? .40 : .52 }
+  protected override opponentThreatScale(opponent:Battle) {
+    // Only the cactus uses the non-event damage targets. The other two retain their trio reductions.
+    return opponent===this.cactus ? 1 : this.naganotama && this.tamaFieldFollowing ? .40 : .52
+  }
   protected override sniperQuestDistanceScale(distance:number) {
     const normal=super.sniperQuestDistanceScale(distance)
     return distance<sniper.idealMin?Math.max(.70,normal):normal

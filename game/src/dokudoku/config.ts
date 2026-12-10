@@ -46,4 +46,15 @@ export const moves = {
   goldDrop:{label:'金玉落とし',tell:'背後に金の尾 · 着地後に遅れて爆発',wind:.58,rest:2.38,cd:0},
   ultimate:{label:'金粉吸い込み',tell:'金を集めている · 広がる爆風を回避',wind:2.46,rest:3.35,cd:31},
 } as const
-export type KokkoMove=keyof typeof moves
+export const goldMoves = {
+  goldFan:{label:'金羽扇',tell:'正面から横へ抜けろ',wind:0.93,rest:1.20,cd:12},
+  goldPeck:{label:'金粉ついばみ',tell:'足元の先の予告円から外へ',wind:0.90,rest:1.10,cd:11},
+  goldLanes:{label:'金尾二条',tell:'二条の線を確認 · 線のない側へ',wind:1.13,rest:1.30,cd:15},
+  goldHalo:{label:'金冠輪',tell:'輪の内側か外側に入れ',wind:1.16,rest:1.34,cd:16},
+} as const
+export const kokkoMoves={...moves,...goldMoves}
+export type GoldMove=keyof typeof goldMoves
+export type KokkoMove=keyof typeof kokkoMoves
+export const isGoldMove=(id:KokkoMove):id is GoldMove=>Object.prototype.hasOwnProperty.call(goldMoves,id)
+export const goldFanHalfAngle=Math.PI*.30
+export const goldShakeChances=[1,2,4,7,11,16,23,32,44,58,76,100] as const

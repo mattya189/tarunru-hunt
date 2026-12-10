@@ -4,6 +4,7 @@ import { clamp, flatDistance, forward, mix, pointSegmentSquared, smooth, wrap, y
 import type { MonsterModel } from '../monster-model'
 import { chooseAttack } from './ai'
 import { attackIds, attacks, baseDamage, ganmelVoices, magicDamageScale, rage, roll, topple, wallClearance, type GanmelAttack } from './config'
+import { aimBaseDamage, aimMoves, hammerTell, hammerDrop, hammerCatch, type AimAttack } from './aim-trial'
 import { GanmelWarnings } from './warnings'
 
 const rollClearance = 1.6
@@ -26,7 +27,7 @@ export class GanmelBattle extends Battle {
   private readonly previousPlayer = new Vector3()
   private readonly velocity = new Vector3()
   private readonly history: GanmelAttack[] = []
-  private readonly readyAt: Record<GanmelAttack, number> = {slam:0, charge:0, sweep:0, jump:0, tremor:0, berserk:0}
+  private readonly readyAt: Record<GanmelAttack, number> = {slam:0, offset:0, charge:0, sweep:0, jump:0, tremor:0, berserk:0}
   private id?: GanmelAttack
   private nextDecision = 0
   private nearTime = 0
@@ -54,11 +55,23 @@ export class GanmelBattle extends Battle {
   private fallBank = 0
   private fallPivot = 1
   private wait = 0
+  private aimSide = 0
+  private nextAimSide = 1
+  private readonly aimCenter = new Vector3()
+
+  private get aimTrial() { return this.monster.data.id==='ganmel' && this.monster.data.soloImpactTuned===true }
 
   constructor(...args: ConstructorParameters<typeof Battle>) {
     super(...args)
     this.monster.groundHeight = this.arena.height
     this.reset()
+  }
+
+  override get lockTarget() {
+    // Reuse the existing lock button. Even with this aim point, strikes still have to overlap the head.
+    if(this.aimTrial && this.lock && this.bossState==='recovery' && (this.id==='slam'||this.id==='offset'))
+      return this.monster.parts[0].center
+    return super.lockTarget
   }
 
   override reset() {
@@ -72,6 +85,8 @@ export class GanmelBattle extends Battle {
     this.nextDecision = .35
     this.nearTime = this.tipDamage = this.protectedUntil = this.reactionUntil = this.wait = 0
     this.runNumber = 0
+    this.aimSide=0
+    this.nextAimSide=1
     this.usedBerserk = false
     this.locked = this.hit = this.impact = false
     this.previousPlayer.copy(this.p)
@@ -96,6 +111,18 @@ export class GanmelBattle extends Battle {
 
   protected override bossPartDamage(part: MonsterModel['parts'][number], damage: number) {
     return this.bossState === 'fall' && part.config.name === '頭部' ? Math.round(damage * topple.headBonus) : damage
+  }
+
+  protected override applyMonsterHit(...args:Parameters<Battle['applyMonsterHit']>) {
+    const part=args[0]
+    const weak=this.aimTrial && part.config.name==='頭部' && !args[6]
+    if(weak)args[3]=0xffe394
+    const damage=super.applyMonsterHit(...args)
+    if(weak && damage>0 && !this.outcome && !this.rolling) {
+      this.fx.sound('crystal',part.center,.66)
+      this.fx.burst(part.center,0xffefaf,false,.40)
+    }
+    return damage
   }
 
   protected override onBossHit(_magic: boolean, damage: number, part: MonsterModel['parts'][number]) {
@@ -179,7 +206,7 @@ export class GanmelBattle extends Battle {
     this.point.copy(heading).negate()
     const clearBack = this.clearPath(this.m, this.point, 2.1, .58) >= 2.05
     return chooseAttack({
-      distance, angle: wrap(yaw - this.bossYaw), nearTime: this.nearTime,
+      distance, angle: wrap(yaw - this.bossYaw), nearTime: this.nearTime, aimTrial:this.aimTrial,
       awaySpeed: this.velocity.dot(heading), raging: this.rage, berserkUsed: this.usedBerserk,
       flankSpace: edge >= wallClearance && !this.arena.blocksGround(this.m.x, this.m.z, wallClearance),
       forwardSpace: clearForward && clearBack,
@@ -243,6 +270,10 @@ export class GanmelBattle extends Battle {
 
   private begin(id: GanmelAttack) {
     this.id = id
+    if(this.aimTrial && id==='offset') {
+      this.aimSide=this.nextAimSide
+      this.nextAimSide*=-1
+    } else this.aimSide=0
     this.history.unshift(id)
     if (this.history.length > 3) this.history.pop()
     this.origin.copy(this.m)
@@ -250,7 +281,7 @@ export class GanmelBattle extends Battle {
     this.hit = this.impact = this.locked = false
     this.rolled = lowRoll
     const attack = attacks[id]
-    this.callout = attack.name + ' · ' + attack.hint
+    this.callout = attack.name + ' · ' + (this.aimTrial && id==='slam' ? '円の外へ' : attack.hint)
     this.fx.sound(attack.wake, this.m, .87)
     if (id === 'berserk') this.fx.sound(ganmelVoices.berserk, this.m)
     this.setBoss('windup')
@@ -287,7 +318,73 @@ export class GanmelBattle extends Battle {
     }
   }
 
+  private lockPracticeBlow(id:AimAttack) {
+    const { radius }=aimMoves[id]
+    const original=[this.pitch,this.poseYaw,this.bank] as const
+    // Sample the rendered model's actual final head position, then restore the tell.
+    // The warning and the hit use this same frozen point, so walking never retargets it.
+    const first=this.aimSide
+    for(const side of first===0?[0]:[first,-first]) {
+      this.pose(...hammerDrop(1,side))
+      this.aimCenter.copy(this.monster.parts[0].center)
+      this.aimCenter.y=this.arena.height(this.aimCenter.x,this.aimCenter.z)
+      this.pose(...original)
+      if(this.arena.blocksGround(this.aimCenter.x,this.aimCenter.z,.85))continue
+      // Allow a walk-out on at least one tangent, with room to turn back to the head.
+      const yaw=yawTo(this.p,this.aimCenter)
+      const distance=flatDistance(this.p,this.aimCenter)
+      const clear=distance>radius+.12 || [-1,1].some(turn=>{
+        const direction=forward(yaw+turn*Math.PI*.64,this.point)
+        return this.clearPath(this.p,direction,radius+.60,.48)>=radius+.60
+      })
+      if(!clear)continue
+      this.aimSide=side
+      this.locked=true
+      this.warnings.circle(this.aimCenter,radius,0xff6e4a)
+      return true
+    }
+    this.release()
+    return false
+  }
+
+  private updatePracticeBlow(dt:number,id:AimAttack) {
+    const move=aimMoves[id]
+    if(this.bossState==='windup') {
+      if(!this.locked) {
+        // Turn toward the player only during the first part of the windup.
+        this.bossYaw+=clamp(wrap(yawTo(this.m,this.p)-this.bossYaw),-8*dt,8*dt)
+        if(this.bt>=move.lock && !this.lockPracticeBlow(id))return
+      }
+      this.pose(...hammerTell(this.bt/move.windup,this.aimSide))
+      if(this.bt>=move.windup)this.setBoss('attack')
+      return
+    }
+    if(this.bossState==='attack') {
+      const t=clamp(this.bt/move.active,0,1)
+      this.pose(...hammerDrop(t,this.aimSide))
+      if(t<1)return
+      this.impactFx(this.aimCenter,move.radius)
+      if(flatDistance(this.p,this.aimCenter)<=move.radius && Math.abs(this.p.y-this.aimCenter.y)<1.25) {
+        this.damage(id,this.aimCenter)
+      }
+      if(!this.outcome) {
+        this.beginRecovery()
+        this.callout='反撃のチャンス · 止まった頭部を狙おう'
+        this.warnings.aimAtHead(this.monster.parts[0].center,0)
+      }
+      return
+    }
+    this.pose(...hammerCatch(this.bt,move.recovery,this.aimSide))
+    if(this.bt>=move.recovery)this.release()
+    else if(this.bt<move.recovery-.38)this.warnings.aimAtHead(this.monster.parts[0].center,this.bt)
+    else this.warnings.hide()
+  }
+
   private updateAttack(dt: number, id: GanmelAttack) {
+    if(this.aimTrial && (id==='slam'||id==='offset')) {
+      this.updatePracticeBlow(dt,id)
+      return
+    }
     if (this.bossState === 'windup') {
       this.windup(dt, id)
     } else if (this.bossState === 'attack') {
@@ -301,7 +398,7 @@ export class GanmelBattle extends Battle {
   private windup(dt: number, id: GanmelAttack) {
     const attack = attacks[id]
     const repeated = id === 'berserk' && this.runNumber > 0
-    const duration = repeated ? roll.turnTime : id === 'berserk' ? attack.windup : attack.windup / (this.rage ? rage.tempo : 1)
+    const duration = repeated ? (this.aimTrial ? .96 : roll.turnTime) : id === 'berserk' ? attack.windup : attack.windup / (this.rage ? rage.tempo : 1)
     const t = clamp(this.bt / duration, 0, 1)
     const u = smooth(t)
     if (!this.locked) {
@@ -449,8 +546,10 @@ export class GanmelBattle extends Battle {
   private damage(id: GanmelAttack, source: Vector3) {
     if (this.hit) return
     this.hit = true
-    this.damagePlayer({ damage: Math.round(attacks[id].damage * baseDamage), knockdown: false },
-      source, this.rage ? rage.damage : 1, 1, undefined, attacks[id].name)
+    const nominal=id==='slam'||id==='offset'?aimMoves[id].damage:aimBaseDamage[id]
+    this.damagePlayer({ damage: this.aimTrial ? nominal : Math.round(attacks[id].damage * baseDamage),
+      knockdown: false, soloImpact: this.aimTrial ? 'fixed' : undefined },
+      source, this.aimTrial ? 1 : this.rage ? rage.damage : 1, 1, undefined, attacks[id].name)
   }
 
   private impactFx(source: Vector3, radius: number) {

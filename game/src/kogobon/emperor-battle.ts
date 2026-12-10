@@ -348,7 +348,7 @@ export class KogobonEmperorBattle extends Battle {
       const source = this.id === 'ultimate' ? this.m : impact.source
       const facingSource = flatDistance(source, this.p) < .01
         ? this.sample.copy(source).add(forward(this.bossYaw + Math.PI, this.heading)) : source
-      this.damagePlayer({ damage: Math.ceil(this.weapon.hp * impact.damage / 100), knockdown: false },
+      this.damagePlayer({ damage: Math.ceil(this.weapon.hp * impact.damage / 100), knockdown: false, soloImpact:this.id==='ultimate'&&impact.damage>=80?'finisher':undefined },
         facingSource, 1, 1, { push: .25 }, label)
     }
   }

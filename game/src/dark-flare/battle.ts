@@ -2,6 +2,7 @@ import { Group, Mesh, MeshBasicMaterial, SphereGeometry, Vector3 } from 'three'
 import { Battle,type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import { GanmelWarnings } from '../ganmel/warnings'
+import { mudRules } from '../kabamagia/config'
 import { flatDistance,forward,pointSegmentSquared,wrap,yawTo } from '../math'
 import { MultiBattle } from '../multi-battle'
 import { insideLane } from '../wraith/geometry'
@@ -63,11 +64,14 @@ export class DarkFlareBoss extends Battle {
     const threshold=[.75,.5,.25][this.triggered]
     if(threshold!==undefined&&this.bossHp<=this.monster.data.hp*threshold){
       this.barrier=true;this.pending=++this.triggered
+      this.active=undefined;this.boltLife=0;this.clearEffects()
+      this.shieldMesh.visible=true;this.shieldMesh.position.copy(this.m).y+=1.2
+      this.setBoss('idle');this.callout=''
       if(this.triggered===3){this.rage=true;this.monster.setEnraged(true)}
     }
   }
   takeSummon(){const pending=this.pending;this.pending=0;return pending}
-  releaseShield(){this.barrier=false;this.fx.ring(this.m,.38,3.1,.55,violet);this.fx.sound('shield-break',this.m)}
+  releaseShield(now:number){this.barrier=false;this.shieldMesh.visible=false;this.nextAt=now+.70;this.fx.ring(this.m,.38,3.1,.55,violet);this.fx.sound('shield-break',this.m)}
   get flareCharge(){return Math.floor(this.energy)}
 
   protected override updateBoss(dt:number){
@@ -183,72 +187,94 @@ export class SummonedPouBattle extends Battle {
 type Context=ConstructorParameters<typeof MultiBattle> extends [unknown,unknown,unknown,...infer Tail]?Tail:never
 export class DarkFlareBattle extends MultiBattle {
   private stage=0
+  private member=0
+  private switchAt=Infinity
   private visible=true
-  private rosters?: readonly (readonly Battle[])[]
   constructor(boss:DarkFlareBoss,summons:readonly Battle[],private readonly summonEffects:readonly Group[],...context:Context){
     super([boss,...summons],boss.monster.data,[[0,-1],[-7,-5],[7,-5],[-7,-5],[7,-5],[-7,-5],[7,-5]],...context)
-    this.rosters=[[boss],[boss,...summons.slice(0,2)],[boss,...summons.slice(2,4)],[boss,...summons.slice(4,6)]]
     this.reset()
   }
   private get core(){return this.opponents[0] as DarkFlareBoss}
-  protected override get activeOpponents(){return this.rosters?.[this.stage]??this.opponents.slice(0,1)}
+  private get current(){return this.opponents[this.stage?(this.stage-1)*2+1+this.member:0]}
+  protected override get activeOpponents(){return [this.current]}
+  protected override get soloRiskTarget(){return this.current.monster}
+  protected override get sequentialOpponentSoloTuning(){return true}
+  protected override opponentClock(boss:Battle,dt:number){return boss.elapsed+dt}
+  protected override shouldFinishGroup(){return this.core.outcome==='victory'}
   override reset(){
     super.reset()
     if(!this.opponents)return
-    this.stage=0
+    this.stage=this.member=0;this.switchAt=Infinity
     this.setActiveTargets(this.activeOpponents)
     this.setSceneModelsVisible(true)
   }
-  override get targetControlModels(){return this.activeOpponents.map(b=>b.monster)}
-  override get shadowModels(){return this.targetControlModels}
+  override get targetControlModels(){return this.current.outcome?[]:[this.current.monster]}
+  override get shadowModels(){return this.stage?[this.current.monster,this.core.monster]:[this.core.monster]}
+  override get primaryBossHealth(){return this.current.primaryBossHealth}
+  override get cameraFlightHeight(){return this.current.cameraFlightHeight}
+  override get bossResource(){return this.current.bossResource}
+  override get mudSeconds(){return this.current.mudSeconds}
+  protected override get walkingScale(){return this.mudSeconds>0?mudRules.walk:1}
   override get cameraProfile(){
     const far=this.core.barrier?13.5:9.8
     return {pitch:.38,distance:{portrait:far+1,landscape:far,victory:8},
       focusHeight:{portrait:2.35,landscape:2.15,victory:1.65},
       targetTracking:{fraction:.20,distance:2.5},closeDistance:.7}
   }
-  override get secondaryBossHealth(){return this.activeOpponents[1]?.primaryBossHealth}
-  override get tertiaryBossHealth(){return this.activeOpponents[2]?.primaryBossHealth}
   override get statusNotice(){
-    const left=this.activeOpponents.slice(1).filter(b=>!b.outcome).length
     const charge=`フレア充填 ${this.core.flareCharge}%`
-    return this.core.barrier?`無敵バリア · 召喚獣 残り${left}体 · ${charge}`:charge
+    if(!this.stage)return charge
+    const hp=Math.ceil(100*this.core.bossHp/this.core.monster.data.hp)
+    return `闇堕ちフレア ${hp}% · バリア · 召喚獣 ${this.member+1}/2体目`
   }
   override setSceneModelsVisible(visible:boolean){
     this.visible=visible
-    const active=this.activeOpponents
     for(const [i,b] of this.opponents.entries()){
-      b.monster.root.visible=visible&&active.includes(b)
+      const show=visible&&(b===this.core||b===this.current)
+      b.monster.root.visible=show
       const effects=this.summonEffects?.[i]
-      if(effects)effects.visible=visible&&active.includes(b)&&!b.outcome
+      if(effects)effects.visible=show&&!b.outcome
     }
   }
-  protected override allowAttack(boss:Battle){
-    if(boss===this.core)return true
-    return !this.activeOpponents.some(b=>b!==boss&&b!==this.core&&!b.outcome&&['windup','attack','rage'].includes(b.bossState))
+  private enterSummon(){
+    const boss=this.current,radius=boss.monster.data.radius+1
+    const angle=Math.atan2(-this.p.x,-this.p.z)+(this.member===0?-.50:.50)
+    const heading=new Vector3()
+    let spot:Vector3|undefined
+    for(const distance of [8,10,6,12])for(const offset of [0,.55,-.55,1.15,-1.15,Math.PI]){
+      if(spot)break
+      const q=this.p.clone().addScaledVector(forward(angle+offset,heading),distance)
+      if(!this.arena.blocksGround(q.x,q.z,radius)&&flatDistance(q,this.core.m)>radius+1)spot=q
+    }
+    if(!spot){spot=this.p.clone().addScaledVector(forward(angle,heading),8);this.arena.resolve(spot,radius)}
+    spot.y=this.arena.height(spot.x,spot.z)
+    boss.m.copy(spot)
+    boss.bossYaw=yawTo(spot,this.p);boss.monster.root.rotation.y=boss.bossYaw
+    boss.monster.animate('idle',0)
+    this.setActiveTargets(this.activeOpponents)
+    this.fx.ring(spot,.4,2.7,.75,violet)
+    this.fx.sound('summon',spot)
   }
   protected override updateBoss(dt:number){
     const stage=this.core.takeSummon()
     if(stage){
-      this.stage=stage
-      for(const [i,boss] of this.activeOpponents.slice(1).entries()){
-        const yaw=Math.atan2(-this.p.x,-this.p.z)+(i===0?-.50:.50)
-        const spot=this.p.clone().addScaledVector(forward(yaw,new Vector3()),8)
-        this.arena.resolve(spot,boss.monster.data.radius+1.0)
-        boss.m.copy(spot)
-        boss.bossYaw=yawTo(spot,this.p);boss.monster.root.rotation.y=boss.bossYaw
-        boss.monster.animate('idle',0)
-        this.fx.ring(spot,.4,2.7,.75,violet)
+      this.stage=stage;this.member=0;this.switchAt=Infinity
+      this.enterSummon()
+    }
+    if(this.stage&&this.current.outcome==='victory'){
+      if(this.switchAt===Infinity)this.switchAt=this.elapsed+.72
+      if(this.elapsed>=this.switchAt){
+        this.switchAt=Infinity
+        if(this.member===0){this.member=1;this.enterSummon()}
+        else {
+          this.core.releaseShield(this.core.elapsed)
+          this.stage=this.member=0
+          this.setActiveTargets(this.activeOpponents)
+        }
       }
-      this.setActiveTargets(this.activeOpponents)
-      this.fx.sound('summon',this.m)
     }
     super.updateBoss(dt)
-    if(this.stage&&this.core.barrier&&this.activeOpponents.slice(1).every(b=>b.outcome==='victory')){
-      this.core.releaseShield()
-      this.stage=0
-      this.setActiveTargets(this.activeOpponents)
-    }
+    if(this.stage&&this.current.outcome==='victory')this.callout=this.member===0?'次の召喚獣が現れる':'バリアが崩れる'
     this.setSceneModelsVisible(this.visible)
   }
   protected override findStrike(model:Battle['monster'],volume?:HitVolume){

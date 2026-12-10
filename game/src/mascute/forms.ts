@@ -104,7 +104,7 @@ export class Forms{
     a.set(0,.12,0).applyMatrix4(this.probe.matrix).applyMatrix4(this.root.matrixWorld)
     b.set(0,4.62,0).applyMatrix4(this.probe.matrix).applyMatrix4(this.root.matrixWorld)
   }
-  pose(id:Royal|undefined,t:number,build:number,broken=false){
+  pose(id:Royal|undefined,t:number,build:number,broken=false,cracked=false){
     for(const [key,g] of Object.entries(this.models))g.visible=key===id&&build>.001
     if(!id)return
     const g=this.models[id]
@@ -125,10 +125,11 @@ export class Forms{
       const height=2.05+.22*charge+1.9*ease(t,3.45,4.05)-2.42*ease(t,4.05,4.20)
       g.position.set(Math.sin(t*86)*shiver,height,.25)
       g.rotation.set(-.17-.21*charge+.61*ease(t,4.05,4.20),.27*Math.sin(t*1.6),.09*Math.cos(t*4))
-      g.children[1].rotation.z=broken?.14*Math.sin(t*98):0
+      if(cracked){g.rotation.z+=.09*Math.sin(t*9);g.position.y-=.13;g.scale.multiplyScalar(.92)}
+      g.children[1].rotation.z=cracked?.15*Math.sin(t*17):broken?.14*Math.sin(t*98):0
       this.color.setHex(0x6735ac).lerp(whiteHot,charge)
       const skin=(g.children[1].children[0] as Mesh).material as MeshStandardMaterial
-      skin.emissive.copy(this.color);skin.emissiveIntensity=.62+charge*.8
+      skin.emissive.copy(this.color);skin.emissiveIntensity=cracked?.78+charge*.22:.62+charge*.8
     }
     g.updateWorldMatrix(true,false)
     this.grip.set(0,.10,0).applyMatrix4(g.matrixWorld)

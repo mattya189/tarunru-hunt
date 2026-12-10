@@ -9,6 +9,7 @@ interface Situation {
   meter: number
   chargeSpace: number
   rollSpace: number
+  solo?: { sweep:boolean; nearWall:boolean; lateral:number }
   tactics?: { lateral:number; committed:boolean; edge:number }
 }
 
@@ -24,6 +25,7 @@ export function chooseAttack(s: Situation, history: readonly MudAttack[], ready:
       ? 5 + s.retreat * .19 : 0,
     spit: front && s.distance > 6.2 && s.distance < 20 ? 5.7 - s.retreat * .10 : 0,
     roll: flank && s.distance < 4.4 && s.flankTime > .78 && s.rollSpace > 2.5 ? 8.5 : 0,
+    sweep: 0,
     scatter: s.angle < 1.98 && s.distance < 10 && s.mud < 5 ? 7.7 - s.mud * .7 : 0,
   }
   if(s.tactics) {
@@ -34,6 +36,18 @@ export function chooseAttack(s: Situation, history: readonly MudAttack[], ready:
     if(scores.scatter) scores.scatter+=s.meter>=55?1.3:0
     if(flank && s.distance<4.4 && s.flankTime>.29 && s.rollSpace>2.5)
       scores.roll=8.9+Math.abs(lateral)*.24
+  }
+  if (s.solo) {
+    const {sweep,nearWall,lateral}=s.solo
+    // Read movement, not button input; the stronger multi-boss mode remains separate.
+    if (scores.charge) scores.charge += s.retreat > 1.15 ? 3.4 : Math.abs(lateral)>1.7 ? -1.2 : .3
+    if (scores.spit) scores.spit += Math.min(2.5,Math.abs(lateral)*.68)
+    if (scores.roll && s.flankTime>.88) scores.roll+=1.4
+    if (sweep && s.distance>2.2 && s.distance<7.75) scores.sweep = 8.8+Math.min(2,Math.abs(lateral)*.54)
+    if (nearWall) {
+      scores.charge=0; scores.roll=0; scores.scatter=0
+      if (scores.spit) scores.spit-=1.15 // Placement still has to leave a dry route.
+    }
   }
   let best: MudAttack | undefined
   let high = 0

@@ -119,6 +119,33 @@ export class KouperBattle extends Battle {
     if(this.debug) this.debug.hidden=true
   }
 
+  /** Clear this actor’s ongoing attack when it leaves during the Temple challenge. */
+  retreatSequentialPhase() {
+    this.plan=this.pattern=undefined
+    this.immediateWarnings.length=this.stamps.length=0
+    this.touched.clear();this.spent.clear()
+    this.attachedUntil=this.removes=this.attachCooldown=0
+    this.chainCount=this.events=this.paperEvents=0
+    // A canceled ultimate can be recast once after returning, but completed ones never repeat.
+    this.firedUltimates=this.finishedUltimates
+    this.nextUltimate=0
+    this.monster.setFlightOffset(0)
+    this.visuals.clear()
+  }
+
+  /** Return without copying health, rage or player state from another creature. */
+  resumeSequentialPhase(now:number) {
+    this.elapsed=now
+    this.nextThink=this.nextSense=this.nextMove=now
+    this.previous.copy(this.p);this.velocity.set(0,0,0)
+    this.waitUntil=now+.9
+    this.nextUltimate=now+.9
+    this.bossYaw=yawTo(this.m,this.p)
+    this.monster.root.rotation.y=this.bossYaw
+    this.monster.animate('idle',0)
+    this.enter('Observe','コウパートイパーが戻った')
+  }
+
   releaseDebug() { this.debug?.remove();this.debug=undefined;this.debugDanger=undefined }
   enableDebug(host:HTMLElement) {
     if(!new URLSearchParams(location.search).has('kouper-debug')) return

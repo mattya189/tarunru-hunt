@@ -1,5 +1,7 @@
 import { AnimationClip, Euler, Group, Mesh, MeshStandardMaterial, Quaternion, QuaternionKeyframeTrack } from 'three'
 
+import { clinchClips } from './variant-clinch'
+
 // Pose coordinates are wing elevation, forward sweep, body pitch and tail lift.
 type Pose = [number, number, number, number, number, number]
 const neutral: Pose = [0,0,0,0,0,0]
@@ -25,6 +27,7 @@ export function prepareVariant(asset: Group, clips: AnimationClip[]) {
     }
     node.material = Array.isArray(node.material) ? node.material.map(tint) : tint(node.material)
   })
+  clips.push(...clinchClips())
   for (const [name, pose] of Object.entries(poses)) {
     const tracks = ['Wing_L_Pivot','Wing_R_Pivot','world','Tail_Pivot_0'].map((bone,i) => {
       const rotation = (p: Pose) => {

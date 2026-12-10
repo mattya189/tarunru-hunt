@@ -26,6 +26,7 @@ export interface Hazard {
   rotate?: number
   cue?: SoundCue
   tracking?: number
+  anchors?: readonly [Crystal,Crystal]
 }
 export interface Crystal { center: Vector3; hp: number; at: number; end: number }
 export interface Shot { center: Vector3; angle: number; speed: number; damage: number; end: number; energy:boolean }
@@ -45,11 +46,14 @@ type DamageScale=typeof damageScale[keyof typeof damageScale]
 interface Ports {
   ground: (x: number, z: number) => number
   resolve: (point: Vector3) => void
+  clear?: (x:number,z:number,r:number)=>boolean
+  shotFraction?: (a:Vector3,b:Vector3)=>number
+  edge?: (x:number,z:number)=>number
   damage: (damage: number, source: Vector3, knockdown: boolean, scale: DamageScale, foresight?:boolean, energy?:boolean) => boolean
   ring: (point: Vector3, size: number, color: number) => void
   sound: (cue: SoundCue, point: Vector3, intensity?: number) => void
 }
-type Rules={maxHp:number;tactical:boolean;ultimate:boolean;ultimatePillars?:boolean;berserkAt?:number;bonusRecovery?:number}
+type Rules={maxHp:number;tactical:boolean;ultimate:boolean;solo?:boolean;ultimatePillars?:boolean;berserkAt?:number;bonusRecovery?:number}
 const tau = Math.PI * 2
 const bodyRadius = .44
 const offset = (p: Vector3, angle: number, d: number) => new Vector3(p.x+Math.sin(angle)*d,0,p.z+Math.cos(angle)*d)
@@ -92,6 +96,13 @@ export class ShikoukiAttacks {
   private readonly predicted=new Vector3()
   private observedPlayer=false
   private committed=false
+  private orbit=0
+  private retreat=0
+  private stationary=0
+  private readonly recent:MoveId[]=[]
+  private readonly testPoint=new Vector3()
+  private readonly rayEnd=new Vector3()
+  private readonly rayStart=new Vector3()
 
   constructor(private readonly boss:Vector3, private readonly arenaRadius:number, private readonly ports:Ports,
     private readonly rules:Rules={maxHp:shikouki.hp,tactical:false,ultimate:true}) {}
@@ -107,7 +118,7 @@ export class ShikoukiAttacks {
 
   update(dt:number, player:Vector3, hp:number, interrupted:boolean, mayStart=true, committed=false) {
     this.time+=dt
-    if(this.rules.tactical) {
+    if(this.rules.tactical || this.rules.solo) {
       const alpha=Math.min(1,dt*12)
       if(this.observedPlayer) {
         this.velocity.x+=alpha*(clamp((player.x-this.observed.x)/dt,-11,11)-this.velocity.x)
@@ -116,6 +127,13 @@ export class ShikoukiAttacks {
       this.observed.copy(player)
       this.observedPlayer=true
       this.committed=committed
+      if(this.rules.solo){
+        const aim=yawTo(this.boss,player), lateral=this.velocity.x*Math.cos(aim)-this.velocity.z*Math.sin(aim)
+        const radial=this.velocity.x*Math.sin(aim)+this.velocity.z*Math.cos(aim)
+        this.orbit+=(lateral-this.orbit)*Math.min(1,dt*1.0)
+        this.retreat+=(Math.max(0,radial)-this.retreat)*Math.min(1,dt*1.35)
+        this.stationary=clamp(this.stationary+(this.velocity.lengthSq()<.64?dt:-dt*2.5),0,1.8)
+      }
     }
     if(this.action) this.advance(dt,player)
     else if(!interrupted && !this.isRecovering) {
@@ -159,7 +177,41 @@ export class ShikoukiAttacks {
       : [['charge',range<18?4:0],['wing_barrage',this.phase?4:2],['dive',this.phase?2:0]]
     if(range<=17) choices.push(['crystal_summon',this.crystals.length<4?3:0])
     if(range<=20) choices.push(['beam',this.crystals.length?4:2])
+    if(this.rules.solo){
+      if(range>3.5&&range<15&&!choices.some(([id])=>id==='wing_barrage')) choices.push(['wing_barrage',2.5])
+      if(range>3.9&&range<8) choices.push(['leg_pierce',2.3])
+      if(range>3.5&&range<17&&ready('crystal_link')&&this.crystalLink(player)) choices.push(['crystal_link',8.0])
+    }
     const options=choices.filter(([id,weight])=>weight>0 && ready(id))
+    if(this.rules.solo){
+      if(this.hazards.some(h=>h.damage>0&&h.end>this.time+.42)) {this.walk(dt,player);return}
+      const aim=yawTo(this.boss,player)
+      const edge=this.ports.edge?.(player.x,player.z)??this.arenaRadius-Math.hypot(player.x,player.z)
+      const orbit=Math.abs(this.orbit), retreat=this.retreat
+      const still=Math.min(this.stationary,.95)
+      const priority:Partial<Record<MoveId,number>>={
+        slash_horizontal:range<4.4?orbit*.74:0,
+        leg_pierce:still*3.0+orbit*.58,
+        wing_spin:range<3.35?4.3:0,
+        charge:retreat*1.12-orbit*.56,
+        wing_barrage:orbit*1.66+Math.min(retreat,1.2),
+        beam:still*3.8+(this.crystals.some(c=>flatDistance(c.center,player)<5)?3.2:0),
+        crystal_summon:(this.crystals.length===0?4.1:0)+(this.recent[0]==='charge'?2.15:0),
+        crystal_link:(this.recent[0]==='crystal_summon'?4.5:0)+orbit*.55,
+        dive:still*2.25+Math.min(retreat,2)*.55,
+      }
+      let best:MoveId|undefined, high=-Infinity
+      for(const [id,weight] of options) {
+        if(id==='charge'&&(edge<2.8||!this.chargePath(aim,range))) continue
+        if(edge<2.4&&(id==='dive'||id==='crystal_summon'))continue
+        const recent=this.recent.indexOf(id)
+        const score=weight+(priority[id]??0)+(recent>=0?-(3-recent)*1.12:0)+Math.random()*1.8
+        if(score>high){high=score;best=id}
+      }
+      if(best)this.begin(best,player)
+      else this.walk(dt,player)
+      return
+    }
     if(this.rules.tactical) {
       const angle=yawTo(this.boss,player)
       const lateral=Math.abs(this.velocity.x*Math.cos(angle)-this.velocity.z*Math.sin(angle))
@@ -196,7 +248,14 @@ export class ShikoukiAttacks {
     const approach=range>3.1
     const toward=yawTo(this.boss,player)
     // Keep stepping around the player once inside melee range.
-    const heading=approach?toward:toward+this.turnSide*(range<2.55?1.86:1.45)
+    const reading=this.rules.solo&&range>4.0&&range<11&&Math.abs(this.orbit)>1.1?Math.sign(this.orbit)*-.34:0
+    const startHeading=approach?toward+reading:toward+this.turnSide*(range<2.55?1.86:1.45)
+    let heading=startHeading
+    if(this.rules.solo && this.ports.clear && !this.ports.clear(this.boss.x+Math.sin(heading)*1.55,this.boss.z+Math.cos(heading)*1.55,1.15)){
+      const candidate=[heading+this.turnSide*.78,heading-this.turnSide*.78,Math.atan2(-this.boss.x,-this.boss.z)]
+        .find(a=>this.ports.clear!(this.boss.x+Math.sin(a)*1.45,this.boss.z+Math.cos(a)*1.45,1.15))
+      if(candidate!==undefined)heading=candidate
+    }
     const pace=shikouki.speed*phases[this.phase].move*(approach?1:.74)
     this.previous.copy(this.boss)
     this.boss.x+=Math.sin(heading)*pace*dt
@@ -210,19 +269,26 @@ export class ShikoukiAttacks {
   }
 
   private begin(id:MoveId, player:Vector3) {
-    const m=moves[id], tuning=phases[this.phase], rate=id==='ultimate'?1:tuning.speed
+    const m=moves[id], tuning=phases[this.phase], rate=id==='ultimate'||id==='crystal_link'?1:tuning.speed
     const origin=this.boss.clone()
     const target=player.clone()
     if(this.rules.tactical) target.addScaledVector(this.velocity,id==='crystal_summon'?.40:.18)
+    else if(this.rules.solo){
+      const lead=id==='crystal_summon'?.30:id==='wing_barrage'?.24:id==='charge'?.17:.10
+      target.x+=clamp(this.velocity.x*lead,-1.55,1.55)
+      target.z+=clamp(this.velocity.z*lead,-1.55,1.55)
+    }
     const aim=yawTo(origin,target)
     this.angle=aim
     const action:Action={ id,age:0,rate,duration:m.clip,recovery:m.recovery*tuning.recovery+(this.rules.bonusRecovery??0),events:[],motion:m.motion,chargeHit:false }
     this.action=action
     this.motion=m.motion; this.progress=0
     this.last=id; this.cooldowns[id]=this.time+m.cooldown
+    if(this.rules.solo){this.recent.unshift(id);this.recent.length=Math.min(3,this.recent.length)}
     this.callout=m.label
     const event=(at:number,run:()=>void)=>action.events.push({at,run})
-    const warn=(when:number,hit:number,h:Hazard,life=.15)=>event(when,()=>this.addHazard(h,(hit-when)/rate,life))
+    const warn=(when:number,hit:number,h:Hazard,life=.15)=>event(when,()=>this.addHazard(h,
+      this.rules.solo&&id!=='ultimate'&&id!=='charge' ? Math.max(h.beam?.66:.49,(hit-when)/rate) : (hit-when)/rate,life))
     const ring=(p:Vector3,radius:number,damage:number,extra:Partial<Hazard>={})=>footprint(p,'circle',{radius,damage,...extra})
     const line=(length:number,width:number,damage:number,extra:Partial<Hazard>={})=>footprint(origin,'box',{angle:aim,length,width,damage,...extra})
 
@@ -232,15 +298,22 @@ export class ShikoukiAttacks {
         break
       case 'leg_pierce':
         for(let i=0;i<3;i++) {
-          const hit=.78+i*.53
-          warn(hit-.65,hit,line(5.35,.63,12,{angle:aim+(i-1)*.18,tracking:(i-1)*.18,cue:'metal-swipe'}))
+          const hit=(this.rules.solo?.77:.78)+i*(this.rules.solo?.58:.53)
+          const order=this.rules.solo ? [0,-.29,.26].map(a=>a*(Math.sign(this.orbit)||1)) : [-.18,0,.18]
+          const angle=aim+order[i]
+          const length=this.rules.solo?this.beamLength(origin,angle,i===2?6.65:5.65):5.35
+          warn(hit-.65,hit,line(length,this.rules.solo?.55:.63,12,{angle,tracking:this.rules.solo?undefined:order[i],cue:'metal-swipe'}))
         }
         break
       case 'wing_spin':
         warn(0,.89,ring(origin,4.65,17,{shatter:true,cue:'beast-spin'}),.20)
         break
       case 'charge': {
-        const end=offset(origin,aim,Math.min(12.5,Math.max(4,flatDistance(origin,target)+1)))
+        let travel=Math.min(12.5,Math.max(4,flatDistance(origin,target)+1))
+        if(this.rules.solo&&this.ports.clear) for(let d=.5;d<travel;d+=.45){
+          if(!this.ports.clear(origin.x+Math.sin(aim)*d,origin.z+Math.cos(aim)*d,1.32)){travel=d-.45;break}
+        }
+        const end=offset(origin,aim,travel)
         this.ports.resolve(end)
         const length=flatDistance(origin,end), travelAim=yawTo(origin,end)
         warn(0,.65,line(length+1.2,1.45,0,{angle:travelAim,cue:'beast-rush'}))
@@ -248,20 +321,44 @@ export class ShikoukiAttacks {
         action.travel={from:origin,to:end,start:.65,end:1.50}
         break
       }
-      case 'wing_barrage':
+      case 'wing_barrage': {
+        const sign=Math.sign(this.orbit)||1
+        const gaps=[.27,-.02,-.25].map(x=>aim+sign*x)
+        const muzzle=offset(origin,aim,1.5)
+        muzzle.y=this.ports.ground(muzzle.x,muzzle.z)
         warn(0,.77,footprint(origin,'fan',{angle:aim,radius:15,arc:.755}))
         for(let wave=0;wave<3;wave++) event(.77+wave*.43,()=>{
           const count=tuning.bullets/3
           this.ports.sound('feather-volley',origin,.83)
-          for(let i=0;i<count;i++) this.fire(offset(origin,aim,1.5),aim+(i/(count-1)-.5)*1.35+(wave-1)*.08,10.8,10)
+          for(let i=0;i<count;i++) {
+            const heading=aim+(i/(count-1)-.5)*1.35+(wave-1)*.08
+            const gap=gaps[wave]
+            if(this.rules.solo&&Math.abs(wrap(heading-gap))<.23)continue
+            this.fire(muzzle,heading,this.rules.solo?13.1:10.8,10)
+          }
         })
         break
+      }
       case 'crystal_summon':
+        const placed:Vector3[]=[]
         for(let i=0;i<5;i++) {
-          const center=this.crystalPoint(target,i,2.75+(i%2)*1.45,1.4)
+          const initial=this.crystalPoint(target,i,2.75+(i%2)*1.45,1.4)
+          const center=this.rules.solo?this.crystalSpot(initial,placed,player):initial
+          if(!center)continue
+          placed.push(center)
           warn(.12+i*.07,1.12+i*.07,ring(center,.96,12,{pillar:true,scale:damageScale.crystal}))
         }
         break
+      case 'crystal_link': {
+        const route=this.crystalLink(player)
+        if(!this.rules.solo||!route){action.duration=.20;action.recovery=.45;break}
+        warn(0,1.03,route,.32)
+        this.ports.ring(route.anchors![0].center,1.32,0xbb69ff)
+        this.ports.ring(route.anchors![1].center,1.32,0xbb69ff)
+        this.ports.sound('beam-charge',route.origin,.8)
+        this.callout='晶脈遮断 · 結晶を壊すか射線の横へ'
+        break
+      }
       case 'beam': {
         this.ports.sound('beam-charge',origin)
         const c=this.crystals.filter(c=>flatDistance(c.center,origin)<20 && flatDistance(c.center,origin)>2)
@@ -269,7 +366,8 @@ export class ShikoukiAttacks {
         const link=c && flatDistance(c.center,target)<8 && (!this.rules.tactical ||
           Math.abs(wrap(yawTo(origin,c.center)-aim))<.17)
         if(link) this.angle=yawTo(origin,c.center)
-        warn(0,1.23,line(29,.65,22,{angle:this.angle,tracking:link?undefined:0,beam:true,split:true,scale:damageScale.heavy,cue:'beam-release'}),.55/rate)
+        const preview=this.rules.solo ? this.beamLength(origin,this.angle,29) : 29
+        warn(0,1.23,line(preview,this.rules.solo?.71:.65,22,{angle:this.angle,tracking:link||this.rules.solo?undefined:0,beam:true,split:true,scale:damageScale.heavy,cue:'beam-release'}),.55/rate)
         break
       }
       case 'dive': {
@@ -374,6 +472,10 @@ export class ShikoukiAttacks {
   }
 
   private updateHazard(h:Hazard, dt:number, player:Vector3) {
+    if(h.anchors?.some(c=>!this.crystals.includes(c)||c.end<=this.time)){
+      h.end=this.time
+      return
+    }
     if(this.rules.tactical && h.tracking!==undefined && h.at-this.time>.33) {
       this.predicted.copy(player).addScaledVector(this.velocity,h.beam?.16:.11)
       const target=yawTo(h.origin,this.predicted)
@@ -396,9 +498,12 @@ export class ShikoukiAttacks {
         const c=this.crystals.filter(c=>overlaps(h,c.center,.52))
           .sort((a,b)=>flatDistance(h.origin,a.center)-flatDistance(h.origin,b.center))[0]
         if(c) {
-          for(const turn of [-.57,.57]) this.addHazard(footprint(c.center,'box',{
-            angle:h.angle+turn,length:16,width:.45,damage:13,beam:true,scale:damageScale.heavy,cue:'beam-release',
-          }),.38,.47)
+          for(const turn of [-.57,.57]){
+            const angle=h.angle+turn,length=this.rules.solo?this.beamLength(c.center,angle,16):16
+            if(length<1.4)continue
+            const ray=footprint(c.center,'box',{angle,length,width:.45,damage:13,beam:true,scale:damageScale.heavy,cue:'beam-release'})
+            if(!this.rules.solo||this.dryExit(player,ray,2.8))this.addHazard(ray,this.rules.solo?.66:.38,.47)
+          }
           this.callout='結晶共鳴 · 光線が分岐'
           this.ports.ring(c.center,2.2,0xba6dff)
         }
@@ -407,6 +512,69 @@ export class ShikoukiAttacks {
     } else if(h.rotate) h.angle+=h.rotate*dt
     if(h.hit || !h.damage || !overlaps(h,player,bodyRadius)) return
     h.hit=this.ports.damage(h.damage,h.origin,!!h.shock,h.scale,!h.beam && this.action?.id!=='ultimate')
+  }
+
+  private chargePath(yaw:number,distance:number) {
+    for(let dist=1.4;dist<Math.min(12.5,distance+1);dist+=.62)
+      if(this.ports.clear && !this.ports.clear(this.boss.x+Math.sin(yaw)*dist,this.boss.z+Math.cos(yaw)*dist,1.25)) return false
+    return true
+  }
+
+  private beamLength(origin:Vector3,yaw:number,range:number){
+    if(!this.rules.solo)return range
+    this.rayStart.copy(origin);this.rayStart.y=this.ports.ground(origin.x,origin.z)+.73
+    const dx=Math.sin(yaw),dz=Math.cos(yaw)
+    this.rayEnd.copy(this.rayStart);this.rayEnd.x+=dx*range;this.rayEnd.z+=dz*range
+    let length=(this.ports.shotFraction?.(this.rayStart,this.rayEnd)??1)*range
+    if(this.ports.edge) for(let d=.30;d<length;d+=.30)
+      if(this.ports.edge(origin.x+dx*d,origin.z+dz*d)<.09){length=d;break}
+    return length
+  }
+
+  private dryExit(player:Vector3,h:Hazard,reach:number){
+    const clear=(p:Vector3)=>!overlaps(h,p,.48)&&!this.crystals.some(c=>flatDistance(c.center,p)<1.78)
+    if(clear(player))return true
+    for(let i=0;i<16;i++){
+      const a=i*tau/16
+      for(let d=.27;d<=reach;d+=.27){
+        const p=this.testPoint.set(player.x+Math.sin(a)*d,0,player.z+Math.cos(a)*d)
+        if(this.ports.clear&&!this.ports.clear(p.x,p.z,.46)||flatDistance(this.boss,p)<1.75) break
+        if(clear(p))return true
+      }
+    }
+    return false
+  }
+
+  private crystalSpot(origin:Vector3, placed:readonly Vector3[],player:Vector3){
+    for(let i=0;i<7;i++){
+      const p=i===0?origin:offset(origin,i*2.399963,.42+i*.17)
+      if(this.ports.clear&&!this.ports.clear(p.x,p.z,1.22)||flatDistance(p,player)<1.8||
+        placed.some(c=>flatDistance(c,p)<2.10)||this.crystals.some(c=>flatDistance(c.center,p)<2.1))continue
+      p.y=this.ports.ground(p.x,p.z)
+      return p
+    }
+    return undefined
+  }
+
+  private crystalLink(player:Vector3) {
+    const list=this.crystals.filter(c=>c.end-this.time>1.5)
+    let best:Hazard|undefined, score=-Infinity
+    for(let i=0;i<list.length;i++) for(let j=i+1;j<list.length;j++){
+      const a=list[i],b=list[j], origin=a.center,length=flatDistance(a.center,b.center)
+      if(length<4.2||length>12.5)continue
+      const angle=yawTo(a.center,b.center),anchored=this.beamLength(a.center,angle,length)
+      if(anchored<length-.20)continue
+      const h=footprint(origin,'box',{angle,length,width:.58,damage:15,scale:damageScale.heavy,
+        beam:true,anchors:[a,b],cue:'beam-release'})
+      if(!this.dryExit(player,h,3.0))continue
+      const dx=player.x-origin.x,dz=player.z-origin.z
+      const along=dx*Math.sin(angle)+dz*Math.cos(angle),side=Math.abs(dx*Math.cos(angle)-dz*Math.sin(angle))
+      const separation=Math.hypot(along-clamp(along,0,length),side)
+      if(separation>3.1)continue
+      const priority=4.25-separation+length*.095
+      if(priority>score){best=h;score=priority}
+    }
+    return best
   }
 
   private crystalPoint(center:Vector3, i:number, radius:number, margin:number) {

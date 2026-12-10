@@ -1,3 +1,7 @@
+import { tuneSoloImpact, type SoloImpactTier } from './solo-monster-damage'
+import { soloPlayerOffense } from './solo-player-offense'
+import { soloFirecrackerBonus, soloFocusEnergy, soloScanSeconds, soloShotRisk, type ScanRoute } from './solo-shot-risk'
+import { mimicHealRiskCap, soloContactRisk, soloRiskUtility, soloTamaRisk } from './solo-close-risk'
 import { TachiCombat, moonRoute, flightRoute, flightCooldown, isMoon, moves as tachiMoves, tachiDodgeGrace, tachiFollowupGrace, tachiWeapon, type Technique } from './tachi/combat'
 import type { FieldCamera } from './fields'
 import { naganotama as tama, naganotamaWeapon, arts, tamaSlots, tamaBranch, collapseDamage, fieldPulses, type TamaButton, type TamaArt } from './naganotama/combat'
@@ -26,6 +30,7 @@ export type SecondaryStrike = {
   target?: MonsterModel
   ranged?: boolean
   precision?: boolean
+  shotCommitment?:number
   onContact?: () => void
   periodic?: boolean
   onDamage: (target:MonsterModel, position:Vector3, dealt:number) => void
@@ -47,7 +52,79 @@ const rollTravelTime = Array.from({length:Math.ceil(dodgeTiming.duration/battleS
 ).reduce((total,tick)=>total+tick,0)
 export type BossState = 'idle' | 'search' | 'approach' | 'turn' | 'windup' | 'attack' | 'recovery' | 'hit' | 'stagger' | 'fall' | 'rage' | 'defeat'
 
+// Optional arena combat effects are attached through this narrow interface.
+import type { WeatherPort } from './battle-environment'
+
+/** Player-only state captured before a successor encounter can move the shared hunter model. */
+export type SequentialCarry = Readonly<{
+  hp:number; stamina:number; potions:number; position:Vector3; yaw:number; fieldId:Arena['data']['id']
+  staminaDelay:number; guardRecovery:number; guardReady:number; skill:number; swordCounter:number
+  drinkProgress?:number
+  flare?:{energy:number; focus:number}
+  reaper?:{soul:number; blood:number; mark:number}
+  mimic?:{points:number; used:number; summon:number; leap:number}
+  tachi?:{ki:number; draw:number; flight:number}
+  sniper?:{empty:boolean; retained:number; decay:number; shot:number; scan:number; reloadProgress?:number}
+  tama?:{field:number; fatigue:number; charge:number; condense:number}
+  prankster?:{plant:number}
+}>
+
 export class Battle {
+  private spaceMoveTempo=1
+  /** Reservation wins over field attacks, including ones already telegraphed. */
+  get spaceReserved(){return this.weatherStatus.major}
+  private weather?: WeatherPort
+  private readonly weatherWalk = new Vector3()
+  private terrainTarget?: Vector3
+  private terrainRushStopped=false
+  installWeather(weather:WeatherPort) {
+    if(this.weather || this.playerHost || this.outcome) throw Error('Battle already owns a weather or is not a live host')
+    this.weather=weather
+  }
+  weatherQuality(low:boolean) { this.weather?.quality(low) }
+  clearWeather() {
+    const previous=this.weather
+    this.weather=undefined
+    this.spaceMoveTempo=1
+    this.terrainRushStopped=false
+    previous?.dispose()
+  }
+  get weatherStatus() {
+    const major=(this.bossState==='windup'||this.bossState==='attack'||this.bossState==='recovery') && this.attack?.id==='special'
+    return {
+      major:major || this.bossState==='rage',
+      enemyAttacking:this.bossState==='windup'||this.bossState==='attack',
+      protectedPlayer:this.playerState==='hit'||this.playerState==='down'||this.playerState==='rise'||this.guardBroken||this.reverseMovement>0,
+      recovering:this.immune>0, covered:this.guarding||this.dodgeInvulnerable,
+      canWalk:this.playerState==='free'&&!this.guarding,
+    }
+  }
+  weatherImpact(damage:number, origin:Vector3, name:string, unblockable=false, category='天候') {
+    if(!this.weather || this.outcome || this.playerHost) return false
+    return this.resolvePlayerDamage({damage,knockdown:false,fixedImpact:true,unblockable,foresight:!unblockable,lightReaction:{stun:0,immunity:.36}},origin,1,1,undefined,category+'・'+name)
+  }
+  weatherDrift(direction:Vector3, distance:number) {
+    if(!this.weather || this.outcome || !this.weatherStatus.canWalk) return
+    this.moveEntity(this.p,direction,distance,.44,this.m,this.bossGroundRadius)
+  }
+  terrainDamageTick(damage:number,name:string) {
+    if(!this.weather||this.outcome)return
+    this.hp=Math.max(0,this.hp-damage)
+    this.hitPoint.copy(this.p).y+=1.35
+    this.fx.damageTick(this.hitPoint,damage,name)
+    if(this.hp<=0){this.outcome='failure';this.callout='力尽きた'}
+  }
+  /** Native primary-hurtbox damage only. Never substitute raw HP subtraction for shields, invulnerability or multipart encounters. */
+  woodlandEnemyHit(volume:HitVolume,amount:number,label:string){
+    if(!this.weather||this.outcome||this.spaceReserved||!this.usesPrimaryHurtbox||!this.acceptBossDamage())return 0
+    const part=this.findStrike(this.monster,volume)
+    return part?this.applyMonsterHit(part,Math.round(amount*Math.min(1,part.config.multiplier)),label,0xcbe590,0,amount,true):0
+  }
+  terrainBlast(origin:Vector3,radius:number,damage:number) {
+    if(!this.weather||this.outcome||!this.acceptBossDamage()||flatDistance(origin,this.m)>radius+this.bossGroundRadius)return 0
+    const part=this.monster.parts.find(p=>this.bossPartEnabled(p))
+    return part?this.applyMonsterHit(part,damage,'結晶破壊',0x83f8f2,.26,damage,true):0
+  }
   readonly p: Vector3
   readonly m: Vector3
   hp: number
@@ -103,6 +180,7 @@ export class Battle {
   private roll = new Vector3()
   private shove = new Vector3()
   private windPushDistance = 0
+  private obstacleSafeWindPush = false
   private bladeA = new Vector3()
   private bladeB = new Vector3()
   private previousA = new Vector3()
@@ -172,7 +250,7 @@ export class Battle {
   tamaWindow(art:TamaArt){
     switch(art){
       case 'twin': case 'line': return clamp((this.tamaBeamUntil-this.elapsed)/.45,0,1)
-      case 'counter': case 'repel':return clamp((this.tamaGuardUntil-this.elapsed)/.80,0,1)
+      case 'counter': case 'repel':return clamp((this.tamaGuardUntil-this.elapsed)/this.tamaGuardRouteDuration,0,1)
       case 'reverse':return clamp((this.tamaDodgeUntil-this.elapsed)/.65,0,1)
       case 'remote':return clamp(this.tamaMarkUntil-this.elapsed,0,1)
       case 'scatter':case 'collapse':return this.tamaFieldSeconds/tama.duration
@@ -233,6 +311,7 @@ export class Battle {
   private magicOrigin = new Vector3()
   private magicAim = new Vector3()
   private playerHost?: Battle
+  private usesOpponentClock=false
   protected mayStartAttack = true
 
   readonly sword=new SwordCombat()
@@ -304,8 +383,9 @@ export class Battle {
     this.reset()
   }
   reset() {
+    this.clearWeather()
     if(this.tachi){this.tachi=new TachiCombat();this.tachi.voice('start')}
-    this.playerHost=undefined
+    this.playerHost=undefined;this.usesOpponentClock=false
     this.mayStartAttack=true
     this.p.set(this.arena.data.playerSpawn[0],0,this.arena.data.playerSpawn[1]); this.arena.resolve(this.p,.44)
     this.m.set(this.arena.data.monsterSpawn[0],0,this.arena.data.monsterSpawn[1]); this.arena.resolve(this.m,this.monster.data.radius)
@@ -313,6 +393,7 @@ export class Battle {
     this.remainingPotions=healingPotion.uses
     this.playerYaw=Math.PI; this.bossYaw=0; this.rage=false; this.elapsed=0; this.outcome=null; this.outcomeTime=0; this.lockedMonster=undefined
     this.windPushDistance=0
+    this.obstacleSafeWindPush=false
     this.pt=this.bt=this.immune=this.staminaDelay=this.guardRecoveryUntil=this.poise=this.legDamage=this.recentlyStaggered=0
     this.controls?.clearCombatBuffer(); this.dodgeBack=false
     this.chargeValue=this.attackCount=this.rageSequence=this.waveTime=this.milestone=0
@@ -344,9 +425,83 @@ export class Battle {
     if(this.naganotama) this.hunter.poseNaganotama(0,'float',0,0)
     this.monster.root.rotation.y=this.bossYaw; this.monster.setEnraged(false); this.monster.animate('idle',0)
   }
+  captureSequentialCarry():SequentialCarry {
+    const remaining=(until:number)=>Math.max(0,until-this.elapsed)
+    return {
+      hp:this.hp,stamina:this.stamina,potions:this.remainingPotions,position:this.p.clone(),
+      yaw:this.playerYaw,fieldId:this.arena.data.id,
+      staminaDelay:this.staminaDelay,guardRecovery:remaining(this.guardRecoveryUntil),guardReady:remaining(this.justGuardReadyAt),
+      skill:remaining(this.skillReadyAt),swordCounter:remaining(this.sword.counterReady),
+      drinkProgress:this.drinking?this.pt:undefined,
+      flare:this.flare&&{energy:this.flare.energy,focus:remaining(this.flare.focusReady)},
+      reaper:this.reaper&&{soul:this.reaper.soul,blood:remaining(this.reaper.bloodUntil),mark:remaining(this.reaper.markReadyAt)},
+      mimic:this.mimic&&{points:this.mimic.points,used:this.mimic.used,summon:remaining(this.mimic.readyAt),leap:remaining(this.mimic.leapReadyAt)},
+      tachi:this.tachi&&{ki:this.tachi.ki,draw:remaining(this.tachi.drawReady),flight:remaining(this.tachi.flightReady)},
+      sniper:this.sniper?{empty:this.sniperChamberEmpty,retained:this.sniperRetained,decay:remaining(this.sniperDecayAt),
+        shot:remaining(this.sniperReadyAt),scan:remaining(this.scanReadyAt),reloadProgress:this.sniperReloading?this.pt:undefined}:undefined,
+      tama:this.naganotama?{field:remaining(this.tamaReadyAt),fatigue:remaining(this.tamaSpentUntil),charge:remaining(this.tamaReady.charge),
+        condense:remaining(this.tamaReady.condense)}:undefined,
+      prankster:this.prankster&&{plant:remaining(this.prankster.readyAt)},
+    }
+  }
+
+  /** Apply only after configuring and resetting the new encounter; it keeps its own combat clock. */
+  continueSequentialFrom(previous:Battle|SequentialCarry) {
+    const carry=previous instanceof Battle?previous.captureSequentialCarry():previous
+    const restore=(left:number)=>this.elapsed+left
+    this.hp=clamp(carry.hp,0,this.weapon.hp)
+    this.stamina=clamp(carry.stamina,0,this.weapon.stamina)
+    this.remainingPotions=clamp(carry.potions,0,healingPotion.uses)
+    this.staminaDelay=carry.staminaDelay;this.guardRecoveryUntil=restore(carry.guardRecovery)
+    this.justGuardReadyAt=restore(carry.guardReady);this.skillReadyAt=restore(carry.skill)
+    this.sword.counterReady=restore(carry.swordCounter)
+    if(this.flare&&carry.flare){this.flare.energy=carry.flare.energy;this.flare.focusReady=restore(carry.flare.focus)}
+    if(this.reaper&&carry.reaper){
+      this.reaper.soul=carry.reaper.soul;this.reaper.bloodUntil=restore(carry.reaper.blood);this.reaper.markReadyAt=restore(carry.reaper.mark)
+      this.hunter.reaperBlood=this.reaper.bloodActive(this.elapsed)
+    }
+    if(this.mimic&&carry.mimic){
+      this.mimic.points=carry.mimic.points;this.mimic.used=carry.mimic.used
+      this.mimic.readyAt=restore(carry.mimic.summon);this.mimic.leapReadyAt=restore(carry.mimic.leap)
+    }
+    if(this.tachi&&carry.tachi){this.tachi.ki=carry.tachi.ki;this.tachi.drawReady=restore(carry.tachi.draw);this.tachi.flightReady=restore(carry.tachi.flight)}
+    if(this.sniper&&carry.sniper){
+      this.sniperChamberEmpty=carry.sniper.empty
+      this.sniperRetained=carry.sniper.retained;this.sniperDecayAt=restore(carry.sniper.decay)
+      this.sniperReadyAt=restore(carry.sniper.shot);this.scanReadyAt=restore(carry.sniper.scan)
+    }
+    if(this.naganotama&&carry.tama){
+      this.tamaReadyAt=restore(carry.tama.field);this.tamaSpentUntil=restore(carry.tama.fatigue)
+      this.tamaReady.charge=restore(carry.tama.charge);this.tamaReady.condense=restore(carry.tama.condense)
+    }
+    if(this.prankster&&carry.prankster)this.prankster.readyAt=restore(carry.prankster.plant)
+    // Complete an already paid-for drink/reload in the next fight, not for free during the swap.
+    if(carry.drinkProgress!==undefined){this.setPlayer('drink');this.pt=carry.drinkProgress}
+    else if(this.sniper&&carry.sniper?.reloadProgress!==undefined){this.setPlayer('reload');this.pt=carry.sniper.reloadProgress}
+
+    const valid=(p:Vector3)=>!this.arena.blocksGround(p.x,p.z,.44)&&flatDistance(p,this.m)>=this.bossGroundRadius+.55
+    if(carry.fieldId===this.arena.data.id&&valid(carry.position)){
+      this.p.copy(carry.position)
+      this.playerYaw=carry.yaw
+    }else if(!valid(this.p)){
+      const spawn=this.p.clone(),pick=spawn.clone()
+      outer: for(const radius of [1.5,3,5,8,12]){
+        for(let i=0;i<12;i++){
+          const a=i*Math.PI/6
+          pick.set(spawn.x+Math.sin(a)*radius,0,spawn.z+Math.cos(a)*radius)
+          if(valid(pick)){this.p.copy(pick);break outer}
+        }
+      }
+    }
+    this.p.y=this.arena.height(this.p.x,this.p.z)
+    this.hunter.root.rotation.y=this.playerYaw
+    this.monster.root.updateMatrixWorld(true)
+  }
+
   update(dt: number, input: BattleInput, viewYaw: number) {
     this.controls=input
     if (this.outcome) {
+      this.clearWeather()
       if(this.reaper && this.outcomeTime===0) {
         this.reaper.reset()
         this.hunter.reaperBlood=false
@@ -380,7 +535,7 @@ export class Battle {
       if(this.reaper.mark && !this.activeReaperMark) this.reaper.mark=undefined
       input.updateGestures()
     }
-    this.pt += dt; this.bt += dt
+    this.pt += dt; this.bt += dt*((this.bossState==='windup'||this.bossState==='attack')?this.spaceMoveTempo:1)
     const restrained=this.readPlayerRestraint(input,dt)
     if(restrained)this.flare?.cancelCombo()
     this.flare?.fire.startFrame(this.fx.limit>=16)
@@ -404,7 +559,10 @@ export class Battle {
     this.reverseMovement=Math.max(0,this.reverseMovement-dt)
     this.prankster?.update(this.elapsed,this.reticleTargets)
     if(restrained && this.sniper) { this.rememberSniper(); this.sniperSkillTarget=undefined; this.sniperPending=undefined }
+    const walking=this.weather && this.weatherStatus.canWalk && !restrained
+    if(this.weather) this.weatherWalk.copy(this.p)
     if(!restrained) this.updatePlayer(dt,input,viewYaw)
+    if(this.weather) this.weatherWalk.subVectors(this.p,this.weatherWalk)
     this.updateBoss(dt)
     const spell=this.spellAfterBoss
     this.spellAfterBoss=undefined
@@ -412,7 +570,8 @@ export class Battle {
     if(this.magic && this.flareModel) {
       if(!this.outcome) {
         this.explodeEmber(this.magic)
-        this.magic.tick(dt,this.arena,(volume,damage,label)=>this.strikeWithMagic(volume,damage,label,false),this.elapsed)
+        this.magic.tick(dt,this.arena,(volume,damage,label)=>this.strikeWithMagic(volume,damage,label,false),this.elapsed,
+          this.soloRiskEnabled?soloFocusEnergy(this.soloBodyGap):undefined)
       }
       if(this.outcome) this.magic.stop()
     } else if(this.reaper) this.strikeWithScythe(this.reaper)
@@ -432,6 +591,9 @@ export class Battle {
     else if(this.naganotama) this.updateTamaDamage(dt)
     else if(this.playerState==='skill') this.strikeWithAdvancingSlash()
     else this.strikeMonster()
+    if(this.outcome) this.clearWeather()
+    else this.weather?.step(dt,this.weatherWalk,!!walking && this.weatherStatus.canWalk)
+    if(this.outcome) this.clearWeather()
     if(this.sniper){const target=this.scannedTarget;this.fx.markTarget(target?this.targetingPointFor(target):undefined)}
     if (this.lockedMonster && !this.reticleTargets.includes(this.lockedMonster)) {
       this.lockedMonster = this.closestLockTarget()
@@ -439,10 +601,11 @@ export class Battle {
   }
 
   // Multi-monster hunts share one player controller. Each opponent keeps its own attack clock and HP.
-  stepAsOpponent(host:Battle,dt:number,mayStartAttack:boolean) {
+  stepAsOpponent(host:Battle,dt:number,mayStartAttack:boolean,actorClock?:number) {
     this.playerHost=host
     this.mayStartAttack=mayStartAttack
-    this.elapsed=host.elapsed
+    this.usesOpponentClock=actorClock!==undefined
+    this.elapsed=actorClock??host.elapsed
     if(host.outcome==='failure' && !this.outcome) this.outcome='failure'
     if(this.outcome==='victory') {
       this.outcomeTime+=dt
@@ -461,18 +624,19 @@ export class Battle {
 
   notifyOpponentDodge(direction:Vector3) {
     if(!this.outcome) {
-      if(this.playerHost) this.elapsed=this.playerHost.elapsed
+      if(this.playerHost&&!this.usesOpponentClock) this.elapsed=this.playerHost.elapsed
       this.onDodge(direction)
     }
   }
 
-  hitOpponent(part:MonsterModel['parts'][number], damage:number, magic:boolean, label?:string, precision=false, periodic=false, ranged=false) {
+  hitOpponent(part:MonsterModel['parts'][number], damage:number, magic:boolean, label?:string, precision=false, periodic=false, ranged=false,shotCommitment?:number) {
     if(this.outcome || !this.acceptBossDamage()) return 0
+    const tunedRange=!!this.playerHost?.sequentialOpponentSoloTuning&&ranged
     const dealt=precision
       ? this.applyMonsterHit(part,damage,label,periodic?tama.color:sniper.color,periodic?0:.22,
-        label==='仕切り直し'?sniper.stepDamageCap:label==='見極めショット'?sniper.focusDamage:1000,periodic,ranged)
-      : magic ? this.applyMonsterHit(part,this.magicBossDamage(damage)*this.magicPartBonus(part),label??'エネルギーショット',label?0xff9537:0xffb070,.40)
-      : this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label)
+        label==='仕切り直し'?sniper.stepDamageCap:label==='見極めショット'?sniper.focusDamage:1000,periodic,ranged,shotCommitment)
+      : magic ? this.applyMonsterHit(part,this.magicBossDamage(damage)*this.magicPartBonus(part),label??'エネルギーショット',label?0xff9537:0xffb070,.40,Infinity,false,tunedRange,shotCommitment)
+      : this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),label,undefined,1,Infinity,false,tunedRange,shotCommitment)
     if(this.outcome) this.afterOpponentStep()
     return dealt
   }
@@ -547,21 +711,24 @@ export class Battle {
   protected get staminaRecoveryScale() { return 1 }
   protected get walkingScale() { return 1 }
   protected get attackRecoveryScale() { return 1 }
-  protected get playerJustGuarding() { return this.preciseGuardReady && this.stamina>0 }
+  protected get playerJustGuarding():boolean {
+    return this.playerHost?.sequentialOpponentSoloTuning?this.playerHost.playerJustGuarding:this.preciseGuardReady && this.stamina>0
+  }
   protected onPlayerAttack() {}
   protected readPlayerRestraint(_input:BattleInput,_dt:number) { return false }
-  protected holdPlayerRestraint(dt:number) {
-    this.guard=false; this.missJustGuard()
+  protected holdPlayerRestraint(dt:number,allowGuard=false) {
+    this.guard=allowGuard && this.stamina>0; this.missJustGuard()
     this.windPushDistance=0; this.shove.set(0,0,0)
     this.setPlayer('hit'); this.playerHitDuration=.12; this.chargeValue=0
     if(this.naganotama)this.hunter.poseNaganotama(dt,'hurt',0,0)
     else if(this.flareModel)this.flareModel.pose('Hit',dt,.52)
-    else this.hunter.pose('hit',.52,dt,0,0)
+    else this.hunter.pose(this.guard?'guard':'hit',.52,dt,0,0)
   }
+  protected releasePlayerRestraint() { if(this.playerState==='hit')this.setPlayer('free') }
   protected get preciseGuardReady() { return this.guarding && this.elapsed<=this.justGuardUntil+1e-9 }
   protected get playerHitImmune() { return this.immune>0 || this.playerState==='down' || this.playerState==='rise' }
   protected bossPartEnabled(_part:MonsterModel['parts'][number]) { return true }
-  protected strikeRangedObstacle(_a:Vector3,_b:Vector3,_damage:number) { return false }
+  protected strikeRangedObstacle(a:Vector3,b:Vector3,damage:number) { return this.weather?.shoot?.(a,b,damage)??false }
   protected rangedBossDamage(damage:number,_ranged:boolean) { return damage }
   protected get movementPenalty() { return 1 }
   protected get extraAttackTarget(): Vector3 | undefined { return undefined }
@@ -621,6 +788,7 @@ export class Battle {
   get cameraFlightHeight() { return 0 }
   protected get bossGroundRadius() { return this.monster.data.radius }
   protected get guarding() { return this.playerHost?.guard??this.guard }
+  protected get soloImpactTuningId() { return this.monster.data.id }
   protected get attackDamageMultiplier() { return this.monster.data.power*(this.rage?1.1:1) }
 
   private setPlayer(state: FighterState) {
@@ -682,12 +850,22 @@ export class Battle {
     if (state==='hit') this.playerHitDuration=.42
     this.pt=0
   }
-  protected setBoss(state: BossState) { this.bossState=state; this.bt=0 }
+  protected setBoss(state: BossState) { this.bossState=state; this.bt=0; this.terrainRushStopped=false }
   private useStamina(cost: number) {
     if (this.stamina < cost) return false
     this.stamina -= cost; this.staminaDelay = staminaRecovery.delay; return true
   }
   protected moveEntity(pos: Vector3, motion: Vector3, speed: number, radius: number, target: Vector3, targetRadius: number) {
+    if(this.weather?.walkScale&&pos===this.p&&this.weatherStatus.canWalk)speed*=this.weather.walkScale(pos)
+    if(this.weather?.solid){
+      this.terrainTarget??=new Vector3()
+      this.terrainTarget.copy(pos).addScaledVector(motion,speed)
+      const actor=pos===this.p?'player':this.bossState==='attack'&&this.attack?.id==='rush'?'rush':'monster'
+      if(this.weather.solid(pos,this.terrainTarget,radius,actor)){
+        if(actor==='rush')this.terrainRushStopped=true
+        return
+      }
+    }
     pos.addScaledVector(motion,speed)
     this.arena.resolve(pos,radius)
     if(targetRadius===0) return
@@ -1096,8 +1274,14 @@ export class Battle {
         const travel=clamp(this.pt/.4,0,1)
         const previous=clamp((this.pt-dt)/.4,0,1)
         const ease=(t:number)=>1-(1-t)**2
-        this.moveEntity(this.p,this.shove,this.windPushDistance*(ease(travel)-ease(previous)),.44,this.m,this.bossGroundRadius)
-        if(travel===1) this.windPushDistance=0
+        const distance=this.windPushDistance*(ease(travel)-ease(previous))
+        const steps=this.obstacleSafeWindPush?Math.max(1,Math.ceil(distance/.18)):1
+        const stride=distance/steps
+        for(let i=0;i<steps;i++){
+          if(this.obstacleSafeWindPush&&this.arena.blocksGround(this.p.x+this.shove.x*stride,this.p.z+this.shove.z*stride,.44))break
+          this.moveEntity(this.p,this.shove,stride,.44,this.m,this.bossGroundRadius)
+        }
+        if(travel===1){this.windPushDistance=0;this.obstacleSafeWindPush=false}
       } else if (pose!=='rise' && this.pt<.24) this.moveEntity(this.p,this.shove,(pose==='down'?5:3)*dt,.44,this.m,this.bossGroundRadius)
       if (phase>=1) this.setPlayer(pose==='down'?'rise':'free')
     }
@@ -1315,7 +1499,7 @@ export class Battle {
     this.skillTargets.add(target)
     if(!this.acceptsFirecracker(target)) return
     const fromBehind=Math.abs(wrap(yawTo(target.root.position,this.p)-target.root.rotation.y))>2.04
-    prankster.plant(target,this.hitPoint.copy(this.p).setY(part.center.y),this.elapsed,fromBehind)
+    prankster.plant(target,this.hitPoint.copy(this.p).setY(part.center.y),this.elapsed,fromBehind,this.soloRiskEnabled&&target===this.soloRiskTarget)
     prankster.forget()
     prankster.plantUntil=this.elapsed+this.activeSkill.duration-this.pt+pranksterFollowupGrace
     this.fx.trickDust(prankster.marker.getWorldPosition(this.hitPoint),0xffd173,1.5)
@@ -1586,6 +1770,7 @@ export class Battle {
 
   private tamaStrike(volume:HitVolume,damage:number,label:string,color:number,periodic=false,center?:Vector3,radius=0,only?:MonsterModel,onHit?:(target:MonsterModel,p:Vector3)=>void){
     if(this.outcome) return
+    if(label==='眼鏡光線')this.weather?.normalStrike?.(volume)
     const hits=this.tamaFieldHits
     hits.clear()
     // A multi-hunt removes defeated targets from its live list inside hitOpponent.
@@ -1723,9 +1908,10 @@ export class Battle {
       t.targets.add(this.monster)
       dealt=this.applyMonsterHit(part,Math.round(damage*part.config.multiplier),move.label,0xff86c9)
     }
+    if(action.startsWith('Slash'))this.weather?.normalStrike?.(volume)
     this.strikeSecondary(damage,volume,true,t.targets,move.label,{onDamage:(_enemy,_position,amount)=>{dealt+=amount}})
     if(dealt>0){
-      if(!t.paid){t.paid=true;t.gain(move.gain)}
+      if(!t.paid){t.paid=true;t.gain(this.soloRiskEnabled&&action==='Retreat'?soloRiskUtility.tachiRetreatKi:move.gain)}
       if(action.startsWith('Slash'))t.metrics.normalDamage+=dealt
       else t.metrics.specialDamage+=dealt
     }
@@ -1742,9 +1928,10 @@ export class Battle {
     this.fx.sound('sniper-scan',this.p,.58)
     if(this.sniperAction!=='observe') this.fx.ring(this.targetingPointFor(this.sniperSkillTarget),1.85,.25,sniperSkills[this.sniperAction].duration,sniper.color)
   }
-  private markScanned(target:MonsterModel) {
+  private markScanned(target:MonsterModel,route:ScanRoute='observe') {
     if(this.outcome || !this.reticleTargets.includes(target)) return
-    this.scanMonster=target; this.scanUntil=this.elapsed+analysis.duration
+    const duration=this.soloRiskEnabled&&target===this.soloRiskTarget?soloScanSeconds(route,this.soloBodyGap,analysis.duration):analysis.duration
+    this.scanMonster=target; this.scanUntil=this.elapsed+duration
     const at=this.targetingPointFor(target)
     this.fx.ring(at,.15,1.55,.32,sniper.color);this.fx.burst(at,sniper.color,false,.15)
     this.fx.sound('magic-shot',at,.31)
@@ -1814,7 +2001,7 @@ export class Battle {
         if(action==='observe' || action==='recoil') {
           this.onPlayerAttack()
           this.resolveSniperShot(target,0,true,false,action)
-        } else if(!move.travel) this.markScanned(target)
+        } else if(action==='scan'||action==='evadeScan') this.markScanned(target,action)
       }
     }
     if(this.pt+1e-9>=move.duration) {
@@ -1834,6 +2021,7 @@ export class Battle {
     const hit=quick || charge>=1 || Math.random()<chance
     const end=this.sniperEnd.copy(aim)
     if(!hit) end.addScaledVector(forward(this.playerYaw+Math.PI*.5,this.delta),3.1).y+=1.1
+    if(quick&&!extra&&!step)this.weather?.normalShot?.(start,end)
     const blocked=extra?this.arena.shotFraction(start,end):1
     if(blocked<1)end.lerp(start,1-blocked)
     const color=extra==='observe'?0xc8a0ff:sniper.color
@@ -1852,13 +2040,15 @@ export class Battle {
     const volume:HitVolume=(center,radius)=>center.distanceToSquared(aim)/Math.max(.05,radius)**2
     const part=this.findStrike(target,volume)
     if(!part || !this.acceptsFirecracker(target)) return
+    // Quick follow-ups, partial charges and retreat shots do not earn full aim commitment.
+    const commitment=extra||quick?0:step?.10:.43*clamp((charge-.50)/.50,0,1)
     if(target===this.monster && this.usesPrimaryHurtbox) {
-      const dealt=this.applyMonsterHit(part,scaled,label,color,.22,step?sniper.stepDamageCap:quick?1000:sniper.focusDamage,false,true)
+      const dealt=this.applyMonsterHit(part,scaled,label,color,.22,step?sniper.stepDamageCap:quick?1000:sniper.focusDamage,false,true,commitment)
       if(extra==='observe' && dealt>0)this.markScanned(target)
     } else {
       const multi=!this.usesPrimaryHurtbox
       this.strikeSecondary(multi?scaled:scaled/part.config.multiplier,volume,true,new Set(),label,
-        {target,precision:multi,onDamage:(enemy,_p,value)=>{if(extra==='observe' && enemy===target && value>0)this.markScanned(target)}})
+        {target,precision:multi,ranged:this.sequentialOpponentSoloTuning,shotCommitment:commitment,onDamage:(enemy,_p,value)=>{if(extra==='observe' && enemy===target && value>0)this.markScanned(target)}})
     }
   }
 
@@ -1885,8 +2075,10 @@ export class Battle {
     const damage=strike.damage*this.power*(this.charged || close ? 1 : this.combo===2 ? .70 : .82)*pelletDamageScale
     const mark=prankster.mark?.target===target?prankster.mark:undefined
     const label=mark ? full?'爆竹大爆発':'爆竹起爆' : this.charged?'デカ玉撃ち':'パチンコ'
-    const total=damage+(mark ? mark.power*(full?firecrackerDamage.full:firecrackerDamage.normal) : 0)
+    const total=damage+(mark?this.pranksterBlast(mark.power,full,target):0)
     this.fx.pellet(start,part?.center??end,this.charged)
+    if(!this.charged)this.weather?.normalShot?.(start,part?.center??end)
+    if(this.weather?.shoot?.(start,part?.center??end,damage))return
     if(extraTarget && this.strikeSecondary(damage,volume)) return
     if(!target) {
       this.strikeSecondary(total,volume)
@@ -1953,13 +2145,18 @@ export class Battle {
         if(action==='spread' && hits>=3) continue
         const mark=kit.mark?.target===target?kit.mark:undefined
         kit.hitTargets.clear()
-        this.hitTarget(target,volume,shot.damage+(mark?mark.power*firecrackerDamage.normal:0),
+        this.hitTarget(target,volume,shot.damage+(mark?this.pranksterBlast(mark.power,false,target):0),
           shot.label,kit.hitTargets,(_model,position)=>{
             kit.hitCounts.set(target,hits+1)
             if(mark) this.popFirecracker(kit,position,false)
           })
       }
     }
+  }
+
+  private pranksterBlast(power:number,full:boolean,target?:MonsterModel) {
+    const bonus=this.soloRiskEnabled&&target===this.soloRiskTarget?soloFirecrackerBonus(this.soloBodyGap):1
+    return power*(full?firecrackerDamage.full:firecrackerDamage.normal)*bonus
   }
 
   private popFirecracker(kit:PranksterCombat,position:Vector3,full:boolean) {
@@ -1973,7 +2170,7 @@ export class Battle {
 
   private hitTarget(target:MonsterModel,volume:HitVolume,damage:number,label:string,targets:Set<object>,onDamage:SecondaryStrike['onDamage'],color=0xffaf58) {
     if(target!==this.monster || !this.usesPrimaryHurtbox) {
-      this.strikeSecondary(damage,volume,true,targets,label,{target,onDamage})
+      this.strikeSecondary(damage,volume,true,targets,label,{target,ranged:this.sequentialOpponentSoloTuning,onDamage})
       return
     }
     const part=this.findStrike(target,volume)
@@ -2164,7 +2361,8 @@ export class Battle {
       this.skillTargets.clear()
       this.hitTarget(shot.target,volume,burstDamage,'メガネ様・'+label,this.skillTargets,(target,_point,dealt)=>{
         if(shot.color==='green') {
-          const restore=Math.min(this.weapon.hp-this.hp,meganeHealing.max,Math.round(dealt*meganeHealing.fraction))
+          const cap=this.soloRiskEnabled&&target===this.soloRiskTarget?mimicHealRiskCap(this.soloBodyGap):meganeHealing.max
+          const restore=Math.min(this.weapon.hp-this.hp,cap,Math.round(dealt*meganeHealing.fraction))
           if(restore>0) {
             if(!this.controls?.legacyMimic)this.fx.mote(position,this.hunter.mimic?.mouth.getWorldPosition(mimic.mouth)??this.p,megane.green.color,.24,2.3)
             this.hp+=restore
@@ -2199,6 +2397,7 @@ export class Battle {
     const damage=this.strike.damage*this.power
     const label=this.charged?'大噛みつき':'噛みつき'
     this.skillTargets.clear()
+    if(!this.charged)this.weather?.normalStrike?.(volume)
     if(this.strikeSecondary(damage,volume,false,this.skillTargets,label)) {
       this.confirmBite(mimic)
       this.struck=true
@@ -2255,10 +2454,12 @@ export class Battle {
     const blocked=spell && best && !this.acceptBossDamage()
     let enemyDamage=0,contact=false
     // A pillar or shield can absorb the projectile without removing monster HP.
-    const receipt:SecondaryStrike|undefined=area?undefined:{
-      onContact:()=>{contact=true},
+    const ranged=this.sequentialOpponentSoloTuning&&!!this.flare
+    const receipt:SecondaryStrike|undefined=area&&!ranged?undefined:{
+      ranged,onContact:()=>{contact=true},
       onDamage:(_target,_p,amount)=>{contact=true;enemyDamage+=amount},
     }
+    if(!spell&&!area)this.weather?.normalStrike?.(volume)
     const secondary=this.strikeSecondary(damage,volume,area,undefined,spell,receipt)
     if(!area && (contact || secondary)) return enemyDamage
     if(!best) return secondary || -1
@@ -2453,6 +2654,7 @@ export class Battle {
     const best=canHitPrimary?this.findStrike(this.monster,volume):undefined
     if(best) reaper.targets.add(this.monster)
     const accepted=best && this.acceptBossDamage()
+    if(reapCombo.includes(strike))this.weather?.normalStrike?.(volume)
     const secondary=this.strikeSecondary(damage,volume,true,reaper.targets,strike.label,{target,onDamage})
     const color=strike.color ?? (isMarkCut(strike) || harvest ? 0xe48cff : 0xf38ba6)
     const primary=best && accepted && !this.outcome
@@ -2460,7 +2662,9 @@ export class Battle {
       : 0
     if(best && primary>0) onDamage(this.monster,best.center)
     if(primary+secondary<=0) return
-    const restored=Math.min(this.weapon.hp-this.hp,this.weapon.hp*(reaper.onDamage()+markHeal))
+    const heal=reaper.onDamage()
+    const siphon=this.soloRiskEnabled&&strike===soulSiphon&&heal>0?soloRiskUtility.siphonHeal:heal
+    const restored=Math.min(this.weapon.hp-this.hp,this.weapon.hp*(siphon+markHeal))
     if(restored>0) {
       this.hp+=restored
       this.fx.heal(this.p,Math.round(restored*10)/10)
@@ -2531,6 +2735,7 @@ export class Battle {
   private strikeMonster() {
     const s=this.strike
     if (this.outcome || this.playerState!=='swing' || this.struck || this.pt<s.windup || this.pt>s.windup+s.active) return
+    if(!this.charged&&!this.sword.pose)this.weather?.normalStrike?.(this.terrainMeleeVolume)
     if (this.strikeSecondary(s.damage*this.power,undefined,false,undefined,this.sword.pose?swordNames[this.sword.pose]:undefined)) { this.struck=true; return }
     const best=this.usesPrimaryHurtbox?this.findStrike(this.monster):undefined
     if (!best) return
@@ -2540,14 +2745,47 @@ export class Battle {
     this.applyMonsterHit(best,damage,this.sword.pose?swordNames[this.sword.pose]:undefined)
   }
 
-  protected applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1,maxDamage=Infinity,periodic=false,ranged=false) {
+  // Legacy multi-target wrappers stay opt-out. A host running just one target at
+  // a time may opt in without replacing its native player controller.
+  protected get sequentialOpponentSoloTuning() { return false }
+  protected get soloRiskTarget() { return this.monster }
+  private get soloRiskEnabled() { return (this.monster.data.soloImpactTuned===true||this.sequentialOpponentSoloTuning)&&!this.playerHost }
+  private get soloBodyGap() {
+    const target=this.soloRiskTarget
+    return Math.max(0,flatDistance(this.p,target.root.position)-target.data.radius)
+  }
+  private get tamaGuardRouteDuration() { return this.soloRiskEnabled?soloRiskUtility.tamaGuardRoute:.80 }
+
+  private soloOffenseFactor(name:string,ranged:boolean,shotCommitment?:number) {
+    const hunter=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':
+      this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const gap=this.soloBodyGap
+    const localRush=name==='残火跳び'||name==='交差残火'
+    const commitment=shotCommitment??(hunter==='flare'&&/^フレア[ⅠⅡⅢ]$/.test(name)?.45:
+      hunter==='prankster'&&(name==='爆竹起爆'||name==='爆竹大爆発')?.58:
+      hunter==='prankster'&&name==='デカ玉撃ち'?.24:
+      hunter==='naganotama'&&name==='劇毒大凝縮'?.55:0)
+    if(!ranged){
+      const charge=this.charged&&this.power>1&&(hunter==='greatsword'||(hunter==='mimic'&&name==='大噛みつき'))?this.chargeValue:undefined
+      const scale=soloContactRisk(hunter,name,charge)
+      if(scale!==undefined)return scale
+    }
+    const scale=soloPlayerOffense(hunter,gap,ranged&&!localRush,commitment)
+    return hunter==='naganotama'?scale*soloTamaRisk(name,gap):scale*soloShotRisk(hunter,name,gap,commitment)
+  }
+
+  protected applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1,maxDamage=Infinity,periodic=false,ranged=false,shotCommitment?:number) {
     const scale=this.playerHost?.opponentDamageScale??1
-    const adjusted=this.bossPartDamage(best,this.rangedBossDamage(damage,ranged))
-    damage=this.finalBossDamage(best,this.preserveBossHealth(Math.min(maxDamage,scale===1?adjusted:Math.round(adjusted*scale))))
+    const adjusted=this.bossPartDamage(best,this.rangedBossDamage(Math.round(damage*(this.weather?.spaceHunterPower??1)),ranged))
+    const stock=scale===1?adjusted:Math.round(adjusted*scale)
+    const riskHost=this.playerHost?.sequentialOpponentSoloTuning?this.playerHost:this
+    const factor=riskHost.soloRiskEnabled&&name!=='分身討伐'&&name!=='結晶破壊'
+      ? riskHost.soloOffenseFactor(name,ranged,shotCommitment) : 1
+    damage=this.finalBossDamage(best,this.preserveBossHealth(Math.min(maxDamage,factor===1?stock:Math.round(stock*factor))))
     if(damage<=0) return 0
     const dealt=Math.min(this.bossHp,damage)
     this.bossHp=Math.max(0,this.bossHp-damage)
-    const stagger=damage*best.config.stagger*staggerScale
+    const stagger=(factor===1?damage:Math.min(damage,stock,maxDamage))*best.config.stagger*staggerScale
     this.poise+=stagger
     if (best.config.bone===this.monster.data.rig?.leftLeg || best.config.bone===this.monster.data.rig?.rightLeg) this.legDamage+=stagger
     if(periodic) this.fx.damageTick(best.center,damage,name)
@@ -2572,13 +2810,17 @@ export class Battle {
   }
 
   protected get opponentDamageScale() { return 1 }
-  protected get opponentThreatScale() { return 1 }
+  protected opponentThreatScale(_opponent:Battle):number { return 1 }
   protected finalBossDamage(_part:MonsterModel['parts'][number],damage:number) { return damage }
   protected preserveBossHealth(damage:number) { return damage }
   protected magicBossDamage(damage:number) { return damage }
   protected bossPartDamage(_part:MonsterModel['parts'][number],damage:number) { return damage }
   protected onBossHit(_magic:boolean,_damage:number,_part:MonsterModel['parts'][number]) {}
-  protected strikeSecondary(_damage:number,_volume?:HitVolume,_area=false,_hitTargets?: Set<object>,_spell?:string,_context?:SecondaryStrike) { return 0 }
+  protected strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,_context?:SecondaryStrike) {
+    if(!this.weather?.strike)return 0
+    return this.weather.strike(damage,volume??this.terrainMeleeVolume,hitTargets,area)
+  }
+  private readonly terrainMeleeVolume:HitVolume=(center,radius)=>this.bladeGrazeScore(center,radius,.18)
   protected acceptBossDamage() { return true }
 
   protected findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=this.bladeStrikeDistance) {
@@ -2610,6 +2852,7 @@ export class Battle {
   protected canInterruptBoss() { return true }
 
   private beginAttack(attack: Attack) {
+    this.spaceMoveTempo=this.weather?.spaceAttackTempo??1
     this.attack=attack; this.lastAttack=attack.id
     this.cooldowns[attack.id]=attack.cooldown
     this.attackHit=this.attackLocked=false
@@ -2619,6 +2862,7 @@ export class Battle {
     if(attack.voice) this.fx.sound(attack.voice,this.m)
   }
   private chooseAttack(dist: number, offset: number) {
+    if(this.weather?.spaceBreather?.())return undefined
     const r=this.rage, a=this.monster.data.attacks!
     const ready=(id: AttackId) => this.cooldowns[id]<=0 && this.monster.data.ai.enabledAttacks.includes(id)
     const firstRageAttack=r && this.rageSequence===0
@@ -2661,6 +2905,14 @@ export class Battle {
       case 'turn':
       case 'approach': {
         this.callout=''
+        const returnPoint=this.weather?.bossDestination?.(this.m,data.radius)
+        if(returnPoint){
+          const aim=yawTo(this.m,returnPoint), delta=wrap(aim-this.bossYaw)
+          this.bossYaw+=clamp(delta,-data.ai.turnSpeed*dt,data.ai.turnSpeed*dt)
+          this.moveEntity(this.m,forward(aim,this.delta),data.speed*dt,data.radius,this.p,.44)
+          this.monster.animate('walk',dt)
+          break
+        }
         const next=this.mayStartAttack?this.chooseAttack(dist,offset):undefined
         if (next) { this.beginAttack(next); break }
         turn(data.ai.turnSpeed*tempo)
@@ -2737,10 +2989,11 @@ export class Battle {
         dangerous=t>=.22 && flatDistance(p,m)<=range && Math.abs(wrap(yawTo(m,p)-this.bossYaw))<1.51
         break
       case 'rush':
-        this.moveEntity(m,this.attackAim,14*dt*tempo,this.monster.data.radius,p,.44)
-        this.monster.animate('rush',dt)
+        if(!this.terrainRushStopped)this.moveEntity(m,this.attackAim,14*dt*tempo,this.monster.data.radius,p,.44)
+        if(this.outcome)return
+        this.monster.animate(this.terrainRushStopped?'idle':'rush',dt)
         if(t>.045 && first()) this.fx.sound('beast-rush',m)
-        dangerous=t>.045 && flatDistance(p,m)<=range && Math.abs(wrap(yawTo(m,p)-this.bossYaw))<1.18
+        dangerous=!this.terrainRushStopped && t>.045 && flatDistance(p,m)<=range && Math.abs(wrap(yawTo(m,p)-this.bossYaw))<1.18
         break
       case 'spin':
         this.monster.animate('spin',dt,t)
@@ -2802,7 +3055,7 @@ export class Battle {
   }
 
   protected pushPlayerByWind(source:Vector3,distance:number,shareWithHost=false) {
-    if(shareWithHost&&this.playerHost) {
+    if(this.playerHost&&(shareWithHost||this.playerHost.sequentialOpponentSoloTuning)) {
       if(!this.playerHost.outcome)this.playerHost.pushPlayerByWind(source,distance)
       return
     }
@@ -2811,7 +3064,25 @@ export class Battle {
     this.setPlayer('hit')
     forward(yawTo(source,this.p),this.shove)
     this.windPushDistance=distance
+    this.obstacleSafeWindPush=false
     this.fx.sound('air-pressure',this.p)
+  }
+
+  /** A pressure impulse, not damage: normal guards and dodge frames cannot stop it. */
+  protected wingPressure(source:Vector3,distance:number):'precise'|'push'|'none' {
+    if(this.playerHost?.sequentialOpponentSoloTuning)return this.playerHost.wingPressure(source,distance)
+    if(this.outcome || this.playerState==='down' || this.playerState==='rise')return 'none'
+    if(this.playerJustGuarding &&
+      this.resolvePlayerDamage({damage:0,knockdown:false,nonDamaging:true,guardDamage:0,foresight:false},
+        source,1,1,'ignore-hit-immunity','翼風圧')==='guarded')return 'precise'
+    this.guard=false
+    this.missJustGuard()
+    this.controls?.clearCombatBuffer()
+    this.setPlayer('hit')
+    forward(yawTo(source,this.p),this.shove)
+    this.windPushDistance=distance
+    this.obstacleSafeWindPush=true
+    return 'push'
   }
 
   protected damagePlayer(...args: Parameters<Battle['resolvePlayerDamage']>): boolean {
@@ -2819,16 +3090,20 @@ export class Battle {
   }
 
   protected resolvePlayerDamage(
-    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number; guardDamage?: number; unblockable?: boolean; nonDamaging?: boolean; foresight?: boolean; fixedImpact?: boolean }, source: Vector3,
+    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number; guardDamage?: number; unblockable?: boolean; nonDamaging?: boolean; foresight?: boolean; fixedImpact?: boolean; ignoreDodge?:boolean; soloImpact?: SoloImpactTier }, source: Vector3,
     multiplier = this.attackDamageMultiplier, damageScale = 1,
     guardEffect?: { push: number } | 'ignore-hit-immunity' | 'status-expiry',
     sourceLabel = '',
+    weatherMajor = this.weatherStatus.major,
+    soloAttacker?:Battle,
   ):false | 'guarded' | 'hit' | 'parried' {
-    if(this.playerHost) return !this.playerHost.outcome && this.playerHost.resolvePlayerDamage(a,source,multiplier*this.playerHost.opponentThreatScale,damageScale,guardEffect,sourceLabel)
+    if(this.playerHost) return !this.playerHost.outcome && this.playerHost.resolvePlayerDamage(a,source,multiplier*this.playerHost.opponentThreatScale(this),damageScale,guardEffect,sourceLabel,weatherMajor,this.playerHost.sequentialOpponentSoloTuning?this:undefined)
     const ignoreHitImmunity=guardEffect==='ignore-hit-immunity'
     const statusExpiry=guardEffect==='status-expiry'
+    if(this.weather && !statusExpiry && !a.fixedImpact && !a.unblockable && !a.nonDamaging && !weatherMajor)
+      multiplier *= this.weather.monsterMultiplier
     const guardResponse=typeof guardEffect==='object'?guardEffect:undefined
-    if(!statusExpiry && this.dodgeInvulnerable) {
+    if(!statusExpiry && !a.ignoreDodge && this.dodgeInvulnerable) {
       if(this.prankster && !this.perfectDodgeAwarded && this.pt<=.115) {
         this.perfectDodgeAwarded=true
         this.immune=Math.max(this.immune,.25)
@@ -2843,7 +3118,7 @@ export class Battle {
     }
     if(!statusExpiry && !ignoreHitImmunity && (this.immune>0 || this.playerState==='rise' || this.playerState==='down')) return false
     if(this.tachi?.action==='Read' && this.pt<.26 && !statusExpiry && a.foresight!==false){
-      this.skillReadyAt=this.elapsed+2;this.tachi.gain(30);this.tachi.metrics.counters++
+      this.skillReadyAt=this.elapsed+(this.soloRiskEnabled?soloRiskUtility.tachiReadSuccessCooldown:2);this.tachi.gain(30);this.tachi.metrics.counters++
       this.tachi.voice('counter')
       const aim=flatDistance(this.p,source)>.05?yawTo(this.p,source):this.playerYaw
       this.beginTachi('Riposte',aim)
@@ -2867,9 +3142,14 @@ export class Battle {
       this.guardRecoveryUntil=this.elapsed+this.staminaDelay+staminaRecovery.guardDuration
       guardBreak=this.stamina===0
     }
-    const impactDamage=Math.max(1,Math.round(a.damage*multiplier*(this.prankster && !guarded && !a.fixedImpact ? 1.15 : 1)))*damageScale
+    const vulnerability=this.prankster && !guarded && !a.fixedImpact && !statusExpiry ? 1.15 : 1
+    const attacker=soloAttacker??this
+    const tuned=attacker.monster.data.soloImpactTuned && !a.nonDamaging && !weatherMajor && (!statusExpiry||a.soloImpact)
+      ? tuneSoloImpact(attacker.soloImpactTuningId,this.weapon.hp,a.damage,statusExpiry?a.damage:a.damage*multiplier*damageScale,vulnerability,a.soloImpact)
+      : undefined
+    const impactDamage=tuned??Math.max(1,Math.round(a.damage*multiplier*vulnerability))*damageScale
     const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
-    const damage=statusExpiry?a.damage:a.nonDamaging?0:precise?Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
+    const damage=statusExpiry?tuned??a.damage:a.nonDamaging?0:precise?Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     if(this.isGreatsword && !guarded && damage>0) {
       this.controls?.clearCombatBuffer()
       this.sword.origin=undefined
@@ -2893,7 +3173,7 @@ export class Battle {
       }
     }
     if(this.naganotama){
-      if(precise && !guardBreak)this.tamaGuardUntil=this.elapsed+.80
+      if(precise && !guardBreak)this.tamaGuardUntil=this.elapsed+this.tamaGuardRouteDuration
       if(!guarded && damage>0)this.tamaQueue=undefined
     }
     if(damage>0 && this.sniper && !guarded && a.lightReaction?.stun===0) {
@@ -2928,6 +3208,7 @@ export class Battle {
     if(this.hp<=0) { this.outcome='failure'; this.callout='力尽きた' }
     else if(counter) {
       const riposte=this.sword.pose==='parry'?'parryHit':'counterHit'
+      if(this.soloRiskEnabled)this.sword.counterReady=Math.min(this.sword.counterReady,this.elapsed+soloRiskUtility.swordCounterSuccessCooldown)
       this.playerYaw=toward
       this.swordSlash(riposte)
       this.fx.ring(this.p,.25,1.45,.22,0xffde91)

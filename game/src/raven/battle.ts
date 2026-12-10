@@ -5,6 +5,7 @@ import { clamp, flatDistance, forward, pointSegmentSquared, wrap, yawTo } from '
 import { attacks, baseDamage, circle, decisionDelay, feather, laser, normalWeights, isRavenEmperor, mr4RavenDamage, mr4RavenEmperor, type RavenContact, rageDuration, ragePower, type NormalAttack, type RavenAttack } from './config'
 import { ravenVoiceDuration, ravenVoices } from './voice'
 import { RavenVisuals } from './visuals'
+import { RavenArticulation, RavenTrialVisual, arrangeEyes, ravenPriority, reverberation, riposte, type Read } from './trial'
 
 const markInterval=.55
 const markFuse=.9
@@ -16,6 +17,37 @@ const ultimateHp=.60
 
 export class RavenBattle extends Battle {
   readonly visuals=new RavenVisuals(this.arena.height)
+  readonly trialVisual?:RavenTrialVisual
+  private readonly articulation?:RavenArticulation
+  private trialMove?:'stomp'|'counter'
+  private trialPhase:'tell'|'window'|'release'|'recovery'='tell'
+  private readonly eyeAnchor=new Vector3()
+  private readonly eyeRanges=Array<number>(8).fill(18)
+  private eyeCount=0
+  private eyePaired=false
+  private stunUntil=0
+  private wasRestrained=false
+  private nextStomp=10
+  private nextCounter=8
+  private lastStomp=0
+  private lastCounter=0
+  private directHitAt=-10
+  private readonly read:Read={radial:0,lateral:0,retreat:0,direction:0,offense:0}
+  private readonly observedPosition=new Vector3()
+  private readonly boltOrigin=new Vector3()
+  private readonly boltPoint=new Vector3()
+  private readonly boltPrevious=new Vector3()
+  private readonly boltEnd=new Vector3()
+  private readonly shotDirection=new Vector3()
+  private follow:'laser'|'feathers'='laser'
+  private followYaw=0
+  private boltYaw=0
+  private boltLength=0
+  private boltLive=false
+  private riposteLanded=false
+  private hitStomp=false
+  private lastTrialRecovery=0
+  private tellSparksAt=0
   private current?: RavenAttack
   private last?: NormalAttack
   private streak=0
@@ -47,6 +79,16 @@ export class RavenBattle extends Battle {
   private openingTime=0
   private openingSpoken=false
   private heavyVoiceReady=0
+  constructor(monster:Battle['monster'],hunter:Battle['hunter'],arena:Battle['field'],
+    fx:ConstructorParameters<typeof Battle>[3],weapon:ConstructorParameters<typeof Battle>[4],readonly counterplayTrial=false) {
+    super(monster,hunter,arena,fx,weapon)
+    if(counterplayTrial) {
+      this.trialVisual=new RavenTrialVisual()
+      this.articulation=new RavenArticulation(this.monster.root)
+      this.visuals.root.add(this.trialVisual.root)
+      this.reset()
+    }
+  }
   private get variant() { return isRavenEmperor(this.monster.data)?'emperor':'normal' }
   private get voices() { return ravenVoices[this.variant] }
   override get defeatDuration() { return ravenVoiceDuration[this.variant].defeat }
@@ -69,6 +111,15 @@ export class RavenBattle extends Battle {
     this.openingTime=this.heavyVoiceReady=0
     this.openingSpoken=false
     this.readyAt?.clear()
+    if(this.read) {
+      this.trialMove=undefined;this.trialPhase='tell';this.stunUntil=0;this.wasRestrained=false
+      this.eyeCount=0;this.eyePaired=false;this.nextStomp=10;this.nextCounter=8
+      this.lastCounter=this.lastStomp=this.lastTrialRecovery=0;this.directHitAt=-10
+      this.read.radial=this.read.lateral=this.read.retreat=this.read.direction=this.read.offense=0
+      this.observedPosition.copy(this.p)
+      this.eyeAnchor.set(0,0,0);this.boltLive=false
+      this.trialVisual?.reset();this.articulation?.clear()
+    }
     this.visuals?.clear()
     this.monster.setEyeGlow(0,false)
   }
@@ -81,27 +132,33 @@ export class RavenBattle extends Battle {
   protected override afterOpponentStep() {
     if(this.outcome && !this.terminated) {
       this.terminated=true
-      this.current=undefined
+      this.current=this.trialMove=undefined
+      this.stunUntil=0;this.wasRestrained=false;this.boltLive=false
+      this.articulation?.clear();this.trialVisual?.reset()
       this.visuals.clear()
       this.monster.setEyeGlow(this.rage ? .53 : 0,false)
     } else if(!this.outcome) this.visuals.syncFeathers()
   }
 
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number) {
-    if(this.monster.data.id!==mr4RavenEmperor.id)return damage
+    const punish=this.trialMove==='counter'&&this.trialPhase==='recovery'&&!this.boltLive&&_part.config.bone==='Wing'?1.2:1
+    if(this.monster.data.id!==mr4RavenEmperor.id)return Math.round(damage*punish)
     const scale=this.tachi ? .97 : this.naganotama ? .68 : this.sniper ? 1.07 : this.mimic ? 1.12 :
       this.prankster ? 1.10 : this.reaper ? 1.14 : this.flare ? 1.05 : .86
-    return Math.round(damage*scale)
+    return Math.round(damage*scale*punish)
   }
 
   protected override canInterruptBoss() {
-    return this.openingSpoken && this.openingTime>=ravenVoiceDuration[this.variant].intro && !this.current && this.bossState!=='rage' && this.bossState!=='recovery'
+    return this.openingSpoken && this.openingTime>=ravenVoiceDuration[this.variant].intro && !this.current && !this.trialMove && this.bossState!=='rage' && this.bossState!=='recovery'
   }
 
   protected override updateBoss(dt:number) {
+    this.articulation?.clear()
+    if(this.counterplayTrial) this.observe(dt)
     this.playerFlat.set(this.p.x,0,this.p.z)
     this.updateObjects(dt)
     if(this.outcome) return
+    this.trialVisual?.step(dt,this.arena)
     const opening=ravenVoiceDuration[this.variant].intro
     if(this.openingTime<opening) {
       if(!this.openingSpoken) {
@@ -113,6 +170,7 @@ export class RavenBattle extends Battle {
       return
     }
     if(this.rage) this.visuals.rage(this.m,this.bossYaw,this.elapsed)
+    if(this.trialMove) {this.runTrial(dt);return}
     if(this.current) {
       this.runAttack(this.current,dt)
       return
@@ -148,6 +206,7 @@ export class RavenBattle extends Battle {
     const yaw=yawTo(this.m,this.p)
     const angle=wrap(yaw-this.bossYaw)
     this.rearTime=Math.abs(angle)>Math.PI*.58 ? this.rearTime+dt : Math.max(0,this.rearTime-dt*.65)
+    if(this.counterplayTrial&&this.mayStartAttack&&this.elapsed>=this.nextDecisionAt&&this.chooseTrial(distance,angle)) return
     const next=this.mayStartAttack && this.elapsed>=this.nextDecisionAt?this.chooseRavenAttack(distance,angle):undefined
     if(next) {
       this.start(next)
@@ -160,7 +219,9 @@ export class RavenBattle extends Battle {
       if(this.bossState!=='approach') this.setBoss('approach')
       const speed=this.monster.data.speed*(this.rage?this.monster.data.rage.speed:1)
       this.travel.copy(this.m)
-      this.moveEntity(this.m,forward(yaw+this.movingAside,this.ravenDirection),dt*speed,this.monster.data.radius,this.p,.44)
+      const flank=this.counterplayTrial&&distance>4.5&&distance<10&&Math.abs(this.read.lateral)>1.5 ?
+        Math.sign(this.read.lateral)*-.31 : 0
+      this.moveEntity(this.m,forward(yaw+this.movingAside+flank,this.ravenDirection),dt*speed,this.monster.data.radius,this.p,.44)
       if(flatDistance(this.m,this.travel)<dt*speed*.45) {
         const inward=yawTo(this.m,this.source.set(0,0,0))
         this.movingAside=wrap(inward-yaw)>=0?1.15:-1.15
@@ -169,6 +230,266 @@ export class RavenBattle extends Battle {
     } else {
       this.monster.animate('idle',dt)
     }
+  }
+
+  override get statusNotice() {
+    const remaining=this.stunUntil-this.elapsed
+    return remaining>0?'痺れ '+remaining.toFixed(1)+'秒 · ガード可':super.statusNotice
+  }
+  protected override readPlayerRestraint(input:Parameters<Battle['update']>[1],dt:number) {
+    if(this.stunUntil<=this.elapsed){
+      if(this.wasRestrained){this.wasRestrained=false;this.releasePlayerRestraint()}
+      return false
+    }
+    const guard=(input.held('guard')||input.has('guard'))&&!this.guardBroken
+    input.clearCombatBuffer()
+    this.wasRestrained=true
+    this.holdPlayerRestraint(dt,guard)
+    return true
+  }
+
+  protected override applyMonsterHit(...args:Parameters<Battle['applyMonsterHit']>) {
+    const dealt=super.applyMonsterHit(...args)
+    if(this.counterplayTrial&&dealt>0&&!this.outcome&&!args[6]&&!/(?:メガネ様|召喚|残火|爆竹|余波)|^劇毒(?:爆発|大凝縮)?$/.test(args[2]??'')) {
+      if(this.elapsed-this.directHitAt>.13) this.read.offense=Math.min(4,this.read.offense+.83)
+      this.directHitAt=this.elapsed
+      if(this.trialMove==='counter'&&this.trialPhase==='window') this.armRiposte()
+    }
+    return dealt
+  }
+
+  private observe(dt:number) {
+    const d=flatDistance(this.m,this.p)
+    if(d<=.02)return
+    const dx=(this.p.x-this.m.x)/d,dz=(this.p.z-this.m.z)/d
+    const vx=clamp((this.p.x-this.observedPosition.x)/dt,-9,9),vz=clamp((this.p.z-this.observedPosition.z)/dt,-9,9)
+    this.observedPosition.copy(this.p)
+    const radial=vx*dx+vz*dz,lateral=vx*dz-vz*dx
+    this.read.radial+=(radial-this.read.radial)*Math.min(1,dt*3.0)
+    this.read.lateral+=(lateral-this.read.lateral)*Math.min(1,dt*2.5)
+    this.read.retreat+=(Math.max(0,radial)-this.read.retreat)*Math.min(1,dt*.94)
+    this.read.direction+=(Math.abs(lateral)>1.1?Math.sign(lateral)-this.read.direction:-this.read.direction*.55)*Math.min(1,dt*.87)
+    this.read.offense*=Math.exp(-dt*.62)
+  }
+
+  private openCharge(distance:number) {
+    const a=yawTo(this.m,this.p)
+    for(let d=1;d<Math.min(distance,12.5);d+=.72)
+      if(this.arena.blocksGround(this.m.x+Math.sin(a)*d,this.m.z+Math.cos(a)*d,this.monster.data.radius+.23)) return false
+    return true
+  }
+
+  private chooseTrial(distance:number,angle:number) {
+    // Read habits across frames, never the buttons; no setup over lingering hazards.
+    if(this.stunUntil>this.elapsed||this.playerHitImmune||
+      this.visuals.feathers.some(f=>f.mesh.visible)||this.visuals.marks.some(m=>m.time>0))return false
+    if(this.variant==='emperor'&&this.elapsed>=this.nextCounter&&distance>1.6&&distance<11.4&&Math.abs(angle)<1.13&&
+      (this.read.offense>1.27||this.elapsed-this.lastCounter>22&&this.elapsed-this.directHitAt<3.8)){
+      this.beginTrial('counter');return true
+    }
+    if(this.elapsed>=this.nextStomp&&this.elapsed-this.lastCounter>3.8&&
+      ((distance>=5.1&&this.read.retreat>1.15)||Math.abs(this.read.lateral)>2.1||distance>7.5||this.elapsed-this.lastStomp>23)){
+      this.beginTrial('stomp');return true
+    }
+    return false
+  }
+
+  private beginTrial(id:'stomp'|'counter'){
+    this.current=undefined;this.trialMove=id;this.trialPhase='tell';this.boltLive=false
+    this.heading=yawTo(this.m,this.p);this.bossYaw=this.heading;this.monster.root.rotation.y=this.bossYaw
+    this.hitStomp=false;this.riposteLanded=false;this.tellSparksAt=0
+    this.setBoss('windup')
+    if(id==='stomp'){
+      this.lastStomp=this.elapsed;this.nextStomp=this.elapsed+reverberation.cooldown
+      this.callout='地ならし · 全域 / ガード'
+      this.fx.sound('air-pressure',this.m,.8)
+    } else {
+      this.lastCounter=this.elapsed;this.nextCounter=this.elapsed+riposte.cooldown
+      this.callout='黒翼返し · 攻撃を待て'
+      this.fx.sound('beam-charge',this.m,.62)
+    }
+  }
+
+  private armRiposte() {
+    this.trialPhase='release'
+    this.setBoss('attack')
+    this.monster.emitter('Wing',this.boltOrigin)
+    if(flatDistance(this.boltOrigin,this.p)<.8)this.boltOrigin.copy(this.m).y+=.95
+    this.boltYaw=yawTo(this.boltOrigin,this.p)
+    this.boltLength=this.laneLength(this.boltOrigin,this.boltYaw,riposte.range)
+    this.boltLive=false
+    this.callout='黒翼返し · 射線から離れろ'
+    this.visuals.lines[0].lane(this.boltOrigin,this.boltYaw,this.boltLength,.77,.94,0xd0a9ff)
+  }
+
+  private laneLength(origin:Vector3,yaw:number,range:number) {
+    const d=this.shotDirection.set(Math.sin(yaw),0,Math.cos(yaw))
+    this.boltEnd.copy(origin).addScaledVector(d,range)
+    let max=this.arena.shotFraction(origin,this.boltEnd)*range
+    for(let r=.25;r<max;r+=.25)
+      if(this.arena.edgeDistance(origin.x+d.x*r,origin.z+d.z*r)<.06){max=r;break}
+    return max
+  }
+
+  private resolveStomp() {
+    const result=this.resolvePlayerDamage({damage:reverberation.hitDamage,knockdown:false,ignoreDodge:true,
+      foresight:false,guardDamage:0,soloImpact:'fixed',lightReaction:{stun:.28,immunity:.21}},this.m,1,1,'ignore-hit-immunity','地ならし')
+    if(result==='hit'&&!this.outcome){this.stunUntil=this.elapsed+reverberation.lock;this.hitStomp=true}
+    this.fx.sound('emperor-impact',this.m,1.1)
+    this.fx.sound('shockwave',this.m,.85)
+    this.fx.ring(this.m,.58,Math.min(this.arena.radius+Math.hypot(this.m.x,this.m.z),30),.66,0xd2ad8b,.7)
+    this.fx.ring(this.m,.48,8,.36,0xffce91,.77)
+    this.trialVisual?.stomp(this.m,this.heading,this.arena,this.fx.limit>=16)
+    this.fx.shake=Math.max(this.fx.shake,.17)
+    this.follow=Math.abs(this.read.lateral)>1.65?'feathers':'laser'
+    this.monster.emitter('MuzzleR',this.boltOrigin)
+    this.boltOrigin.y=Math.max(this.arena.height(this.boltOrigin.x,this.boltOrigin.z)+.72,this.boltOrigin.y)
+    this.followYaw=yawTo(this.boltOrigin,this.p)
+    this.boltLength=this.laneLength(this.boltOrigin,this.followYaw,21)
+    this.trialPhase='release';this.setBoss('attack')
+    this.callout=this.follow==='laser'?'地ならし → 焼却光線':'地ならし → 黒羽散弾'
+  }
+
+  private staggerFollow(t:number) {
+    const beams=this.follow==='laser',tell=beams?reverberation.beamTell:reverberation.featherTell
+    const a=clamp(t/tell,0,1)
+    if(beams&&t<tell){
+      this.visuals.lines[0].lane(this.boltOrigin,this.followYaw,this.boltLength,.96,a,magenta)
+    }else if(t<tell){
+      for(let i=0;i<5;i++){
+        const yaw=this.followYaw+(i-2)*.225
+        this.visuals.lines[i].lane(this.boltOrigin,yaw,this.laneLength(this.boltOrigin,yaw,20),.59,a,0xff9d6f)
+      }
+    }
+    if(t<tell)return
+    if(!this.boltLive) {
+      this.boltLive=true;this.visuals.hideLines()
+      this.fx.sound(beams?'beam-release':'feather-volley',this.boltOrigin,1)
+      this.fx.burst(this.boltOrigin,beams?0xf1a8ff:0xeaa67a,false,.58)
+    }
+    if(beams) {
+      this.boltPoint.copy(this.boltOrigin).addScaledVector(this.shotDirection.set(Math.sin(this.followYaw),0,Math.cos(this.followYaw)),this.boltLength)
+      this.boltPoint.y=this.arena.height(this.boltPoint.x,this.boltPoint.z)+.75
+      this.visuals.beam(0,this.boltOrigin,this.boltPoint,.86)
+      if(!this.riposteLanded&&this.rayHit(this.boltOrigin,this.boltPoint,.69)){
+        this.riposteLanded=true;this.trialHit(30,this.boltOrigin,'地ならし追撃・光線')
+      }
+    } else {
+      for(let i=0;i<5;i++){
+        const yaw=this.followYaw+(i-2)*.225,len=this.laneLength(this.boltOrigin,yaw,20)
+        const lo=Math.min(len,Math.max(0,t-tell-.036)*28),hi=Math.min(len,(t-tell)*28+.22)
+        this.shotDirection.set(Math.sin(yaw),0,Math.cos(yaw))
+        this.boltPrevious.copy(this.boltOrigin).addScaledVector(this.shotDirection,lo)
+        this.boltPoint.copy(this.boltOrigin).addScaledVector(this.shotDirection,hi)
+        this.trialVisual?.flyFan(i,this.boltPoint,yaw,hi<len-.01)
+        if(!this.riposteLanded&&hi>lo&&this.rayHit(this.boltPrevious,this.boltPoint,.50)){
+          this.riposteLanded=true;this.trialHit(24,this.boltOrigin,'地ならし追撃・黒羽')
+        }
+      }
+    }
+  }
+
+  private rayHit(a:Vector3,b:Vector3,radius:number){
+    this.from.set(a.x,0,a.z);this.tip.set(b.x,0,b.z)
+    return pointSegmentSquared(this.playerFlat,this.from,this.tip)<=radius*radius
+  }
+
+  private trialHit(amount:number,origin:Vector3,label:string){
+    return this.resolvePlayerDamage({damage:Math.round(amount*(this.rage?1.09:1)),knockdown:false,soloImpact:'fixed',
+      lightReaction:{stun:.22,immunity:.46}},origin,1,1,undefined,label)
+  }
+
+  private runTrial(dt:number){
+    const stomp=this.trialMove==='stomp',t=this.bt,side=this.variant==='emperor'?-1:1
+    const phase=this.trialPhase
+    if(phase==='tell'){
+      const duration=stomp?reverberation.tell:riposte.tell
+      const u=clamp(t/duration,0,1),flex=u*u*(3-2*u),brace=Math.sin(u*Math.PI*.69)
+      this.monster.animate(stomp?'ravenArms':'spin',dt,.025+flex*(stomp?.21:.13))
+      this.articulation?.apply(stomp?-.14*brace:.035*brace,stomp?.32*flex:.06*flex,
+        stomp?-.10*flex:.49*flex,0,side)
+      if(stomp){
+        this.visuals.zone.sector(this.p,0,2.35+u*.13,Math.PI,.35+.6*u,2.24,0xfdbf69)
+        this.visuals.lines[1].sector(this.m,0,2.1+u*2.9,Math.PI,u,1.9+u*2.9,0xdd9b62)
+        if(t>.36&&!this.tellSparksAt){this.tellSparksAt=t;this.fx.sound('hit-armor',this.m,.55)}
+      } else {
+        this.monster.setEyeGlow(.52+.45*flex,this.rage)
+        if(!this.tellSparksAt&&t>.18){this.tellSparksAt=t;this.fx.burst(this.monster.emitter('Wing',this.muzzle),0xebd1ff,false,.35)}
+      }
+      if(t>=duration){
+        this.visuals.zone.hide();this.visuals.hideLines()
+        if(stomp)this.resolveStomp()
+        else {this.trialPhase='window';this.setBoss('attack');this.callout='黒翼返し · 迎撃構え中'}
+      }
+      return
+    }
+    if(phase==='window'){
+      this.monster.animate('spin',dt,.16+.014*Math.sin(t*23))
+      this.articulation?.apply(.033,.09,.57+.022*Math.sin(t*20),0,side)
+      if(t>=riposte.window) this.recoverTrial(riposte.missRecovery,'黒翼返し · 構えが解けた')
+      return
+    }
+    if(phase==='release'){
+      if(stomp){
+        const slam=Math.sin(Math.PI*clamp(t/.28,0,1)),draw=clamp(t/.48,0,1)
+        this.monster.animate(this.follow==='laser'?'ravenLaser':'ravenFeathers',dt,.065+.74*draw)
+        this.articulation?.apply(.32*slam-.10*draw,-.21*slam,.32*draw,.20*slam,side)
+        this.staggerFollow(t)
+        const finish=this.follow==='laser'?.67:1.28
+        if(t>=finish||this.outcome) this.recoverTrial(this.hitStomp?Math.max(reverberation.recovery,this.stunUntil-this.elapsed+.25):reverberation.recovery,'地ならし · 反撃の隙')
+      } else {
+        const kick=Math.sin(Math.PI*clamp((t-riposte.snap)/.25,0,1))
+        this.monster.animate('ravenFeathers',dt,.14+.78*clamp(t/.57,0,1))
+        this.articulation?.apply(.038,.12,.60-.91*clamp(t/.19,0,1),kick,side)
+        if(t>=riposte.snap){
+          if(!this.boltLive){
+            this.boltLive=true;this.visuals.hideLines();this.fx.sound('feather-volley',this.boltOrigin,1.15)
+            this.fx.burst(this.boltOrigin,0xe5c1ff,false,.61)
+          }
+          const travel=Math.min(this.boltLength,(t-riposte.snap)*riposte.speed+.10)
+          const old=Math.max(0,travel-riposte.speed*dt)
+          this.shotDirection.set(Math.sin(this.boltYaw),0,Math.cos(this.boltYaw))
+          this.boltPrevious.copy(this.boltOrigin).addScaledVector(this.shotDirection,old)
+          this.boltPoint.copy(this.boltOrigin).addScaledVector(this.shotDirection,travel)
+          this.trialVisual?.bolt(this.boltPoint,this.boltYaw,1.12)
+          if(!this.riposteLanded&&this.rayHit(this.boltPrevious,this.boltPoint,riposte.radius+.27)){
+            this.riposteLanded=true;this.trialHit(riposte.damage,this.boltOrigin,'黒翼返し')
+            this.recoverTrial(.87,'黒翼返し · 攻撃後の隙')
+          }else if(travel>=this.boltLength) this.recoverTrial(.92,'黒翼返し · 攻撃後の隙')
+        }
+      }
+      return
+    }
+    const u=clamp(t/this.lastTrialRecovery,0,1)
+    this.monster.animate(stomp?'ravenArms':'spin',dt,.81+.19*u)
+    this.articulation?.apply((stomp?.19:.07)*(1-u),-.11*(1-u),-(stomp?.18:.31)*(1-u),0,side)
+    if(u>=1){
+      this.trialMove=undefined;this.nextDecisionAt=this.elapsed+.36;this.idle()
+    }
+  }
+
+  private recoverTrial(duration:number,label:string){
+    this.trialPhase='recovery';this.lastTrialRecovery=duration;this.setBoss('recovery')
+    this.visuals.hideLines();this.visuals.hideBeams();this.visuals.zone.hide();this.trialVisual?.clearBolt()
+    this.monster.setEyeGlow(this.rage?.58:0,this.rage)
+    if(!this.outcome)this.callout=label
+  }
+
+  private placeTrialEyes() {
+    const sites=arrangeEyes(this.arena,this.eyeAnchor,yawTo(this.m,this.eyeAnchor),this.m,this.variant==='emperor')
+    this.eyeCount=sites.length
+    this.eyePaired=this.variant==='emperor'&&sites.length>=4&&sites.length%2===0&&
+      sites.every((site,i)=>i%2===0||Math.abs(wrap(site.yaw-sites[i-1].yaw))>2.35)
+    for(let i=0;i<this.visuals.eyes.length;i++){
+      const eye=this.visuals.eyes[i],site=sites[i]
+      eye.visible=!!site
+      if(!site)continue
+      eye.position.copy(site.point);eye.rotation.y=this.eyeYaws[i]=site.yaw
+      this.from.copy(site.point);this.from.y+=.58
+      this.eyeRanges[i]=this.laneLength(this.from,site.yaw,17)
+    }
+    this.visuals.syncEyes()
+    this.fx.sound('summon',this.eyeAnchor,.84)
   }
 
   private idle() {
@@ -184,9 +505,19 @@ export class RavenBattle extends Battle {
     let total=0
     const eligible=weights.filter(([id,weight])=>{
       if(!ready(id) || id==='laser' && distance>19 || id==='feathers' && distance>21 || id==='charge' && (distance<2.70 || distance>14)) return false
+      if(this.counterplayTrial&&id==='charge'&&!this.openCharge(distance))return false
       total+=weight
       return true
     })
+    if(this.counterplayTrial){
+      let best:NormalAttack|undefined,score=-Infinity
+      for(const [id,weight] of eligible){
+        const adjusted=weight+ravenPriority(id,this.read,distance,this.rearTime,this.last)
+          +(this.rage&&id==='marks'?5:0)+Math.random()*8
+        if(adjusted>score){score=adjusted;best=id}
+      }
+      return best
+    }
     let roll=Math.random()*total
     for(const [id,weight] of eligible) {
       roll-=weight
@@ -204,9 +535,16 @@ export class RavenBattle extends Battle {
     this.chargedHit=false
     this.beamReady=this.dustReady=0
     this.heading=id==='spin' || id==='ultimate'?this.bossYaw:yawTo(this.m,this.p)
+    if(this.counterplayTrial&&id==='feathers'){
+      // Lead a sustained orbit once, then keep the displayed volley lanes fixed.
+      this.heading+=clamp(this.read.lateral*.31/Math.max(4,flatDistance(this.m,this.p)),-.22,.22)
+    }
     this.bossYaw=this.heading
     this.monster.root.rotation.y=this.heading
-    if(id==='ultimate') this.ultimateReady=this.elapsed+attacks.ultimate.cooldown
+    if(id==='ultimate'){
+      this.ultimateReady=this.elapsed+attacks.ultimate.cooldown
+      if(this.counterplayTrial) {this.eyeAnchor.copy(this.p);this.placeTrialEyes()}
+    }
     else {
       this.streak=id===this.last?this.streak+1:1
       this.last=id
@@ -276,7 +614,10 @@ export class RavenBattle extends Battle {
         this.visuals.zone.hide()
         this.visuals.hideLines()
         this.visuals.hideBeams()
-        if(id==='ultimate') this.visuals.clearUltimate()
+        if(id==='ultimate') {
+          this.visuals.clearUltimate();this.eyeCount=0
+          if(this.counterplayTrial){this.nextStomp=Math.max(this.nextStomp,this.elapsed+4);this.nextCounter=Math.max(this.nextCounter,this.elapsed+3.5)}
+        }
         this.monster.setEyeGlow(this.rage ? .58 : 0,this.rage)
         this.setBoss('recovery')
         if(!this.outcome) this.callout='攻撃後の隙'
@@ -326,6 +667,7 @@ export class RavenBattle extends Battle {
       case 'charge': visuals.zone.lane(this.m,this.heading,12,2.40,progress); break
       case 'marks': this.monster.setEyeGlow(.3+.54*progress,this.rage); break
       case 'ultimate':
+        if(this.counterplayTrial) visuals.lines[0].sector(this.eyeAnchor,0,1.32,Math.PI,progress,1.21,0xcc74cc)
         visuals.zone.sector(this.m,0,6,Math.PI,progress,5.73,magenta)
         this.monster.setEyeGlow(.48+.48*progress,this.rage)
         break
@@ -474,6 +816,7 @@ export class RavenBattle extends Battle {
 
   private ultimate(time:number) {
     const visuals=this.visuals
+    if(!this.events && this.counterplayTrial) this.events=1
     if(!this.events) {
       const rotation=yawTo(this.m,this.p)
       for(let i=0;i<circle.count;i++) {
@@ -491,11 +834,14 @@ export class RavenBattle extends Battle {
     }
     visuals.hideLines()
     visuals.hideBeams()
-    for(let i=0;i<circle.count;i++) {
-      const until=circle.warning+i*circle.interval-time
+    for(let i=0;i<(this.counterplayTrial?this.eyeCount:circle.count);i++) {
+      const beat=this.eyePaired?Math.floor(i/2):i
+      const until=(this.counterplayTrial?.88:circle.warning)+beat*(this.eyePaired?.83:circle.interval)-time
+      const range=this.counterplayTrial?this.eyeRanges[i]:20
+      const warning=this.counterplayTrial?.86:circle.warning
       const eye=visuals.eyes[i]
       const yaw=this.eyeYaws[i]
-      if(until>0 && until<=circle.warning) visuals.lines[i].lane(eye.position,yaw,20,laser.width+.20,1-until/circle.warning,magenta)
+      if(until>0 && until<=warning) visuals.lines[i].lane(eye.position,yaw,range,laser.width+.20,1-until/warning,magenta)
       else if(until<=0 && until>-circle.beamTime) {
         const bit=1<<i
         if (!(this.firedEyes & bit)) {
@@ -503,7 +849,7 @@ export class RavenBattle extends Battle {
           this.fx.sound('beam-release',eye.position,.55)
         }
         this.from.copy(eye.position).y+=.45
-        this.fireBeam(0,eye.position,yaw,20,.8,this.from,'royalBeam')
+        this.fireBeam(this.eyePaired?i%2:0,eye.position,yaw,range,.8,this.from,'royalBeam')
       }
     }
     if(time>=circle.featherTime-.5 && time<circle.featherTime) this.featherWarning(this.heading,12,feather.angle,1)

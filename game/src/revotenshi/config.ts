@@ -18,7 +18,7 @@ export const revotenshi: MonsterData = {
   ],
   ai: { wake: 23, turnSpeed: 3.8, stagger: 190, topple: 310, enabledAttacks: [] },
   motions: {
-    idle: {clip:'Idle'}, walk: {clip:'MoveForward'}, roar: {clip:'Roar'},
+    idle: {clip:'Idle'}, walk: {clip:'MoveForward'}, revStrafeLeft: {clip:'StrafeLeft'}, revStrafeRight: {clip:'StrafeRight'}, roar: {clip:'Roar'},
     beamPrep: {clip:'BeamWindup'}, beamFire: {clip:'BeamFire'}, beamRecover: {clip:'BeamRecover'},
     spinPrep: {clip:'SpinWindup'}, spin: {clip:'SpinAttack'}, spinRecover: {clip:'SpinRecover'},
     tornadoPrep: {clip:'TornadoWindup'}, tornadoRelease: {clip:'TornadoRelease'}, tornadoRecover: {clip:'TornadoRecover'},
@@ -65,7 +65,7 @@ export const variant: MonsterData = {
       radius: .82, multiplier: 1, stagger: 1,
     })),
   ],
-  motions: {...revotenshi.motions, windPrep: {clip: 'windPrep'}, windHit: {clip: 'windHit'}, leapPrep: {clip: 'leapPrep'}, sweepLeft: {clip: 'sweepLeft'}, sweepRight: {clip: 'sweepRight'}, tailPrep: {clip: 'tailPrep'}, clawPrep: {clip: 'clawPrep'}, fissurePrep: {clip: 'fissurePrep'}, sweepLeftHit: {clip: 'sweepLeftHit'}, sweepRightHit: {clip: 'sweepRightHit'}, leapHit: {clip: 'leapHit'}, tailHit: {clip: 'tailHit'}, clawHit: {clip: 'clawHit'}, fissureHit: {clip: 'fissureHit'}},
+  motions: {...revotenshi.motions, ...Object.fromEntries(['clinchWind','clinchFlight','clinchLand','clinchBlocked','clinchLeft','clinchRight','clinchLeftHit','clinchRightHit'].map(clip=>[clip,{clip}])), windPrep: {clip: 'windPrep'}, windHit: {clip: 'windHit'}, leapPrep: {clip: 'leapPrep'}, sweepLeft: {clip: 'sweepLeft'}, sweepRight: {clip: 'sweepRight'}, tailPrep: {clip: 'tailPrep'}, clawPrep: {clip: 'clawPrep'}, fissurePrep: {clip: 'fissurePrep'}, sweepLeftHit: {clip: 'sweepLeftHit'}, sweepRightHit: {clip: 'sweepRightHit'}, leapHit: {clip: 'leapHit'}, tailHit: {clip: 'tailHit'}, clawHit: {clip: 'clawHit'}, fissureHit: {clip: 'fissureHit'}},
 }
 
 export const veteran:MonsterData = {

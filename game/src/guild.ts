@@ -122,7 +122,7 @@ const guildQuests: readonly GuildQuest[] = [
       '潮が引くと、赤い箱を積んだ小舟の周りに三体が現れた。狂棘のサボッテンアンボン、ウツマニア、そして、かつて船着き場を塞いだコウゴボンと同じ種だ。',
       '三体を討伐して浜を取り戻してくれ。箱を運ばせたのが誰か、船が戻った今なら追えるかもしれない。',
     ],
-    note:'三体は開幕から同時出現。討伐目安は約60秒。人形とつながったウツマニアは攻撃力が上がる。先に人形を壊そう。',
+    note:'三体は狂棘、ウツマニア、コウゴボンの順に出現。人形とつながったウツマニアは攻撃力が上がる。先に人形を壊そう。',
   },{
     id:'emperor-mr4-makua', rank:4, hunt:mr4MakuaQuest, title:mr4MakuaQuest.name,
     brief:[
@@ -170,15 +170,15 @@ const guildQuests: readonly GuildQuest[] = [
       '灯りを壊そうと近づいた見回りは、足元から立った霧に道を失った。霧の向こうに落ちた眼鏡のような顔が浮かび、その上を紫煌機の光線が掃いた。満ち潮まで待っても、もう逃げ道はない。',
       'オチメガネと紫煌機を討伐し、見回りを浜から連れ戻してくれ。沖から返事が来る前に、あの紫の信号を止める。'
     ],
-    note:'討伐目安は2体で約70秒。紫煌機の主力は直撃3発、連続穿刺は4発、クリスタルは10発。オチメガネの直撃は4発。',
+    note:'オチメガネを倒すと紫煌機が出現。霧と結晶攻撃にそれぞれ備えよう。',
   },{
     id:'emperor-mr4-temple-paper',rank:4,hunt:mr4TemplePaperQuest,title:mr4TemplePaperQuest.name,
     brief:[
       'ギルドの調査班から。石浜の信号台を止める寸前、沖からの返事が古代神殿へ向けて折り返した。以前は炎に阻まれて見落としたが、保管庫の奥には地下へ続く扉がある。',
       '扉の前にいるコウパートイパーの紙には、帝国の警備印が押されている。紙を一枚剥がしただけで床下から車輪の音がした。先に入った仲間は、警報の鳴る仕掛けが二つあると知らせてきた。',
-      'コウパートイパーを倒し、地下への道を確保してくれ。警報でドスπ・na・ポウが駆けつけても、そっちは足止めで構わない。狙うのは扉を塞いでいる方だ。'
+      'コウパートイパーを倒し、地下への道を確保してくれ。二度の警報で駆けつけるドスπ・na・ポウも、交代で一体ずつ討伐してほしい。'
     ],
-    note:'約65秒が目安。HP70％・30％でドスπ・na・ポウが乱入するが、コウパーの討伐だけでクリア。',
+    note:'HP70％・30％でコウパーが退避。ドスπ・na・ポウを一体ずつ倒すとコウパーが戻る。',
   },{
     id:'emperor-mr4-heian-duo',rank:4,hunt:mr4HeianDuoQuest,title:mr4HeianDuoQuest.name,
     brief:[
@@ -186,7 +186,7 @@ const guildQuests: readonly GuildQuest[] = [
       '門を塞いだのはガルドハンドだ。レボテンシも上から見張っている。最初の見回りは光線を横にかわしたが、もう一度同じ方へ逃げたところに竜巻を置かれたそうだ。',
       'レボテンシとガルドハンドを討伐し、地下道に残った調査員を地上へ連れ戻してくれ。石門が潰れる前に帰路を開ける。'
     ],
-    note:'討伐目安は2体で約60秒。レボテンシは主力3発・反転竜巻4発で必殺技なし。ガルドハンドは直撃6発。',
+    note:'レボテンシを倒すとガルドハンドが出現。後者には緊急個体と同じ紫晶の攻略が使える。',
   },{
     id:'emperor-mr4-jungle-wings',rank:4,hunt:mr4JungleWingsQuest,title:mr4JungleWingsQuest.name,
     brief:[
@@ -194,7 +194,7 @@ const guildQuests: readonly GuildQuest[] = [
       '梢には銅色の翼が三対。道の正面に下りるのはいつも一体だが、そいつを避けて脇へ走ると、別の一体が木々の間を回ってくる。斥候は根元の割れ目で動けずにいる。',
       'レボテンシ亜種を三体とも討伐し、斥候を回収してくれ。高台の帝国印を調べるのは、それからだ。'
     ],
-    note:'討伐目安は3体で約65秒。主力技は直撃3発、なぎ払いと尾は4発。翼風圧はダメージなしの押し出し。',
+    note:'レボテンシ亜種3体に1体ずつ挑む。翼風圧の後は上空からの急降下に備えよう。',
   },{
     id:'emperor-mr4-emergency-momimomi',rank:4,hunt:mr4MomimomiEmergency,title:mr4MomimomiEmergency.name,emergency:true as const,
     brief:[
@@ -235,11 +235,11 @@ export const guildStories:readonly GuildStory[] = [{
     request(1,'earth-tarunru-duo','かわいいプロレス',[
       'ゆるキャラっぽいキャラ同士がプロレスしてるとの情報を耳にした',
       'このままだと、うるさいので倒す',
-    ],undefined,'2体の動きを見ながら、片方ずつ削ろう。',{savedId:'earth_invasion_001'}),
+    ],undefined,'タルンルソルクは1体ずつ出現。HPと残り回復薬は次戦に引き継ぐ。',{savedId:'earth_invasion_001'}),
     request(1,'earth-dos-pou','危ない機械',[
       'パイナップルみたいな機械が暴れているとの情報を耳にした',
       'パイナップルは好きだ。でも、暴れるものは嫌いだ',
-    ],undefined,'必殺技では電気玉が輪の両側を同時に回る。円の外へ出るか、手下を転ばせてパスを止めよう。',{savedId:'earth_invasion_002'}),
+    ],undefined,'必殺技では電気玉が斜めにもパスされる。線を横に避けるか、受け手を転ばせてパスを止めよう。',{savedId:'earth_invasion_002'}),
     request(1,'earth-wraith','落ちたメガネ',[
       '落ち武者的なものが暴れているとの情報を耳にした',
       'なんか臭いから倒しに行く',
@@ -247,14 +247,14 @@ export const guildStories:readonly GuildStory[] = [{
     request(1,'earth-ganmel-trio','憎いハンマー達',[
       'ハンマーの怪物が沢山暴れているとの情報を耳にした',
       '鈍器は危ない。怖いよ。けど、頑張る',
-    ],undefined,'ガンベルは3体とも通常個体。突進の予告線を見て、囲まれないように動こう。',{savedId:'earth_invasion_004'}),
+    ],undefined,'ガンベルは通常個体が1体ずつ出現。突進を避けたら頭部を狙おう。',{savedId:'earth_invasion_004'}),
     request(1,'earth-tarunru-variant','短足はかわいい',[
       '紫のゆるキャラ的なものが暴れているとの情報を耳にした',
       '短足にしてきて普通に害悪なので倒しに行きます',
     ],undefined,'波動に当たると足が遅くなる。星牢落としは光る継ぎ目を壊して脱出しよう。',{savedId:'earth_invasion_005'}),
     request(1,'earth-kaba-waves','カバすぎる',[
       '街中の川で、肌色のかばが大量発生してるそうだ。これはカバすぎる、対応に行きます',
-    ],undefined,'1体→2体→3体の順で出現。次の群れが来てもHPや回復薬は戻らない。',{savedId:'earth_invasion_006'}),
+    ],undefined,'カバマジアは1体ずつ、全6戦。次の相手が来てもHPや回復薬は戻らない。',{savedId:'earth_invasion_006'}),
     request(1,'earth-utsumania','暗い空',[
       'なんか街が鬱気味との情報を耳にした。',
       '行ってみるとやっぱり怪物がいた',

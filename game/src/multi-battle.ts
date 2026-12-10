@@ -92,10 +92,12 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
     }
   }
 
+  protected opponentClock(_boss:Battle,_dt:number):number|undefined { return undefined }
+
   protected override updateBoss(dt:number) {
     for(const boss of this.activeOpponents) {
       const wasThreatening=threatening(boss)
-      boss.stepAsOpponent(this,dt,this.allowAttack(boss))
+      boss.stepAsOpponent(this,dt,this.allowAttack(boss),this.opponentClock(boss,dt))
       if(!wasThreatening && threatening(boss)) this.lastAttacker=boss
       if(wasThreatening && !threatening(boss)) this.passedAt=this.elapsed
     }
@@ -132,7 +134,7 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
       if(!part) continue
       if(area) {
         hitTargets?.add(model)
-        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined),context?.precision,context?.periodic,context?.ranged)
+        const dealt=this.hit(boss,part,damage,!advancingSlash,spell??(advancingSlash?'踏み込み斬り':undefined),context?.precision,context?.periodic,context?.ranged,context?.shotCommitment)
         if(dealt>0) context?.onDamage(model,part.center,dealt)
         total+=dealt
         continue
@@ -142,7 +144,9 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
     }
     if(nearest) {
       context?.onContact?.()
-      const dealt=this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell)
+      const dealt=this.hit(nearest.boss,nearest.part,damage,!!volume && !advancingSlash,spell,
+        this.sequentialOpponentSoloTuning&&context?.precision,this.sequentialOpponentSoloTuning&&context?.periodic,
+        this.sequentialOpponentSoloTuning&&context?.ranged,context?.shotCommitment)
       if(dealt>0)context?.onDamage(nearest.boss.monster,nearest.part.center,dealt)
       return dealt
     }
@@ -161,8 +165,8 @@ export class MultiBattle<Opponent extends Battle=Battle> extends Battle {
     }
   }
 
-  private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string,precision=false,periodic=false,ranged=false) {
-    const dealt=boss.hitOpponent(part,damage,magic,label,precision,periodic,ranged)
+  private hit(boss:Battle,part:MonsterModel['parts'][number],damage:number,magic:boolean,label?:string,precision=false,periodic=false,ranged=false,shotCommitment?:number) {
+    const dealt=boss.hitOpponent(part,damage,magic,label,precision,periodic,ranged,shotCommitment)
     if(boss.outcome==='victory') {
       this.lastDefeated=boss
       const index=this.living.indexOf(boss.monster)

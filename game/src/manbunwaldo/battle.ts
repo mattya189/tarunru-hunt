@@ -1,7 +1,7 @@
 import { Triangle, Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, mix, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
-import { attentionGain, duration, flight, flightHeights, label, moves, rageOdds, tailBones, tailTurnOffsets, ultimate, type ImpactClass, type WyvernMove } from './config'
+import { attentionGain, attentionPerSecond, duration, flight, flightHeights, label, moves, rageOdds, tailBones, tailTurnOffsets, ultimate, type ImpactClass, type WyvernMove } from './config'
 import { tailSweep, type WyvernPose } from './rig'
 import { WyvernVisuals, fire, frost, spreadRadius } from './visuals'
 import { chooseMove, comboMove } from './tactics'
@@ -160,6 +160,9 @@ export class ManbunwaldoBattle extends Battle {
   }
 
   protected override updateBoss(dt: number) {
+    if (this.phase !== 'intro' && !this.outcome && !(this.attackToken && ultimate(this.attackToken.id))) {
+      this.gainAttention(dt * attentionPerSecond)
+    }
     this.delta.copy(this.p).sub(this.previousPlayer).setY(0).multiplyScalar(1 / dt)
     this.motion.lerp(this.delta, Math.min(dt * 9, 1))
     this.previousPlayer.copy(this.p)
@@ -650,12 +653,21 @@ export class ManbunwaldoBattle extends Battle {
     this.ready()
   }
 
+  private gainAttention(amount: number) {
+    if (this.attention >= 100) return
+    this.attention = Math.min(100, this.attention + amount)
+    if (this.attention === 100 && !this.spreadQueued) {
+      this.spreadQueued = true
+      this.fx.sound('wyvern-spread', this.m, .58)
+    }
+  }
+
   private hit(token: Impact, index: number, amount: number, tier: ImpactClass, source: Vector3, knockdown = false, name?: string) {
     if (token.hits.has(index) || token.id === 'spiral' && token.damaged || this.outcome) return
     const damage = amount * this.weapon.hp / 100
     const isTurn = index === turnImpact
     const caption = name ?? (isTurn ? '尾の回り込み' : label(token.id, token.ice))
-    const result = this.resolvePlayerDamage({ damage, knockdown, lightReaction: token.id === 'double' && !isTurn ? tailTap : undefined },
+    const result = this.resolvePlayerDamage({ damage, knockdown, soloImpact:tier==='light'?'light':tier==='heavy'?'heavy':undefined, lightReaction: token.id === 'double' && !isTurn ? tailTap : undefined },
       source, token.ice ? 1.13 : 1, 1, undefined, caption)
     if (!result) return
     token.hits.add(index)
@@ -663,11 +675,7 @@ export class ManbunwaldoBattle extends Battle {
     if (result === 'guarded' || result === 'parried') return
     if (!ultimate(token.id) && !token.awarded && !(this.attackToken && ultimate(this.attackToken.id) && this.phase !== 'rest')) {
       token.awarded = true
-      this.attention = Math.min(100, this.attention + attentionGain[tier])
-      if (this.attention === 100 && !this.spreadQueued) {
-        this.spreadQueued = true
-        this.fx.sound('wyvern-spread', this.m, .58)
-      }
+      this.gainAttention(attentionGain[tier])
     }
     if (!this.rage && !this.rageQueued) {
       this.hitCount = Math.min(this.hitCount + 1, rageOdds.length)

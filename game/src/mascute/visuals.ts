@@ -1,9 +1,11 @@
-import { Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, Object3D, OctahedronGeometry, RingGeometry, SphereGeometry, Vector3 } from 'three'
+import { BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group, InstancedMesh, Material, Mesh, MeshBasicMaterial, Object3D, OctahedronGeometry, RingGeometry, SphereGeometry, Vector3 } from 'three'
+import type { Arena } from '../world'
 import { fireVeil } from './flame'
 import { GhostAtmosphere } from './atmosphere'
 import { Forms } from './forms'
 import { ease, type Royal } from './config'
 const purple=0xb774ff,gold=0xffd269,red=0xff5254,white=0xffdeff,tau=2*Math.PI
+const fracture=[[-.70,.96,-.60],[-.30,.71,-.79],[-.45,.42,-.79],[.12,.28,-.81],[.36,.04,-.65],[.68,-.04,-.47]] as const
 const dummy=new Object3D(),color=new Color(),v=new Vector3(),w=new Vector3()
 const flat=(alpha=1)=>new MeshBasicMaterial({transparent:true,opacity:alpha,depthWrite:false,side:DoubleSide,toneMapped:false})
 type Soul={p:Vector3;from:Vector3;to:Vector3;age:number;state:'orbit'|'rise'|'block'|'spend'|'off';}
@@ -17,6 +19,9 @@ export class MascuteVisuals{
   readonly forms=new Forms()
   quality:'low'|'medium'|'high'='high'
   private atmosphere?:GhostAtmosphere
+  private readonly fistSegments=96
+  private readonly fistVertices=new Float32Array((this.fistSegments+1)*6)
+  private readonly fistWave=new Mesh(new BufferGeometry(),flat())
   private readonly pool=new InstancedMesh(new OctahedronGeometry(1),flat(.72),520)
   private readonly rings=new InstancedMesh(new RingGeometry(.89,1,56).rotateX(-Math.PI/2),flat(.72),52)
   private readonly glow=new InstancedMesh(new SphereGeometry(1,9,7),flat(),110)
@@ -33,6 +38,10 @@ export class MascuteVisuals{
   private readonly crackB=new Vector3()
   private spinning=0
   constructor(private readonly ghost:Object3D){
+    const indices:number[]=[]
+    for(let i=0;i<this.fistSegments;i++)indices.push(i*2,i*2+1,i*2+2,i*2+1,i*2+3,i*2+2)
+    this.fistWave.geometry.setIndex(indices).setAttribute('position',new BufferAttribute(this.fistVertices,3).setUsage(DynamicDrawUsage))
+    this.fistWave.frustumCulled=false;this.fistWave.renderOrder=13;this.root.add(this.fistWave)
     this.root.add(this.pivot,this.pool,this.glow,this.rings,this.flames,this.scorch);this.pivot.add(this.forms.root)
     for(const mesh of [this.pool,this.rings,this.glow,this.flames,this.scorch]){mesh.frustumCulled=false;mesh.count=0;mesh.instanceMatrix.setUsage(DynamicDrawUsage)}
     // Stable correspondences between real ghost vertices and real weapon surfaces.
@@ -68,7 +77,7 @@ export class MascuteVisuals{
     for(const c of this.chips)c.life=0
     this.spinning=0;this.begin();this.forms.pose(undefined,0,0)
   }
-  begin(){this.pool.count=this.glow.count=this.rings.count=this.flames.count=this.scorch.count=0}
+  begin(){this.fistWave.visible=false;this.pool.count=this.glow.count=this.rings.count=this.flames.count=this.scorch.count=0}
   private stamp(mesh:InstancedMesh,p:Vector3,x:number,y:number,z:number,hex:number,rx=0,ry=0,rz=0){
     if(mesh.count>=mesh.instanceMatrix.count)return
     dummy.position.copy(p);dummy.rotation.set(rx,ry,rz,'YXZ');dummy.scale.set(x,y,z);dummy.updateMatrix()
@@ -77,6 +86,19 @@ export class MascuteVisuals{
   }
   circle(p:Vector3,r:number,hex:number){
     v.copy(p);v.y+=.075;this.stamp(this.rings,v,r,1,r,hex)
+  }
+  fistRing(origin:Vector3,radius:number,halfWidth:number,hex:number,opacity:number,arena:Arena){
+    const mesh=this.fistWave
+    mesh.visible=true;mesh.material.color.setHex(hex);mesh.material.opacity=opacity
+    for(let i=0;i<=this.fistSegments;i++){
+      const a=i*tau/this.fistSegments,x=Math.cos(a),z=Math.sin(a)
+      for(let side=0;side<2;side++){
+        const r=Math.max(.025,radius+(side?halfWidth:-halfWidth))
+        const px=origin.x+r*x,pz=origin.z+r*z,offset=i*6+side*3
+        this.fistVertices[offset]=px;this.fistVertices[offset+1]=arena.height(px,pz)+.085;this.fistVertices[offset+2]=pz
+      }
+    }
+    mesh.geometry.attributes.position.needsUpdate=true
   }
   line(a:Vector3,b:Vector3,width:number,hex:number){
     const dx=b.x-a.x,dy=b.y-a.y,dz=b.z-a.z,len=Math.hypot(dx,dy,dz)
@@ -136,8 +158,17 @@ export class MascuteVisuals{
       this.stamp(this.pool,c.p,.039*k,.11*k,.065*k,c.hex,c.life*9,c.life*15)
     }
   }
-  transform(id:Royal,t:number,build:number,broken=false){
-    this.forms.pose(id,t,build,broken)
+  transform(id:Royal,t:number,build:number,broken=false,cracked=false){
+    this.forms.pose(id,t,build,broken,cracked)
+    if(cracked&&build>.66){
+      const palm=this.forms.models.fist.children[1],a=this.crackA,b=this.crackB
+      for(let i=1;i<fracture.length;i++){
+        const [ax,ay,az]=fracture[i-1], [bx,by,bz]=fracture[i]
+        palm.localToWorld(a.set(ax,ay,az))
+        palm.localToWorld(b.set(bx,by,bz))
+        this.line(a,b,.036,gold)
+      }
+    }
     if(id==='gun'&&build>.87){
       const barrel=this.forms.models.gun
       for(let i=0;i<3;i++){

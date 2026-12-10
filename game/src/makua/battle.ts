@@ -401,7 +401,7 @@ export class MakuaBattle extends Battle {
     const precise=this.preciseGuardReady&&!this.playerCollisionImmune
     if(!flashFollowup&&this.playerHitImmune&&!this.playerCollisionImmune)return
     const result=this.resolvePlayerDamage({damage:raw,foresight:!['beam','verdict','flash'].includes(c.id),knockdown:false,unblockable:!guard,
-      nonDamaging:raw===0,guardDamage:c.id==='tide'||c.id==='flash'?0:undefined,
+      soloImpact:flashFollowup?'strong':c.id==='frenzy'&&id<3?'light':undefined,nonDamaging:raw===0,guardDamage:c.id==='tide'||c.id==='flash'?0:undefined,
       lightReaction:c.id==='claws'&&id===0?{stun:.22,immunity:.36}:{stun:c.id==='flash'?0:.30,immunity:.42}},
       source,1,1,flashFollowup?'status-expiry':undefined,flashFollowup?'閃光追撃 · 海王玉':kit[c.id].label)
     let outcome:Result='miss'

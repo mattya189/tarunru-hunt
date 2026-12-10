@@ -1,21 +1,27 @@
 import { Vector3 } from 'three'
+import { clamp, pointSegmentSquared, wrap, yawTo } from '../math'
 import { Battle,type SecondaryStrike } from '../battle'
 import type { HitVolume } from '../flare/combat'
 import type { MonsterModel } from '../monster-model'
 import { distance,facing,insideLane,insideSector } from '../wraith/geometry'
 import { FootPlants } from './feet'
 import { isRecordedMove, voiceCues } from './voices'
-import { clips,dollFieldRadius,dollProjectile,earthCurseTuning,earthUtsumania,moves,threadBuff,type Move } from './config'
+import { chaseTuning,clips,dollFieldRadius,dollProjectile,earthCurseTuning,earthUtsumania,moves,threadBuff,type Move } from './config'
 import { CurseVisuals,red,teal,violet } from './visuals'
 
 type Doll={model:MonsterModel,hp:number,end:number,shot:number}
-type Cast={id:Move,start:number,wind:number,origin:Vector3,dir:Vector3,target:Vector3,doll?:Doll,hit:boolean,fired:boolean,opened:boolean,landingLocked?:boolean}
+type Cast={id:Move,start:number,wind:number,origin:Vector3,dir:Vector3,target:Vector3,doll?:Doll,hit:boolean,fired:boolean,opened:boolean,landingLocked?:boolean,rush?:RushTrack,pairChecked?:boolean}
+type RushTrack={pos:Vector3,yaw:number,start:number,owner?:Doll,last:Vector3,probe:Vector3,aim:Vector3,fired:boolean,hit:boolean,wall:boolean}
 const direction=(yaw:number)=>new Vector3(Math.sin(yaw),0,Math.cos(yaw))
 const special=(id:Move)=>id==='diary'||id==='surge'||id==='leave'||id==='rage'
 export class UtsumaniaBattle extends Battle {
   readonly visuals=new CurseVisuals()
   private feet=new FootPlants(this.monster.root)
   private dolls:Doll[]=[]
+  private trackingRush=false
+  private echoRush?:RushTrack
+  private rushHitUntil=0
+  private lastChaseDoll=-1
   private shots=this.visuals.orbs.map(mesh=>({mesh,owner:undefined as Doll|undefined,angle:0,end:0}))
   private targets:MonsterModel[]=[]
   private active?:Cast
@@ -56,7 +62,9 @@ export class UtsumaniaBattle extends Battle {
   override get attackDamageMultiplier(){return (this.rage?1.15:1)*(this.threadBuffSeconds>0?threadBuff.damage:1)}
   override get reticleTargets(){return this.targets}
   override get fieldDarkness(){return this.active?.id==='surge' && !this.active.opened ? .22 : 0}
-  attach(models:MonsterModel[]){
+  attach(models:MonsterModel[], trackingRush=false){
+    this.trackingRush=trackingRush
+    if(trackingRush)this.visuals.enableShade(this.monster)
     this.targets=[this.monster]
     this.dolls=models.map(model=>({model,hp:0,end:0,shot:0}))
     for(const model of models)this.visuals.root.add(model.root)
@@ -65,7 +73,7 @@ export class UtsumaniaBattle extends Battle {
   override reset(){
     super.reset()
     if(!this.visuals)return
-    this.active=this.pull=this.last=undefined
+    this.active=this.pull=this.last=undefined;this.echoRush=undefined;this.lastChaseDoll=-1;this.rushHitUntil=0
     this.threadBuffUntil=0
     this.openUntil=this.staggerUntil=this.illUntil=this.immuneUntil=this.pollution=this.stacks=this.repeats=0
     this.closeTime=this.attackHabit=this.dodgeHabit=this.guardHabit=0
@@ -77,16 +85,17 @@ export class UtsumaniaBattle extends Battle {
     this.visuals.clear();this.visuals.root.visible=false
   }
   override get cachedModels() { return [this.monster,...this.dolls.map(doll=>doll.model)] }
+  releaseRushRig(){this.visuals.releaseShade()}
   dispose(){
     for(const d of this.dolls){d.model.root.removeFromParent();d.model.dispose()}
     this.visuals.dispose();this.monster.dispose()
   }
   override update(...args:Parameters<Battle['update']>){
     super.update(...args)
-    if(this.outcome && this.visuals.root.visible){this.visuals.root.visible=false;this.pull=undefined}
+    if(this.outcome && this.visuals.root.visible){this.visuals.root.visible=false;this.pull=undefined;this.echoRush=undefined;this.visuals.clearRush()}
   }
   protected override afterOpponentStep(){
-    if(this.outcome){this.visuals.root.visible=false;this.pull=undefined}
+    if(this.outcome){this.visuals.root.visible=false;this.pull=undefined;this.echoRush=undefined;this.visuals.clearRush()}
   }
   protected override animateBossDefeat(dt:number){if(this.outcomeTime<=dt+.00001)this.voice('defeat');this.monster.animate('defeat',dt,Math.min(1,this.outcomeTime/1.35))}
   protected override onBossHit(){this.hitAt=this.elapsed}
@@ -136,6 +145,11 @@ export class UtsumaniaBattle extends Battle {
     this.visuals.fields[i].hide();this.visuals.hpBars[i].visible=false
     for(const s of this.shots)if(s.owner===d){s.owner=undefined;s.mesh.visible=false}
     if(this.pull?.doll===d)this.pull=undefined
+    if(this.echoRush?.owner===d){
+      this.echoRush=undefined;this.visuals.clearRush(true)
+      if(this.active?.id==='chase'&&!this.active.opened)this.callout=moves.chase.label+' · 本体の進行方向から横へ'
+
+    }
   }
   private voice(key:keyof typeof voiceCues){
     const cue=voiceCues[key]
@@ -199,6 +213,7 @@ export class UtsumaniaBattle extends Battle {
     const protectedArea=this.active?.id==='surge'&&!this.active.opened
     const diary=this.active?.id==='diary'
     const quiet=protectedArea||diary
+    const rushing=this.active?.id==='chase'
     let polluted=false
     this.dolls.forEach((d,i)=>{
       if(!d.hp)return
@@ -206,7 +221,7 @@ export class UtsumaniaBattle extends Battle {
       const p=d.model.root.position,r=this.rage?dollFieldRadius.enraged:dollFieldRadius.normal
       this.visuals.fields[i].circle(p,r,violet);this.visuals.health(i,p,d.hp/100)
       polluted ||= distance(this.p,p)<=r
-      if(this.elapsed>=d.shot&&!quiet){
+      if(this.elapsed>=d.shot&&!quiet&&!rushing){
         d.shot=this.elapsed+2.5
         const s=this.shots.find(s=>!s.owner)
         if(s){
@@ -214,7 +229,7 @@ export class UtsumaniaBattle extends Battle {
           s.mesh.visible=true;s.mesh.position.copy(p);s.mesh.position.y+=.82
           this.shotAt=this.elapsed;this.fx.sound('magic-shot',p,.43)
         }
-      }else if(quiet)d.shot=Math.max(d.shot,this.elapsed+1)
+      }else if(quiet||rushing)d.shot=Math.max(d.shot,this.elapsed+(rushing?.34:1))
     })
     this.infect((polluted&&!(protectedArea&&this.inSafe)?25:-25)*dt)
     for(const s of this.shots){
@@ -279,7 +294,8 @@ export class UtsumaniaBattle extends Battle {
       sweep:d<=4.6&&Math.abs(turn)<1.65?35:0,slam:d<=5.4?10+27*this.dodgeHabit:0,
       leave:d<7.2?8+Math.min(40,this.closeTime*3)+this.guardHabit*2:0,
       repel:d<3.35?8+28*this.attackHabit:0,doll:this.dolls.every(x=>x.hp)?0:(d>5?34:18),
-      thread:this.dolls.some(x=>x.hp)?(near?38:7):0,wave:d>=4&&d<=12.5?26:0
+      thread:this.dolls.some(x=>x.hp)?(near?38:7):0,wave:d>=4&&d<=12.5?26:0,
+      chase:this.trackingRush&&d>=4.4&&d<=13.2&&this.canStartRush(this.m,2)?32+(near?11:0):0
     }
     const combo=this.chain.shift()
     if(combo&&can(combo)&&weights[combo])return this.start(combo)
@@ -298,17 +314,28 @@ export class UtsumaniaBattle extends Battle {
   }
   private cancelCast(){
     if(this.active?.id==='doll'&&this.active.doll&&!this.active.doll.hp)this.active.doll.model.root.visible=false
-    this.active=undefined;this.visuals.clearAttack()
+    this.active=this.echoRush=undefined;this.visuals.clearAttack()
   }
   private start(id:Move){
     this.feet.reset()
-    const wind=moves[id].wind/(this.rage&&!special(id)?1.15:1)
+    const wind=moves[id].wind/(this.rage&&!special(id)&&id!=='chase'?1.15:1)
     const dir=facing(this.m,this.p)
     this.active={id,start:this.elapsed,wind,origin:this.m.clone(),dir,target:this.p.clone(),hit:false,fired:false,opened:false}
     this.last===id?this.repeats++:this.repeats=1;this.last=id
     this.cooldown.set(id,this.elapsed+moves[id].cd*(this.rage&&!special(id)?.85:1))
     this.bossYaw=Math.atan2(dir.x,dir.z);this.monster.root.rotation.y=this.bossYaw
     this.setBoss('windup');this.callout=moves[id].label
+    if(id==='chase'){
+      this.active.rush=this.makeRush(this.m)
+      this.rushHitUntil=0
+      const doll=this.pickRushDoll()
+      if(doll){
+        this.lastChaseDoll=this.dolls.indexOf(doll)
+        this.echoRush=this.makeRush(doll.model.root.position,doll)
+        this.callout+=' · 本体と分身が同時に突進！'
+        this.fx.sound('magic-charge',this.echoRush.pos,.65)
+      }else this.callout+=' · 構えてから横へ'
+    }
     if(id==='doll')this.active.doll=this.dolls.find(d=>!d.hp)
     if(isRecordedMove(id))this.voice(id)
     if(id==='doll'&&this.rage)this.chain=['thread','wave']
@@ -318,9 +345,138 @@ export class UtsumaniaBattle extends Battle {
     if(id==='diary'){this.pull=undefined;this.callout+=` · 体力${moves.diary.damage}以下は回復！`;for(const s of this.shots){s.owner=undefined;s.mesh.visible=false}}
     if(id==='rage'){this.rage=true;this.monster.setEnraged(true)}
     if(id==='leave')this.callout+=' · 円の外へ'
-    this.fx.sound(id==='diary'?'paper-ultimate':id==='rage'?'paper-rage':id==='doll'?'utsu-cloth':special(id)?'beam-charge':'sword-charge',this.m,.66)
+    this.fx.sound(id==='diary'?'paper-ultimate':id==='rage'?'paper-rage':id==='doll'?'utsu-cloth':id==='chase'?'paper-warning':special(id)?'beam-charge':'sword-charge',this.m,.66)
+  }
+  private canStartRush(p:Vector3,preview:number){
+    const f=facing(p,this.p)
+    const roomy=(heading:number,d:number)=>!this.arena.blocksGround(p.x+Math.sin(heading)*d,p.z+Math.cos(heading)*d,.72)
+    const yaw=Math.atan2(f.x,f.z)
+    // Need a forward departure plus an open side near the hunter.
+    if(this.arena.blocksGround(p.x,p.z,.55)||!roomy(yaw,preview))return false
+    const side=(sign:number,d:number)=>!this.arena.blocksGround(this.p.x+f.z*sign*d,this.p.z-f.x*sign*d,.46)
+    return (side(1,1.15)&&side(1,2.15))||(side(-1,1.15)&&side(-1,2.15))
+  }
+  private pickRushDoll(preferred?:Doll){
+    const candidates=this.dolls.filter(d=>{
+      if(d.hp<=0||d.end<=this.elapsed+moves.chase.wind+.40)return false
+      const p=d.model.root.position,r=distance(p,this.p)
+      return r>=chaseTuning.minDollRange&&r<=chaseTuning.maxDollRange&&distance(p,this.m)>2.5&&this.canStartRush(p,1.6)&&this.pairedExit(this.m,p)!==undefined
+    })
+    if(preferred&&candidates.includes(preferred))return preferred
+    return candidates.find(d=>this.dolls.indexOf(d)!==this.lastChaseDoll)??candidates[0]
+  }
+  // Forecast a short walk-out under the same steering cap, once at windup
+  // and once before the headings lock. A missing route silences the shade.
+  private pairedExit(body:Vector3,doll:Vector3,bodyYaw=yawTo(body,this.p),dollYaw=yawTo(doll,this.p)){
+    const t=chaseTuning,dt=.055,headStart=t.commitLead
+    const walk=this.weapon.walk*Math.min(.93,this.movementPenalty)*.92
+    const player=new Vector3(),from=new Vector3(),to=new Vector3()
+    for(let i=0;i<16;i++){
+      const yaw=bodyYaw+Math.PI*.5+i*Math.PI/8
+      const dx=Math.sin(yaw)*walk,dz=Math.cos(yaw)*walk
+      const attackers=[{x:body.x,z:body.z,yaw:bodyYaw,wall:false},{x:doll.x,z:doll.z,yaw:dollYaw,wall:false}]
+      let safe=true
+      for(let at=dt;at<=headStart+moves.chase.active+dt*.5&&safe;at+=dt){
+        const travel=Math.max(0,at-.09)
+        player.set(this.p.x+dx*travel,0,this.p.z+dz*travel)
+        if(this.arena.blocksGround(player.x,player.z,.52)){safe=false;break}
+        const active=at-headStart
+        if(active<=0)continue
+        for(const a of attackers){
+          if(a.wall)continue
+          if(active<t.steerTime){
+            const turn=wrap(Math.atan2(player.x-a.x,player.z-a.z)-a.yaw)
+            a.yaw+=clamp(turn,-t.steerRate*dt,t.steerRate*dt)
+          }
+          const stride=t.speed*Math.min(dt,active)
+          from.set(a.x,0,a.z)
+          to.set(a.x+Math.sin(a.yaw)*stride,0,a.z+Math.cos(a.yaw)*stride)
+          if(this.arena.blocksGround(to.x,to.z,.72)){a.wall=true;continue}
+          if(pointSegmentSquared(player,from,to)<(t.width+.18)**2){safe=false;break}
+          a.x=to.x;a.z=to.z
+        }
+      }
+      if(safe)return yaw
+    }
+    return undefined
+  }
+  private makeRush(p:Vector3,owner?:Doll):RushTrack{
+    return {pos:owner?p.clone():p,yaw:yawTo(p,this.p),start:this.elapsed,owner,last:new Vector3(),probe:new Vector3(),aim:new Vector3(),fired:false,hit:false,wall:false}
+  }
+  private rushTravelLimit(p:Vector3,f:Vector3,max:number){
+    for(let s=.70;s<max;s+=.70)
+      if(this.arena.blocksGround(p.x+f.x*s,p.z+f.z*s,.72))return Math.max(.08,s-.68)
+    return max
+  }
+  private rushStep(r:RushTrack,dt:number){
+    const config=moves.chase,t=chaseTuning,age=this.elapsed-r.start,phase=age-config.wind
+    const shade=!!r.owner
+    if(phase>=config.active)return
+    const wantsTurn=phase<-t.commitLead||(phase>=0&&phase<t.steerTime&&!r.wall)
+    if(wantsTurn&&distance(r.pos,this.p)>.45){
+      const rate=phase<0?2.25:t.steerRate
+      r.yaw+=clamp(wrap(yawTo(r.pos,this.p)-r.yaw),-rate*dt,rate*dt)
+    }
+    const dir=r.aim.set(Math.sin(r.yaw),0,Math.cos(r.yaw))
+    if(phase>=0){
+      if(!r.fired){
+        r.fired=true;this.fx.sound('air-pressure',r.pos,shade?.62:.80)
+        if(!shade)this.setBoss('attack')
+      }
+      const stride=t.speed*Math.min(dt,phase+1e-6,config.active-phase)
+      r.last.copy(r.pos).setY(0)
+      r.probe.copy(r.pos).addScaledVector(dir,stride)
+      if(!r.wall&&!this.arena.blocksGround(r.probe.x,r.probe.z,.72)){
+        if(shade){r.pos.copy(r.probe);this.arena.resolve(r.pos,0)}
+        else this.moveEntity(r.pos,dir,stride,.72,this.p,0)
+        if(stride>.012&&distance(r.last,r.pos)<stride*.3)r.wall=true
+      }else r.wall=true
+      r.probe.copy(this.p).setY(0)
+      this.rushContactPoint.copy(r.pos).setY(0)
+      if(!r.hit&&!r.wall&&pointSegmentSquared(r.probe,r.last,this.rushContactPoint)<=t.width**2){
+        r.hit=true
+        const result=this.elapsed<this.rushHitUntil?false:this.resolvePlayerDamage({damage:shade?t.dollDamage:config.damage,knockdown:false,soloImpact:shade?'fixed':undefined,
+          lightReaction:{stun:.19,immunity:.56}},r.pos,shade?1:this.attackDamageMultiplier,1,undefined,shade?'人形の分身 · '+config.label:config.label)
+        if(result==='hit'||result==='guarded')this.rushHitUntil=this.elapsed+t.pairedGrace
+        if(result==='hit')this.infect(shade?12:20)
+      }
+    }
+    const length=r.wall?.08:this.rushTravelLimit(r.pos,dir,t.speed*(phase<0?config.active:config.active-phase))
+    this.visuals.rushCue(r.pos,dir,length,t.width*2,age,shade,phase<0,phase>=-t.commitLead)
+    const motion=phase<0?'paperBack':'run'
+    if(shade)this.visuals.shadePose(r.pos,r.yaw,motion,dt,age/config.wind,phase<0?Math.min(.67,.32+age*1.25):.70)
+    else{
+      this.bossYaw=r.yaw;this.monster.root.rotation.y=r.yaw
+      this.monster.animate(motion,dt,phase<0?age/config.wind:undefined);this.feet.update()
+    }
+  }
+  private readonly rushContactPoint=new Vector3()
+  private advanceChase(a:Cast,dt:number){
+    const move=moves.chase,bodyEnd=a.start+a.wind+move.active
+    if(this.elapsed<bodyEnd-1e-7){
+      const echo=this.echoRush,body=a.rush!
+      if(echo&&!a.pairChecked&&this.elapsed>=a.start+a.wind-chaseTuning.commitLead-1e-7){
+        a.pairChecked=true
+        if(this.pairedExit(body.pos,echo.pos,body.yaw,echo.yaw)===undefined){
+          this.echoRush=undefined;this.visuals.clearRush(true)
+          this.callout=move.label+' · 本体の進行方向から横へ'
+        }
+      }
+      this.rushStep(body,dt)
+      if(this.echoRush&&!this.outcome)this.rushStep(this.echoRush,dt)
+      return
+    }
+    if(!a.opened){
+      a.opened=true;this.echoRush=undefined;this.visuals.clearRush();this.open(move.rest)
+      this.setBoss('recovery');this.callout='反撃の好機'
+    }
+    this.monster.animate('idle',dt)
+    if(this.elapsed>=bodyEnd+move.rest-1e-7){
+      this.cancelCast();this.next=this.elapsed+.5;this.setBoss('idle');this.callout=''
+    }
   }
   private advance(a:Cast,dt:number){
+    if(a.id==='chase'){this.advanceChase(a,dt);return}
     const def=moves[a.id],span=def.active/(this.rage&&!special(a.id)?1.15:1),age=this.elapsed-a.start,phase=age-a.wind,active=phase>=0&&phase<span
     if(a.id==='slam'&&phase<-.3){
       const aim=facing(a.origin,this.p),yaw=Math.atan2(aim.x,aim.z),diff=Math.atan2(Math.sin(yaw-this.bossYaw),Math.cos(yaw-this.bossYaw))
@@ -426,7 +582,7 @@ export class UtsumaniaBattle extends Battle {
     a.hit=true
     const fixed=id==='diary'||id==='surge'
     const damage=id==='surge'?Math.round(moves.surge.damage*this.attackDamageMultiplier):moves[id].damage
-    const result=this.resolvePlayerDamage({damage,knockdown:false,unblockable:fixed},a.origin,fixed?1:this.attackDamageMultiplier,1,fixed?'status-expiry':undefined,moves[id].label)
+    const result=this.resolvePlayerDamage({damage,knockdown:false,unblockable:fixed,soloImpact:id==='diary'?'finisher':id==='surge'?'heavy':undefined},a.origin,fixed?1:this.attackDamageMultiplier,1,fixed?'status-expiry':undefined,moves[id].label)
     if(result==='hit'){
       if(id==='diary')this.afflict()
       if(id==='surge'||id==='wave')this.infect(id==='surge'?50:30)

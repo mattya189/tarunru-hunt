@@ -10,6 +10,14 @@ import { pouVoice, type PouVoice, type PouVoiceOutput } from './voice'
 
 const amber=0xffaa43, blue=0x66e4ff, red=0xff6337
 const ringRadius=4.65
+// Same four receivers. The middle pass crosses between opposite corners.
+const passOrder=[0,1,3,2] as const
+const passAt=(stage:number,diagonalEnabled:boolean)=>{
+  const i=Math.max(0,stage-1),from=diagonalEnabled?passOrder[i]:i,to=diagonalEnabled?passOrder[i+1]:i+1
+  return {from,to,oppositeFrom:(from+2)%4,oppositeTo:(to+2)%4,diagonal:Math.abs(to-from)===2}
+}
+const diagonalTell=.68
+const diagonalSecondBeat=.25
 const at=(from:Vector3,yaw:number,d:number)=>new Vector3(from.x+Math.sin(yaw)*d,from.y,from.z+Math.cos(yaw)*d)
 const time=(t:number,d:number)=>clamp(t/d,0,1)
 type Escort={model:MonsterModel; until:number; meter:number; lastHit:number}
@@ -68,6 +76,7 @@ export class DosPouBattle extends Battle {
     this.reset()
   }
 
+  private get diagonalPass(){return this.monster.data.id===dosPou.id||this.dualPass}
   private get dualPass() { return this.monster.data.id===earthDosPou.id && earthPouTuning.chargeBalls===2 }
   private get tempo() { return this.dualPass?earthPouTuning.attackTempo:1 }
   private get matchupDamage() {
@@ -163,7 +172,7 @@ export class DosPouBattle extends Battle {
         this.fx.ring(e.model.root.position,.2,1.1,.32,amber)
         const run=this.run
         if(run && run.stage>=0) {
-          if(run.id==='ultimate' && run.stage<=3 && (run.stage===0 || i===run.actors[run.stage] || (this.dualPass && i===run.actors[(run.stage+2)%4]))) this.breakAttack(run,'パス失敗')
+          if(run.id==='ultimate' && run.stage<=3 && this.passNeedsEscort(run,i)) this.breakAttack(run,'パス失敗')
           else if(run.id==='shield' && run.stage===0 && run.actors.includes(i)) this.breakAttack(run,'盾崩し',2.4)
         }
       }
@@ -387,10 +396,17 @@ export class DosPouBattle extends Battle {
     if(run.stage>=0) for(let i=0;i<4;i++) if(!inUse.has(i)) this.escortMove(i,this.flank(i),dt,'roll',0,5.2)
   }
 
+  private passNeedsEscort(run:AttackRun,index:number) {
+    if(run.stage===0)return true
+    const pass=passAt(run.stage,this.diagonalPass)
+    return index===run.actors[pass.to]||this.dualPass&&index===run.actors[pass.oppositeTo]
+  }
+
   private ultimate(run:AttackRun,dt:number) {
     const cfg=moves.ultimate
     const t=(this.elapsed-run.at)*this.tempo
-    if(run.stage<4) {
+    const pass=run.stage<4?passAt(run.stage,this.diagonalPass):undefined
+    if(pass&&!pass.diagonal) {
       const goal=this.place(this.p.clone(),ringRadius+.57)
       const span=flatDistance(run.center,goal)
       // The formation follows, but a hunter sprinting at a receiver gains ground.
@@ -401,51 +417,66 @@ export class DosPouBattle extends Battle {
     const yaw=run.stage<4?this.rotation:run.yaw
     const pos=(i:number)=>this.place(at(run.center,yaw+i*Math.PI/2,ringRadius),.6)
     const escorts=run.actors.map(i=>this.escort[i])
-    if(run.stage<4) {
-      const source=run.stage===0?0:run.stage-1, receiver=Math.min(3,source+1)
-      const source2=(source+2)%4, receiver2=(receiver+2)%4
+    if(pass) {
+      const {from:source,to:receiver,oppositeFrom:source2,oppositeTo:receiver2,diagonal}=pass
       if(escorts[source].until>this.elapsed || escorts[receiver].until>this.elapsed ||
         (this.dualPass && (escorts[source2].until>this.elapsed || escorts[receiver2].until>this.elapsed))) {
         this.breakAttack(run,'パス失敗'); return
       }
-      const q=run.stage===0?time(t,cfg.assemble):time(t,cfg.pass)
+      // Longer crossing distance must not accelerate the electric balls.
+      const flight=cfg.pass*(diagonal?Math.SQRT2:1)
+      const tell=diagonal?diagonalTell:0
+      const delay=diagonal&&this.dualPass?diagonalSecondBeat:0
+      const q=run.stage===0?time(t,cfg.assemble):time(t-tell,flight)
+      const q2=run.stage===0?0:time(t-tell-delay,flight)
+      const ready=run.stage>0&&t>=tell
+      const ready2=ready&&t>=tell+delay
       for(let i=0;i<4;i++) this.escortMove(i,pos(i),dt,
-        (i===source || this.dualPass && i===source2)?(run.stage?'throw':'brace'):
-        (i===receiver || this.dualPass && i===receiver2)?'receive':'roll',q,(run.stage===0?22:15)*this.tempo,run.center)
-      const catchPoint=this.place(at(run.center,yaw-Math.PI*.26,ringRadius+1),dosPou.radius)
+        i===source?(diagonal&&q>=1?'receive':ready?'throw':'brace'):
+        this.dualPass&&i===source2?(diagonal&&q>=1?'receive':ready2?'throw':'brace'):
+        (i===receiver || this.dualPass && i===receiver2)?'receive':'roll',
+        this.dualPass&&(i===source2||i===receiver2)&&run.stage>0?q2:q,(run.stage===0?22:15)*this.tempo,run.center)
+      const catchYaw=this.diagonalPass?yaw+Math.PI*(passOrder[3]/2+.24):yaw-Math.PI*.26
+      const catchPoint=this.place(at(run.center,catchYaw,ringRadius+1),dosPou.radius)
       this.boss(catchPoint,Math.min(10,dosPou.speed*(this.rage?dosPou.rage.speed:1)+2),dt,'receive',q,run.center)
       const a=this.socket(escorts[source].model), b=this.socket(escorts[receiver].model)
       const marker=escorts[receiver].model.root.position
       this.receiver.sector(marker,0,.95,Math.PI,.55+.4*Math.sin(this.elapsed*18),.62,0x92f0ff)
-      for(let i=0;i<4;i++) {
-        const next=(i+1)%4
-        const passing=(i===source || this.dualPass && i===source2) && run.stage>0
-        this.warn(i,lane(escorts[i].model.root.position,escorts[next].model.root.position,2*range.ball),passing?.69:.05,this.dualPass && i===source2?amber:blue)
+      // Draw the actual crossing, once when both balls share the same line.
+      if(diagonal) {
+        for(let i=1;i<this.warnings.length;i++)this.warnings[i].hide()
+        this.warn(0,lane(a,b,2*range.ball),.69,blue)
+      }else{
+        for(let i=0;i<4;i++){
+          const passing=(i===source||this.dualPass&&i===source2)&&run.stage>0
+          const next=i===source?receiver:this.dualPass&&i===source2?receiver2:(i+1)%4
+          this.warn(i,lane(escorts[i].model.root.position,escorts[next].model.root.position,2*range.ball),passing?.69:.05,this.dualPass&&i===source2?amber:blue)
+        }
       }
       const spot=this.spark(a,b,run.stage===0?0:q,.75)
-      if(run.stage>0) this.ballHit(run,spot,'pass',cfg.passDamage,cfg.label+'・電気玉',a)
+      if(ready) this.ballHit(run,spot,'pass',cfg.passDamage,cfg.label+'・電気玉',a)
       if(this.secondBall) {
         const from=this.socket(escorts[source2].model)
-        const point=this.secondBall.position.copy(from).lerp(this.socket(escorts[receiver2].model),run.stage===0?0:q)
-        point.y+=Math.sin(Math.PI*q)*(run.stage===0?0:.75)
+        const point=this.secondBall.position.copy(from).lerp(this.socket(escorts[receiver2].model),q2)
+        point.y+=Math.sin(Math.PI*q2)*.75
         this.secondBall.visible=true
-        if(run.stage>0) {
+        if(ready2) {
           if(Math.abs(point.y-this.p.y-1)<range.ball+.11) this.rushHit(run,'pass2',run.lastSecondBall??point,point,range.ball,cfg.passDamage,cfg.label+'・電気玉',from)
           run.lastSecondBall=point.clone()
         }
       }
-      if(q>=1) {
+      if(q>=1&&(!this.dualPass||run.stage===0||q2>=1)) {
         if(run.stage===1) this.say('catch',escorts[receiver].model)
         if(run.stage===3) {
           this.say('specialTwo')
           run.yaw=yaw
-          run.base=this.socket(escorts[3].model)
+          run.base=this.socket(escorts[receiver].model)
           if(this.secondBall) this.secondBall.visible=false
           this.hideWarnings()
           this.callout=cfg.label+' · 円の外へ！'
           this.fx.sound('beam-charge',this.m,.95)
         } else {
-          this.callout=cfg.label+' · 次の受け手を止めろ'
+          this.callout=cfg.label+(this.diagonalPass&&run.stage===1?' · 斜めパス！ 線から外れろ':' · 次の受け手を止めろ')
           this.fx.sound('crystal',b,.78)
         }
         run.stage++; run.at=this.elapsed; run.lastBall=run.lastSecondBall=undefined

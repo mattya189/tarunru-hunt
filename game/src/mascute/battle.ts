@@ -1,9 +1,9 @@
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import type { MonsterModel } from '../monster-model'
-import { clamp, wrap, yawTo } from '../math'
+import { clamp, flatDistance, wrap, yawTo } from '../math'
 import { distance, facing, insideLane, turn } from '../wraith/geometry'
-import { ease, envelope, moves, multiples, phase, royal, royalIds, mr4Mascute, mr4GhostDamage, type GhostContact, type Move, type Royal } from './config'
+import { ease, envelope, moves, multiples, phase, royal, royalIds, mr4Mascute, mr4GhostDamage, royalFistTrial as fist, type GhostContact, type Move, type Royal } from './config'
 import { MascuteVisuals, type Fire, type Shot } from './visuals'
 import type { Pose } from './rig'
 import type { SoundCue } from '../battle-audio'
@@ -29,6 +29,7 @@ export class MascuteBattle extends Battle {
   hits=0
   reserved?:Royal
   interruptDamage=0
+  fistTrial=false
   active?:Cast
   private clock=0
   private nextAction=.85
@@ -53,8 +54,18 @@ export class MascuteBattle extends Battle {
   private armorVoiceAlternate=false
   private interruptedAt=0
   private fxAt=0
-  get fistWindow(){const c=this.active;return c?.id==='fist'&&c.t>=.65-1e-8&&c.t<4.05-1e-8}
-  get fistRemaining(){return this.fistWindow?4.05-this.active!.t:0}
+  get fistWindow(){const c=this.active;return c?.id==='fist'&&c.t>=(this.fistTrial?fist.open:.65)-1e-8&&c.t<fist.lock-1e-8}
+  get fistRemaining(){return this.fistWindow?fist.lock-this.active!.t:0}
+  get fistThreshold(){return this.fistTrial?fist.interrupt:151}
+  get fistCracked(){return this.fistTrial&&this.interruptDamage>=fist.crack}
+  private get fistCoreOpen(){return this.fistWindow||this.fistTrial&&this.active?.id==='fist'&&this.active.t<fist.open}
+  get fistHint(){
+    const c=this.active
+    if(c?.id!=='fist'||!this.fistTrial)return ''
+    if(c.t<fist.open)return '霊王の拳 · 形成中'
+    if(this.fistWindow)return this.fistCracked?'弱体化 · あと '+(this.fistThreshold-this.interruptDamage)+' で阻止':'120で弱体化 · 220で阻止'
+    return this.fistCracked?'崩れた拳 · 5mの円外へ':'霊王の拳 · 波に合わせて回避'
+  }
   get absorbWindow(){const c=this.active;return c?.id==='absorb'&&c.t<2.2}
   override get cameraProfile(){return ghostCamera}
   override get cameraFlightHeight(){
@@ -68,14 +79,14 @@ export class MascuteBattle extends Battle {
   protected override acceptBossDamage(){return !['sword','gun'].includes(this.active?.id??'')}
   protected override bossPartDamage(_part:Part,damage:number){
     // The exposed casting core has neutral resistances, including both interruption thresholds.
-    if(this.armor>0||this.fistWindow||this.absorbWindow)return damage
+    if(this.armor>0||this.fistCoreOpen||this.absorbWindow)return damage
     const affinity=this.naganotama?.73:this.flare?.89:this.reaper?.96:this.prankster?1.6:1
     return Math.round(damage*affinity)
   }
   protected override finalBossDamage(part:Part,damage:number){
     this.armorImpact=false
     if(!this.acceptBossDamage())return 0
-    if(!this.fistWindow&&!this.absorbWindow&&this.armor>0&&damage>=50){
+    if(!this.fistCoreOpen&&!this.absorbWindow&&this.armor>0&&damage>=50){
       this.armorImpact=true;this.consume(part.center,true)
       if(this.elapsed>=this.armorVoiceAt){
         this.fx.sound(this.armorVoiceAlternate?voice.block2:voice.block1,part.center)
@@ -89,8 +100,14 @@ export class MascuteBattle extends Battle {
     this.hurtAt=this.elapsed;this.habit=Math.min(7,this.habit+.85)
     const c=this.active
     if(this.fistWindow){
+      const cracked=this.fistCracked
       this.interruptDamage+=d
-      if(this.interruptDamage>=151)this.start('break')
+      if(this.interruptDamage>=this.fistThreshold)this.start('break')
+      else if(!cracked&&this.fistCracked){
+        this.fx.sound('shield-break',this.m,.76)
+        this.visuals.burst(this.monster.parts[0].center,gold,31)
+        this.callout='霊王の拳 · ひび割れ'
+      }
       return
     }
     if(c&&(royal(c.id)||c.id==='break'))return
@@ -155,7 +172,9 @@ export class MascuteBattle extends Battle {
     const emp=['head','hands','shot','warp'].includes(id)&&this.armor>0
     const scale=this.rage&&(normals.some(k=>k===id)||id==='beam')?1.15:1
     const target=id==='warp'?this.warpPoint():this.p.clone(),dir=facing(this.m,target)
-    const end=emp&&id==='head'?2.1:emp&&id==='hands'?2.9:moves[id].time
+    let end=emp&&id==='head'?2.1:emp&&id==='hands'?2.9:moves[id].time
+    if(this.fistTrial&&id==='fist')end=Math.max(end,fist.impact+this.fistReach(this.m)/fist.speed+.13)
+    if(this.fistTrial&&id==='break')end=fist.breakTime
     if(id==='break')this.interruptedAt=this.active?.t??.65
     this.active={id,t:0,prev:0,end,scale,emp,target,dir,origin:this.m.clone(),contacts:new Set(),reach:distance(this.m,target)}
     if(emp){
@@ -177,7 +196,7 @@ export class MascuteBattle extends Battle {
   private finish(c:Cast){
     if(royal(c.id)||c.id==='break'){
       this.royalReady=this.elapsed+(this.rage?5:6)
-      this.nextAction=this.elapsed+1.8
+      this.nextAction=this.elapsed+(this.fistTrial&&c.id==='break'?.18:1.8)
     }else this.nextAction=this.elapsed+(c.id==='rage'?.62:.68)
     if(c.id==='sword'||c.id==='gun')this.gain(1)
     if(c.id==='rage')this.gain(2)
@@ -238,7 +257,7 @@ export class MascuteBattle extends Battle {
     if(tuned!==undefined)base=tuned+(this.rage&&contact!=='burn'?3:0)
     const exact=mode==='fist'||mode==='sword'&&this.playerCollisionImmune
     const damage=exact?Math.round(base*incoming*(mode==='sword'?.5:1)):base
-    this.resolvePlayerDamage({damage,knockdown:mode==='fist',unblockable:mode==='gun'||mode==='fist',
+    this.resolvePlayerDamage({damage,knockdown:mode==='fist',soloImpact:contact==='burn'?'chip':mode==='fist'?'heavy':exact?'light':undefined,unblockable:mode==='gun'||mode==='fist',
       lightReaction:{stun:mode==='sword'?.14:.21,immunity:tuned!==undefined&&contact!=='burn'?.52:mode==='gun'?.22:.29}},source,incoming,1,exact?'status-expiry':undefined,label)
   }
   private projectile(kind:Shot['kind'],from:Vector3,to:Vector3,dir:Vector3,emp=false){
@@ -303,7 +322,7 @@ export class MascuteBattle extends Battle {
       this.bossYaw+=clamp(delta,-dt*3.25,dt*3.25);this.monster.root.rotation.y=this.bossYaw
     }
     this.pose(id,t,build,c.reach)
-    if(royal(id)||id==='break')v.transform(id==='break'?'fist':id,id==='break'?this.interruptedAt+t*.20:t,build,id==='break')
+    if(royal(id)||id==='break')v.transform(id==='break'?'fist':id,id==='break'?this.interruptedAt+t*.20:t,build,id==='break',id==='fist'&&this.fistCracked)
     else v.forms.pose(undefined,t,0)
     const center=this.monster.parts[0].center,range=distance(this.p,this.m)
     if(id==='head'){
@@ -391,17 +410,62 @@ export class MascuteBattle extends Battle {
       if(t>2.9&&t<3.3&&this.elapsed>=this.fxAt){this.fxAt=this.elapsed+.075;v.burst(center,0x542956,3)}
     }
     if(id==='fist'){
-      if(at(3.98))this.fx.sound(voice.fistHit,this.m)
-      if(this.fistWindow){
-        const k=phase(t,.65,4.05);v.circle(this.m,1.30+k*2.6,white)
-        if(k>.55)v.crack(this.m,t*3,2+k,purple)
-        if(k>.82)v.circle(this.m,this.arena.data.radius*(1-k)/.18+.2,red)
+      if(this.fistTrial)this.advanceFist(c,center,at)
+      else {
+        if(at(3.98))this.fx.sound(voice.fistHit,this.m)
+        if(this.fistWindow){
+          const k=phase(t,.65,4.05);v.circle(this.m,1.30+k*2.6,white)
+          if(k>.55)v.crack(this.m,t*3,2+k,purple)
+          if(k>.82)v.circle(this.m,this.arena.data.radius*(1-k)/.18+.2,red)
+        }
+        if(at(4.2)){this.hit(55,this.m,'fist',this.callout,'fist');this.fx.ring(this.m,.4,this.arena.data.radius*2.1,.62,white);v.burst(center,white,38);this.fx.shake=.52;this.fx.sound('emperor-impact',this.m)}
       }
-      if(at(4.2)){this.hit(55,this.m,'fist',this.callout,'fist');this.fx.ring(this.m,.4,this.arena.data.radius*2.1,.62,white);v.burst(center,white,38);this.fx.shake=.52;this.fx.sound('emperor-impact',this.m)}
     }
     if(id==='break'&&at(.32)){v.burst(center,white,48);this.fx.sound('crystal-burst',center);this.fx.shake=.31}
     if(id==='rage'&&at(1.23)){v.burst(center,0xa34cf4,48);this.fx.ring(this.m,.4,5.5,.73,purple)}
     if(t>=c.end-1e-8)this.finish(c)
+  }
+  private fistReach(origin:Vector3){
+    return this.arena.data.radius+Math.hypot(origin.x,origin.z)+.6
+  }
+  private advanceFist(c:Cast,center:Vector3,at:(time:number)=>boolean) {
+    const t=c.t,v=this.visuals,weak=this.fistCracked,o=c.origin
+    if(at(fist.open)){
+      this.callout='霊王の拳 · 霊核を攻撃！'
+      this.fx.sound('beam-charge',o,.70);v.burst(center,white,14)
+    }
+    if(t>=fist.open&&t<fist.impact){
+      const k=phase(t,fist.open,fist.lock)
+      v.circle(o,1.3+k*2.6,weak?gold:white)
+      if(weak){
+        v.fistRing(o,fist.weakRadius,.16,gold,.92,this.arena)
+        v.crack(o,t*2.8,2.4+k,gold)
+      } else if(k>.48) v.crack(o,t*3,2+k,purple)
+    }
+    if(at(3.84)) {this.fx.sound(voice.fistHit,o);this.fx.sound('beam-release',o,.66)}
+    if(at(fist.lock)){
+      this.callout=weak?'霊王の拳 · 弱体化':'霊王の拳 · 衝撃波を回避！'
+      if(weak)c.end=moves.fist.time
+    }
+    if(t<fist.impact-1e-8)return
+    const age=Math.max(0,t-fist.impact)
+    if(at(fist.impact)){
+      v.burst(center,weak?gold:white,weak?23:42)
+      this.fx.shake=weak?.14:.29
+      this.fx.sound('emperor-impact',o,weak?.66:1)
+    }
+    const max=weak?fist.weakRadius:this.fistReach(o),r=Math.min(max,age*fist.speed)
+    const prior=Math.min(max,Math.max(0,c.prev-fist.impact)*fist.speed)
+    if(weak&&age<.28)v.fistRing(o,fist.weakRadius,.22,gold,1-age/.29,this.arena)
+    if(!weak&&age*fist.speed<=max+fist.halfWidth)v.fistRing(o,Math.max(.12,r),fist.halfWidth,white,.96,this.arena)
+    const d=flatDistance(this.p,o)
+    const hit=weak?at(fist.impact)&&d<=max:
+      (at(fist.impact)||r>prior)&&d<=r+fist.halfWidth&&d>=prior-fist.halfWidth
+    if(!hit||c.contacts.has(0))return
+    c.contacts.add(0)
+    const damage=weak?(this.rage?31:28):mr4GhostDamage.fist+(this.rage?3:0)
+    this.resolvePlayerDamage({damage,knockdown:!weak,unblockable:true,foresight:false,soloImpact:weak?'light':'heavy',
+      lightReaction:weak?{stun:.20,immunity:.52}:undefined},o,1,1,undefined,weak?'崩れた霊王の拳':'霊王の拳・衝撃波')
   }
   private swordContact(a:Vector3,b:Vector3){
     // Sweep across three heights of the hunter's capsule; the blade can safely pass overhead.

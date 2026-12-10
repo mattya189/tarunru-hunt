@@ -10,8 +10,13 @@ export const moves = {
   repel: {label:'近寄らないで', wind:.5, active:.32, rest:1.2, cd:9, damage:28},
   thread: {label:'呪縛の糸', wind:1, active:.22, rest:1.5, cd:12, damage:23},
   wave: {label:'憂鬱の奔流', wind:1.1, active:.65, rest:1.8, cd:8, damage:30},
+  chase: {label:'追いすがる憂鬱', wind:1.16, active:1.45, rest:1.58, cd:13, damage:36},
   diary: {label:'呪いの日記', wind:1.5, active:.22, rest:4, cd:0, damage:110},
   rage: {label:'感情崩壊', wind:1.2, active:.3, rest:.5, cd:0, damage:0},
+} as const
+export const chaseTuning={
+  speed:7.15, steerTime:.65, steerRate:.92, commitLead:.28,
+  width:1.34, pairedGrace:.28, dollDamage:28, minDollRange:3.25, maxDollRange:13.4,
 } as const
 export const dollFieldRadius = { normal: 11, enraged: 13 }
 export const dollProjectile = { normalSpeed: 12, enragedSpeed: 15, damage: 16 }
@@ -20,7 +25,7 @@ export const threadBuff = { duration:8, damage:1.25 } as const
 export type Move = keyof typeof moves
 export const clips: Record<Move,Motion> = {
   leave:'roar',doll:'summon',surge:'special',sweep:'swipe',slam:'rush',repel:'leap',
-  thread:'beamPrep',wave:'beamFire',diary:'ultimateCharge',rage:'enrage'
+  thread:'beamPrep',wave:'beamFire',chase:'run',diary:'ultimateCharge',rage:'enrage'
 }
 const motions:MonsterData['motions']={}
 for(const [clip,key] of Object.entries({...clips,idle:'idle',walk:'walk',run:'run',sigh:'rageIdle',

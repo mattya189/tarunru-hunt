@@ -73,14 +73,14 @@ export function createEffects(scene, actor, config) {
       cloud.instanceMatrix.needsUpdate = true
     }
   }
-  function charge() {
+  function charge(duration = 1.2) {
     let g = group(),
       m = mesh(new T.IcosahedronGeometry(0.22, 1), 0xff77cc, 0.85)
     g.add(m)
     let p = particles(g, 24, 0xb24bff, 0.45)
     return add(
       g,
-      1.2,
+      duration,
       (t) => {
         g.position.copy(mouth())
         m.scale.setScalar(0.3 + t * 0.8)
@@ -89,13 +89,14 @@ export function createEffects(scene, actor, config) {
       'charge',
     )
   }
-  function beam() {
+  function beam(guide) {
     stop('charge')
     let g = group()
     for (let [r, col, o] of [
       [0.25, 0xffa9e9, 0.9],
       [0.48, 0x9a27c9, 0.32],
     ]) {
+      if (guide && r > .4) r = guide().width
       let m = mesh(new T.CylinderGeometry(r, r, c.beamLength, 16, 1, true), col, o)
       m.rotation.x = Math.PI / 2
       m.position.z = c.beamLength / 2
@@ -112,7 +113,14 @@ export function createEffects(scene, actor, config) {
       1.5,
       (t) => {
         g.position.copy(mouth())
-        g.quaternion.setFromUnitVectors(V(0, 0, 1), direction())
+        if (guide) {
+          const { origin, yaw, near, range, height } = guide()
+          g.position.x = origin.x + Math.sin(yaw) * near
+          g.position.z = origin.z + Math.cos(yaw) * near
+          if (height !== undefined) g.position.y = origin.y + height
+          g.rotation.set(0, yaw, 0)
+          g.scale.z = (range - near) / c.beamLength
+        } else g.quaternion.setFromUnitVectors(V(0, 0, 1), direction())
         coils.forEach((m, i) => {
           let z = ((i / 32) * c.beamLength + t * 9) % c.beamLength,
             a = z * 3 + t * 8
@@ -140,7 +148,7 @@ export function createEffects(scene, actor, config) {
       'spin',
     )
   }
-  function tornado(position, tag = 'tornado') {
+  function tornado(position, tag = 'tornado', pressureRadius = 0) {
     let g = group()
     g.position.copy(position)
     let bands = []
@@ -153,11 +161,23 @@ export function createEffects(scene, actor, config) {
       bands.push(m)
     }
     let p = particles(g, 48, 0xa68bd0, 0.9)
+    let skirt
+    if (pressureRadius) {
+      g.scale.set(pressureRadius / 1.2, 1, pressureRadius / 1.2)
+      skirt = ring(1.15, .055, 0xe5b3ff, .62)
+      skirt.rotation.x = Math.PI / 2
+      skirt.position.y = .09
+      g.add(skirt)
+    }
     return add(
       g,
       Infinity,
       (t) => {
         g.position.copy(position)
+        if (skirt) {
+          skirt.scale.setScalar(1 + Math.sin(t * 10) * .13)
+          skirt.rotation.z = t * 4
+        }
         bands.forEach((m, i) => {
           m.position.x = Math.sin(t * 7 + i * 0.6) * 0.2
           m.position.z = Math.cos(t * 7 + i * 0.6) * 0.2

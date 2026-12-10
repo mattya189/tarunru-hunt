@@ -24,6 +24,8 @@ export class ShikoukiVisuals {
   private readonly edge=tint(0xffb657,.85)
   private readonly purple=tint(0xb038e4,.40)
   private readonly ray=tint(0xe685ff,.85)
+  private readonly linkTell=tint(0xe184fb,.58)
+  private readonly linkCore=tint(0xf5d3ff,.94)
   private readonly shards=new OctahedronGeometry(1)
   private readonly pillars=this.batch(this.shards,new MeshStandardMaterial({
     color:0x7831ba, roughness:.31, metalness:.26, emissive:0x310d66, emissiveIntensity:.48,
@@ -56,8 +58,13 @@ export class ShikoukiVisuals {
       const g=this.decals.get(h)??this.addDecal(h)
       g.rotation.y=h.angle
       const fill=g.children[0] as Mesh
-      fill.material=h.live?this.purple:this.orange
+      fill.material=h.live?this.purple:h.anchors?this.linkTell:this.orange
       if(h.beam) g.children[1].visible=h.live
+      if(h.anchors){
+        const t=h.at-attacks.time
+        g.children[2].visible=h.live||Math.sin(t*23)>.1+t*.23
+        g.children[2].scale.x=h.live?.38:.10
+      }
     }
 
     const transform=this.transform
@@ -113,6 +120,11 @@ export class ShikoukiVisuals {
       beam.position.y=.69
       beam.visible=false
       g.add(beam)
+      if(h.anchors) {
+        const core=new Mesh(this.beam,this.linkCore)
+        core.position.y=.70;core.scale.set(.1,.36,1)
+        g.add(core)
+      }
     }
     this.root.add(g)
     this.decals.set(h,g)

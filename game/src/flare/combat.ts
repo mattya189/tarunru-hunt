@@ -109,7 +109,7 @@ export class FlareCombat {
     if(aim)s.dir.subVectors(aim,hand).normalize();else forward(yaw,s.dir)
     this.fire.erupt(hand,kind==='focus'?.65:.34)
   }
-  tick(dt:number,arena:Arena,hit:(volume:HitVolume,damage:number,label?:string)=>number,elapsed:number) {
+  tick(dt:number,arena:Arena,hit:(volume:HitVolume,damage:number,label?:string)=>number,elapsed:number,focusEnergy=15) {
     for(const s of this.shots){
       if(!s.active)continue
       this.previous.copy(s.p)
@@ -123,7 +123,7 @@ export class FlareCombat {
       this.fire.orb(s.p,r,elapsed,s.kind==='left'?-1:1,s.dir)
       if(dealt>=0 || s.travel>=8)s.active=false
       if(dealt>0){
-        this.energy=Math.min(300,this.energy+(base?dealt*.42:focus?15:7.5))
+        this.energy=Math.min(300,this.energy+(base?dealt*.42:focus?focusEnergy:7.5))
         this.fire.erupt(s.p,focus?.86:.46)
       }
     }

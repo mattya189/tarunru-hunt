@@ -630,11 +630,11 @@ export class WandaBattle extends Battle {
   }
 
   private lineHit(a:Point,b:Point) { return lineDistanceSquared(this.p.x,this.p.z,a.x,a.z,b.x,b.z) }
-  private hit(power:number,from:Point,foresight=true) {
+  private hit(power:number,from:Point,foresight=true,scorch=false) {
     if(this.outcome) return false
     this.source.set(from.x,0,from.z)
     if(length(this.source,this.p)<.22) this.source.copy(this.m)
-    return this.damagePlayer({damage:power,knockdown:false,foresight:foresight && this.current!=='collapse' && this.current!=='judgment'},this.source,this.attackDamageMultiplier)
+    return this.damagePlayer({damage:power,knockdown:false,soloImpact:scorch?'chip':undefined,foresight:foresight && this.current!=='collapse' && this.current!=='judgment'},this.source,this.attackDamageMultiplier)
   }
 
   private explode(center:Point,radius:number,power:number,color=violet) {
@@ -802,7 +802,7 @@ export class WandaBattle extends Battle {
           if(this.elapsed>=this.scorchHitAt &&
             lineDistanceSquared(this.p.x,this.p.z,h.x,h.z,h.dx,h.dz)<=h.radius**2) {
             this.scorchHitAt=this.elapsed+.76
-            this.hit(h.damage,h,false)
+            this.hit(h.damage,h,false,true)
           }
           break
         case 'burst': {

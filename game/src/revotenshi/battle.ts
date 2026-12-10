@@ -9,6 +9,8 @@ import type { MonsterModel } from '../monster-model'
 import { combat, cues, revotenshiVoices, veteran } from './config'
 import { barrierTime, dodgeTrend, lineHits, veteranGuardDamage, veteranMoves, veteranTornadoSpeed, VeteranWarnings, type VeteranMove } from './veteran-moves'
 import { createEffects } from './vfx.js'
+import { beamContact, beamYaw, groundSegmentSq, gustAt, pressure, pressurePlan, PressureRig, PressureWarnings, spinAt, type PressurePlan } from './pressure'
+import { echoTime, firstEchoTime, glare, gust, gustAge, gustHit, gustLine, gustPoseProgress, inLight, planReprise, reprise, RepriseRig, RepriseTells, sweepYaw, type RepriseMove, type ReprisePlan } from './veteran-reprise'
 import { RevotenshiTactics } from './tactical'
 
 const attacks = {
@@ -33,8 +35,9 @@ export class RevotenshiBattle extends Battle {
   private scene!:Scene
   private effects!:ReturnType<typeof createEffects>
   private clones:Clone[]=[]
-  private lockSlots:readonly MonsterModel[]=[]
-  private clonesAppeared=false
+  private clonesStarted=false
+  private nextCloneIndex=0
+  private summonNextAt=Infinity
   private readyAt:Record<Attack,number>={beam:0,spin:0,tornado:3}
   private activeAttack?:Attack
   private landed=false
@@ -67,14 +70,33 @@ export class RevotenshiBattle extends Battle {
     tag:'veteran-tornado-'+index,position:new Vector3(),direction:new Vector3(),age:0,active:false,
   }))
   private warnings?:VeteranWarnings
+  private repriseRig?:RepriseRig
+  private repriseTells?:RepriseTells
+  private repriseAim?:ReprisePlan
+  private readonly repriseFrom=new Vector3()
+  private readonly repriseTo=new Vector3()
+  private readonly repriseGusts=[0,1].map(i=>({
+    center:new Vector3(),tag:'reprise-wind-'+i,on:false,hit:false,
+  }))
   private barrierStarted=0
-  private barrierShot=false
-  private barrierShotAt=0
-  private cloneTurn=0
-  private nextCloneAt=0
+  private get veteranReprise(){return this.monster.data.id===veteran.id && this.monster.data.soloImpactTuned===true}
   private get isVeteran() { return this.monster.data.id===veteran.id }
   private readonly tacticsAI=this.monster.data.id===mr4HeianRevotenshi.id?new RevotenshiTactics():undefined
   private tacticalFxCleared=false
+  private pressureRig?:PressureRig
+  private pressureWarnings?:PressureWarnings
+  private pressureAim?:PressurePlan
+  private gustPlan?:PressurePlan
+  private readonly pressureFrom=new Vector3()
+  private readonly pressureTo=new Vector3()
+  private pressureSide=1
+  private committedWing=1
+  private readonly lastPressurePlayer=new Vector3()
+  private readonly pressurePlayerVelocity=new Vector3()
+  private readonly pressurePlayerDelta=new Vector3()
+  private orbitSide=1
+  private orbitTryAt=0
+  private get soloPressure(){return this.monster.data.id==='revotenshi' && this.monster.data.soloImpactTuned===true}
 
   private readTactics() {
     return {boss:this.m,player:this.p,yaw:this.bossYaw,state:this.playerState,guarding:this.guarding}
@@ -88,11 +110,20 @@ export class RevotenshiBattle extends Battle {
       this.warnings=new VeteranWarnings(this.arena.height)
       scene.add(this.warnings.root)
     }
+    if(this.veteranReprise){
+      this.repriseRig=new RepriseRig(this.monster.root)
+      this.repriseTells=new RepriseTells(this.arena.height)
+      scene.add(this.repriseTells.root)
+    }
+    if(this.soloPressure) {
+      this.pressureRig=new PressureRig(this.monster.root)
+      this.pressureWarnings=new PressureWarnings(this.arena.height)
+      scene.add(this.pressureWarnings.root)
+    }
     this.effects=createEffects(scene,this.monster.root,{
       ...combat,height:this.isVeteran?2.8:2.18,spinRadius:this.isVeteran?3.4:combat.spinRadius,
       barrierRadius:this.isVeteran?3.4:combat.barrierRadius,
     })
-    this.lockSlots=[this.monster,...models]
     this.clones=models.map(model=>({
       model, effects:createEffects(scene,model.root,{...combat,height:.91,spinRadius:1.46}),
       hp:0, readyAt:0, age:0, state:'chase', hit:false,
@@ -101,10 +132,9 @@ export class RevotenshiBattle extends Battle {
 
   override get defeatDuration() { return this.monster.duration('defeat') }
   override get reticleTargets() {
-    return [this.monster, ...this.clones.filter(clone => clone.hp > 0).map(clone => clone.model)]
+    return this.barrier?this.clones.filter(clone=>clone.hp>0).map(clone=>clone.model):[this.monster]
   }
-  override get targetControlModels() { return this.lockSlots }
-  override isTargetSlotVisible(monster:MonsterModel) { return monster===this.monster || this.clonesAppeared }
+  override get targetControlModels() { return this.reticleTargets }
 
   protected override defaultLockTarget() {
     let nearest = this.monster
@@ -119,8 +149,9 @@ export class RevotenshiBattle extends Battle {
 
   override reset() {
     this.stopVeteranAttack()
+    this.clearSoloPressure()
     super.reset()
-    this.clonesAppeared=false
+    this.clonesStarted=false;this.nextCloneIndex=0;this.summonNextAt=Infinity
     // The Battle constructor invokes reset before the encounter is attached.
     if(!this.effects) return
     this.tacticsAI?.reset()
@@ -132,15 +163,24 @@ export class RevotenshiBattle extends Battle {
     this.leadWing=1
     this.judgmentUsed=false
     this.chainLinks=0
-    this.barrierShot=false
-    this.barrierShotAt=this.cloneTurn=this.nextCloneAt=0
     this.readyAt={beam:0,spin:0,tornado:3}
+    this.orbitSide=this.pressureSide=this.committedWing=1
+    this.lastPressurePlayer.copy(this.p)
+    this.pressurePlayerVelocity.set(0,0,0)
+    this.orbitTryAt=0
     this.activeAttack=undefined; this.landed=false
     this.summoned=this.barrier=this.barrierBroken=false
     this.barrierHealTime=0
   }
 
+  private clearSoloPressure(){
+    this.pressureRig?.restore()
+    this.pressureWarnings?.hide()
+    this.pressureAim=this.gustPlan=undefined
+  }
+
   private clearEncounter() {
+    this.clearSoloPressure()
     this.effects?.dispose()
     this.warnings?.clear()
     this.tornadoActive=false; this.reverseMovement=0
@@ -219,9 +259,9 @@ export class RevotenshiBattle extends Battle {
         clone.effects.dispose()
         this.scene.remove(clone.model.root)
         this.effects.burst(part.center)
-        if (!this.clones.some(candidate=>candidate.hp>0)) {
-          this.breakBarrier()
-        }
+        if(this.nextCloneIndex<this.clones.length)this.summonNextAt=this.elapsed+.65
+        else this.breakBarrier()
+        this.clearLockTarget()
       }
       if(!area) break
     }
@@ -240,6 +280,7 @@ export class RevotenshiBattle extends Battle {
     }
     if (this.activeAttack && (state==='fall'||state==='stagger'||state==='defeat')) {
       this.effects.stop('charge'); this.effects.stop('beam'); this.effects.stop('spin')
+      this.pressureRig?.restore();this.pressureWarnings?.hide();this.pressureAim=undefined
       this.warnings?.clear()
       this.readyAt[this.activeAttack]=this.elapsed+this.cooldown(this.activeAttack)
       this.activeAttack=undefined
@@ -250,10 +291,27 @@ export class RevotenshiBattle extends Battle {
   }
 
   protected override updateBoss(dt:number) {
+    if(this.soloPressure){
+      const delta=this.pressurePlayerDelta.subVectors(this.p,this.lastPressurePlayer).setY(0)
+      // A reset/reposition isn't evidence of a sidestep.
+      if(delta.lengthSq()<=.75*.75&&dt>0) {
+        this.pressurePlayerVelocity.lerp(delta.multiplyScalar(1/dt),1-Math.exp(-dt*9))
+      } else this.pressurePlayerVelocity.set(0,0,0)
+      this.lastPressurePlayer.copy(this.p)
+    }
     this.tacticsAI?.observe(dt,this.readTactics(),this.elapsed)
     this.tickTornado(dt)
     if(this.isVeteran) this.tickVeteranTornadoes(dt)
     if (this.outcome) return
+    if(this.barrier){
+      if(this.isVeteran&&this.elapsed-this.barrierStarted>=barrierTime){
+        for(const clone of this.clones){
+          clone.hp=0;clone.effects.dispose();this.scene.remove(clone.model.root)
+        }
+        this.breakBarrier();this.clearLockTarget();return
+      }
+      if(this.elapsed>=this.summonNextAt)this.spawnNextClone()
+    }
     for (const clone of this.clones) {
       if (clone.hp>0) this.tickClone(clone,dt)
       if (this.outcome) return
@@ -276,9 +334,9 @@ export class RevotenshiBattle extends Battle {
       return
     }
     if (this.barrier) {
-      if(this.isVeteran) { this.tickVeteranBarrier(dt,turn); return }
       this.monster.animate('barrierIdle',dt)
-      this.callout=`無敵バリア・HP回復中 · 分身体 残り${this.clones.filter(clone=>clone.hp>0).length}体`
+      const remaining=this.clones.length-this.nextCloneIndex+this.clones.filter(clone=>clone.hp>0).length
+      this.callout=`${this.isVeteran?'無敵バリア':'無敵バリア・HP回復中'} · 分身体 残り${remaining}体`
       return
     }
 
@@ -353,22 +411,15 @@ export class RevotenshiBattle extends Battle {
         }
         const kind=!this.mayStartAttack?undefined:this.tacticsAI?
           this.tacticsAI.choose(this.readTactics(),kind=>cooled(kind)&&(kind!=='tornado'||!this.tornadoActive)):
+          this.soloPressure ? this.chooseSoloPressure(distance,aligned,cooled) :
           ready('spin') && distance<3.5 ? 'spin' :
           aligned && ready('tornado') && !this.tornadoActive ? 'tornado' :
           aligned && ready('beam') ? 'beam' :
           aligned && ready('spin') ? 'spin' : undefined
         if (kind) {
-          this.activeAttack=kind; this.landed=false
-          this.tacticsAI?.used(kind)
-          this.callout=`${attacks[kind].label} · ${attacks[kind].tell}`
-          this.setBoss('windup')
-          if(this.tacticsAI)this.showTacticalWarning(kind)
-          this.fx.sound(revotenshiVoices[kind],this.m)
-          if (kind==='beam') { this.fx.sound('beam-charge',this.m); this.effects.charge() }
-          if (kind==='spin') {
-            const radius=combat.spinRadius
-            this.fx.ring(this.m,radius,radius,this.monster.duration('spinPrep'),0xff9edc)
-          }
+          this.beginRegularAttack(kind)
+        } else if(this.soloPressure && (this.elapsed<this.orbitTryAt || distance<8.6&&distance>3.6&&(this.gustPlan||!cooled('tornado')&&!cooled('beam')))) {
+          this.orbitPressure(dt,angle,distance)
         } else if (this.tacticsAI) {
           const room=!cooled('spin')&&(cooled('beam')||cooled('tornado')&&!this.tornadoActive)
           const yaw=this.tacticsAI.approachYaw(this.readTactics(),(x,z)=>this.arena.blocksGround(x,z,data.radius),room)
@@ -400,56 +451,14 @@ export class RevotenshiBattle extends Battle {
     this.callout=this.isVeteran?'バリア解除 · 反撃の好機':'バリア破壊 · 4秒ダウン'
   }
 
-  private tickVeteranBarrier(dt:number,turn:(rate:number)=>void) {
-    const age=this.elapsed-this.barrierStarted
-    if(age>=barrierTime) {
-      for(const clone of this.clones) {
-        clone.hp=0
-        clone.effects.dispose()
-        this.scene.remove(clone.model.root)
-      }
-      this.breakBarrier()
-      return
-    }
-    if(!this.barrierShot && age>=3.1 && this.clones.every(clone=>!clone.hp || clone.state!=='windup' && clone.state!=='spin')) {
-      this.barrierShot=true
-      this.barrierShotAt=this.elapsed
-      this.effects.charge()
-      this.monster.veteranScars?.(true)
-      this.fx.sound('beam-charge',this.m)
-    }
-    if(!this.barrierShotAt) {
-      this.monster.animate('barrierIdle',dt)
-      this.callout=`無敵バリア · 分身体 残り${this.clones.filter(clone=>clone.hp>0).length}体`
-      return
-    }
-    const charge=this.elapsed-this.barrierShotAt
-    this.callout='無敵バリア · 天裂光線'
-    if(charge<.84) {
-      if(charge<.57) turn(4)
-      this.play('beamPrep',dt,charge,.84)
-      return
-    }
-    if(charge-dt<.84) {
-      this.effects.beam()
-      this.fx.sound('beam-release',this.m)
-    }
-    this.play('beamFire',dt,charge-.84,.46)
-    if(charge-dt<.96 && charge>=.96 && this.beamHits()) this.veteranHit(46,this.m,'天裂光線',true)
-    if(charge>=1.30) {
-      this.barrierShotAt=0
-      this.effects.stop('beam')
-      this.monster.veteranScars?.(false)
-    }
-  }
-
   private chooseVeteranMove(distance:number,aligned:boolean):VeteranMove|undefined {
     if(!aligned) return
-    if(!this.lastOpener && distance>3.8 && distance<12) return 'tornado'
+    if(!this.lastOpener && distance>(this.veteranReprise?5.4:3.8) && distance<(this.veteranReprise?10.8:12)
+      && this.veteranReady('tornado'))return 'tornado'
     const back=this.recentDodges('back'), side=this.recentDodges('side')
     const options:[VeteranMove,number,boolean][]=[
       ['spin',distance<3.6?7:3,distance<5.6],
-      ['tornado',distance>4?7+back*2:3,distance>2.8 && distance<12],
+      ['tornado',distance>4?7+back*2:3,this.veteranReprise?distance>5.4&&distance<10.8:distance>2.8&&distance<12],
       ['beam',5+back*2,distance>3.6 && distance<12],
       ['sweepBeam',3+side*2,distance>3.8 && distance<11.5],
       ['riposte',3+side*2,distance<5.2],
@@ -483,6 +492,7 @@ export class RevotenshiBattle extends Battle {
     else if(move==='riposte') choices=distance>3.7?['beam','mark']:['spin']
     else if(move==='tornado' || move==='mark') choices=distance<4.2?['spin']:['drop','beam']
     else if(move==='beam' || move==='sweepBeam') choices=distance<4.9?['spin','riposte']:['mark','tornado']
+    if(this.veteranReprise&&distance<5.35)choices=choices.filter(kind=>kind!=='tornado')
     if(distance>12.5 || offset>2.25 || Math.random()>(this.rage?.79:.66)) return
     return choices.find(choice=>this.veteranReady(choice))
   }
@@ -495,6 +505,17 @@ export class RevotenshiBattle extends Battle {
     if(move==='tornado' || move==='riposte') this.leadWing*=-1
     this.setBoss('windup')
     this.callout=`${label} · ${hint}`
+    if(this.repriseRig && (move==='tornado'||move==='sweepBeam')){
+      this.callout=`${reprise[move].name} · ${reprise[move].hint}`
+      if(move==='tornado')this.fx.sound(revotenshiVoices.tornado,this.m)
+      else {
+        this.fx.sound(revotenshiVoices.beam,this.m)
+        this.fx.sound('beam-charge',this.m)
+        this.effects.charge(reprise[move].wind)
+        this.monster.veteranScars?.(true)
+      }
+      return
+    }
     if(move==='tornado') this.fx.sound(revotenshiVoices.tornado,this.m)
     if(move==='spin') {
       this.fx.sound(revotenshiVoices.spin,this.m)
@@ -509,6 +530,13 @@ export class RevotenshiBattle extends Battle {
   }
 
   private stopVeteranAttack() {
+    this.repriseRig?.restore()
+    this.repriseTells?.hide()
+    this.repriseAim=undefined
+    for(const w of this.repriseGusts??[]){
+      if(w.on)this.effects.stop(w.tag)
+      w.on=w.hit=false
+    }
     if(!this.veteranAttack) return
     const wasAirborne=this.veteranAttack==='drop'
     this.veteranAttack=undefined
@@ -522,6 +550,10 @@ export class RevotenshiBattle extends Battle {
   }
 
   private tickVeteranAttack(move:VeteranMove,dt:number,turn:(rate:number)=>void) {
+    if(this.repriseRig && (move==='tornado'||move==='sweepBeam')){
+      this.tickReprise(move,dt,turn)
+      return
+    }
     const {label,windup,active,recovery,cooldown}=veteranMoves[move]
     if(this.bossState==='recovery') {
       const rest=this.veteranNext ? .24 : recovery
@@ -615,6 +647,133 @@ export class RevotenshiBattle extends Battle {
     this.veteranNext=this.veteranFollowUp(move)
     this.callout=move==='judgment'?'直進竜巻 · 横へ抜けろ':this.veteranNext?'翼を広げる · 連携警戒':'攻撃後の隙'
     this.setBoss('recovery')
+  }
+
+
+  private tickReprise(move:RepriseMove,dt:number,turn:(rate:number)=>void) {
+    const def=reprise[move],rig=this.repriseRig!,tells=this.repriseTells!
+    const beam=move==='sweepBeam'
+    const wing=this.leadWing
+    rig.restore()
+    const pose=(motion:Motion,beat:'wind'|'release'|'rest',total:number,baseAge=this.bt)=> {
+      const t=clamp(baseAge/total,0,1)
+      const detail=move==='tornado'&&beat==='release'&&this.repriseAim?gustPoseProgress(this.repriseAim,this.bt):t
+      this.monster.animate(motion,dt,t,()=>rig.apply(move,beat,detail,wing))
+    }
+    if(this.bossState==='windup'){
+      if(!this.repriseAim){
+        turn(5.4)
+        if(this.bt>=def.lock){
+          this.repriseAim=planReprise(move,this.m,this.p,wing,this.arena,this.monster.data.radius)
+          if(!this.repriseAim){
+            this.veteranCooldowns.set(move,this.elapsed+2)
+            this.stopVeteranAttack()
+            this.approach()
+            return
+          }
+          this.bossYaw=this.repriseAim.yaw;this.monster.root.rotation.y=this.bossYaw
+          if(beam)tells.light(this.repriseAim,-1)
+          else tells.wind(this.repriseAim,-1)
+        }
+      }
+      pose(beam?'beamPrep':wingPose(wing),'wind',def.wind)
+      if(this.bt<def.wind)return
+      const plan=this.repriseAim!
+      this.setBoss('attack')
+      this.callout=def.name
+      if(beam){
+        this.fx.sound('beam-release',this.m)
+        this.effects.beam(()=>({origin:plan.origin,yaw:this.bossYaw,near:glare.near,range:plan.span,width:glare.width}))
+        this.fx.burst(this.effects.mouth(this.beamOrigin),0xffb8df,false,.85)
+        this.fx.shake=Math.max(this.fx.shake,.075)
+      }
+      return
+    }
+    const plan=this.repriseAim!
+    if(this.bossState==='recovery'){
+      pose(beam?'beamRecover':'tornadoRecover','rest',def.rest)
+      if(this.bt<def.rest)return
+      this.veteranCooldowns.set(move,this.elapsed+veteranMoves[move].cooldown)
+      this.stopVeteranAttack()
+      this.approach()
+      return
+    }
+
+    const t=this.bt
+    if(beam){
+      this.bossYaw=sweepYaw(plan,t);this.monster.root.rotation.y=this.bossYaw
+      pose(t<glare.active?'beamFire':t<echoTime?'beamRecover':'beamPrep','release',plan.finish)
+      tells.light(plan,t)
+      if(t<glare.active){
+        if(!this.attackBeat&&inLight(plan,this.p,this.bossYaw,glare.width)&&this.veteranHit(46,plan.origin,def.name,true))
+          this.attackBeat=1
+      } else if(this.attackBeat<2) {
+        this.attackBeat=2
+        this.effects.stop('beam')
+        if(plan.second){
+          this.callout=plan.initialEcho?'残光 · 撃ち始めの筋から点火':'残光 · 明るい亀裂の外へ'
+          this.fx.sound('shield-on',plan.origin,.69)
+        }
+      }
+      if(plan.second&&t>=firstEchoTime&&this.attackBeat<3){
+        this.attackBeat=3
+        if(plan.initialEcho){
+          this.igniteRepriseLine(plan,plan.yaw,'残光返し · 始線',.68)
+          this.callout='残光 · 次は薙ぎ終わりの筋'
+        }
+      }
+      if(t>=firstEchoTime+glare.residual&&this.attackBeat===3){
+        this.attackBeat=4
+        this.effects.stop('beam')
+      }
+      if(plan.second&&t>=echoTime&&this.attackBeat<5){
+        this.attackBeat=5
+        this.igniteRepriseLine(plan,plan.yaw+plan.arc,'残光返し · 終線',.86)
+      }
+    } else {
+      const switchWing=gust.lead+plan.gap-.08
+      if(!plan.second || t<switchWing)pose(wingStrike(wing),'release',plan.second?switchWing:plan.finish)
+      else if(t<switchWing+.45)pose(wingStrike(-wing),'release',.45,t-switchWing)
+      else pose('tornadoRecover','release',Math.max(.20,plan.finish-switchWing-.45),t-switchWing-.45)
+      for(let i=0;i<2;i++){
+        if(i===1&&!plan.second)break
+        const age=gustAge(plan,i,t),w=this.repriseGusts[i],d=gust.start+Math.max(0,age)*gust.speed
+        if(age<0 || d>plan.lengths[i]) {
+          if(w.on){this.effects.stop(w.tag);w.on=false}
+          continue
+        }
+        gustLine(plan,i,d,w.center)
+        w.center.y=this.arena.height(w.center.x,w.center.z)
+        if(!w.on){
+          w.on=true
+          this.effects.tornado(w.center,w.tag,gust.width)
+          const tip=rig.wakes[(i===0?wing:-wing)<0?0:1]
+          const at=tip.parent?tip.getWorldPosition(this.repriseTo):w.center
+          this.fx.burst(at,i===0?0xffcd98:0xeac1ff,true,.72)
+          this.fx.sound('vortex',w.center,.93)
+          if(i===1)this.fx.sound('metal-swipe',at,.78)
+          this.fx.shake=Math.max(this.fx.shake,i===0?.047:.062)
+        }
+        if(!w.hit && gustHit(plan,i,t-dt,t,this.p,this.repriseFrom,this.repriseTo)) {
+          w.hit=this.veteranHit(24,w.center,i===0?'風の折り返し · 竜巻一段目':'風の折り返し · 竜巻二段目')
+        }
+      }
+      tells.wind(plan,t)
+    }
+    if(t+1e-5<plan.finish)return
+    tells.hide()
+    this.effects.stop('beam')
+    this.monster.veteranScars?.(false)
+    this.callout='両翼が下がった · 反撃の好機'
+    this.setBoss('recovery')
+  }
+
+  private igniteRepriseLine(plan:ReprisePlan,yaw:number,label:string,volume:number) {
+    this.effects.stop('beam')
+    this.effects.beam(()=>({origin:plan.origin,yaw,near:glare.near,range:plan.span,width:glare.residualWidth,height:.32}))
+    this.fx.sound('crystal-burst',plan.origin,volume)
+    this.fx.shake=Math.max(this.fx.shake,.045)
+    if(inLight(plan,this.p,yaw,glare.residualWidth))this.veteranHit(32,plan.origin,label)
   }
 
   private wingSlash(side:number,damage:number,label:string) {
@@ -749,7 +908,167 @@ export class RevotenshiBattle extends Battle {
       kind==='beam'?(combat.beamWidth+.29)*2:(combat.tornadoRadius+.30)*2)
   }
 
+
+  private chooseSoloPressure(distance:number,aligned:boolean,cooled:(kind:Attack)=>boolean):Attack|undefined {
+    if(!aligned || this.elapsed<this.orbitTryAt)return
+    if(distance<=3.55)return cooled('spin')&&!this.gustPlan?'spin':undefined
+    if(distance<8.8 && distance>=3.8 && cooled('tornado')&&!this.gustPlan)return 'tornado'
+    if(distance>=4.7 && distance<=11.8 && cooled('beam')&&!this.gustPlan)return 'beam'
+    return distance<4.45 && cooled('spin')&&!this.gustPlan?'spin':undefined
+  }
+
+  private orbitPressure(dt:number,angle:number,distance:number) {
+    if(distance<3.5 || distance>9.8) {
+      if(distance>9.8){
+        this.moveEntity(this.m,forward(angle,this.delta),this.monster.data.speed*dt,this.monster.data.radius,this.p,.44)
+        this.monster.animate('walk',dt)
+      } else this.monster.animate(this.rage?'rageIdle':'idle',dt)
+      return
+    }
+    for(const side of [this.orbitSide,-this.orbitSide]) {
+      const heading=forward(angle+side*(distance<5?1.70:distance>7.8?.82:1.30),this.delta)
+      const x=this.m.x+heading.x*.55,z=this.m.z+heading.z*.55
+      if(this.arena.blocksGround(x,z,this.monster.data.radius+.07))continue
+      this.moveEntity(this.m,heading,this.monster.data.speed*.79*dt,this.monster.data.radius,this.p,.44)
+      this.monster.animate(side>0?'revStrafeRight':'revStrafeLeft',dt)
+      return
+    }
+    this.monster.animate(this.rage?'rageIdle':'idle',dt)
+  }
+
+  private beginRegularAttack(kind:Attack) {
+    this.activeAttack=kind;this.landed=false
+    this.tacticsAI?.used(kind)
+    this.pressureAim=undefined
+    if(this.soloPressure){
+      const yaw=yawTo(this.m,this.p)
+      const across=this.pressurePlayerVelocity.x*Math.cos(yaw)-this.pressurePlayerVelocity.z*Math.sin(yaw)
+      const readsStrafe=kind==='tornado'||kind==='beam'&&this.rage
+      // Pick the wing before the warning starts. Never read input after this to flip the attack.
+      this.committedWing=readsStrafe&&Math.abs(across)>=1.4 ? Math.sign(across) : this.pressureSide
+    }
+    const hint=this.soloPressure ? ({beam:'光の進路を見て横へ',spin:'踏み込む線から斜め横へ',tornado:'上がった翼と反対へ'} as const)[kind] : attacks[kind].tell
+    this.callout=`${attacks[kind].label} · ${hint}`
+    this.setBoss('windup')
+    if(this.tacticsAI)this.showTacticalWarning(kind)
+    this.fx.sound(revotenshiVoices[kind],this.m)
+    if (kind==='beam') { this.fx.sound('beam-charge',this.m); this.effects.charge(this.soloPressure?pressure.beam.wind:undefined) }
+    if (kind==='spin'&&!this.soloPressure) {
+      this.fx.ring(this.m,combat.spinRadius,combat.spinRadius,this.monster.duration('spinPrep'),0xff9edc)
+    }
+  }
+
+  private tickSoloPressure(kind:Attack,dt:number,turn:(rate:number)=>void) {
+    const move=pressure[kind], rig=this.pressureRig!
+    const [prep,action,recover]=attacks[kind].motions
+    const state=this.bossState==='windup'?'windup':this.bossState==='recovery'?'recovery':'attack'
+    const duration=state==='windup'?move.wind:state==='attack'?move.active:move.recovery
+    const t=clamp(this.bt/duration,0,1)
+    rig.restore()
+    const animate=(motion:Motion,side:number)=>{
+      this.monster.animate(motion,dt,t,()=>rig.apply(kind,state,t,side))
+    }
+    if(state==='windup'){
+      if(!this.pressureAim) {
+        turn(4.6)
+        if(this.bt>=move.lock){
+          const yaw=yawTo(this.m,this.p)
+          const plan=pressurePlan(kind,this.m,yaw,this.committedWing,this.rage,this.p,this.arena,this.monster.data.radius)
+          if(!plan){
+            this.effects.stop('charge')
+            this.pressureWarnings?.hide()
+            this.readyAt[kind]=this.elapsed+1.45
+            this.orbitTryAt=this.elapsed+.62
+            this.activeAttack=undefined
+            this.approach()
+            return
+          }
+          this.pressureAim=plan
+          this.pressureWarnings?.show(plan)
+          if(kind==='beam'&&plan.sweep)this.callout='天裂光線 · 正面から薙ぐ、光が流れる側と反対へ'
+        }
+      }
+      const plan=this.pressureAim
+      const side=plan?.side??this.committedWing
+      if(plan){this.bossYaw=plan.yaw;this.monster.root.rotation.y=this.bossYaw}
+      animate(prep,side)
+      if(t<1||!plan)return
+      this.pressureSide=-plan.side
+      this.setBoss('attack')
+      if(kind==='beam'){
+        this.fx.sound('beam-release',this.m)
+        this.effects.beam(()=>{
+          const yaw=this.bossYaw
+          return {origin:plan.origin,yaw,near:pressure.beam.near,range:pressure.beam.range,width:pressure.beam.width}
+        })
+        this.fx.burst(this.effects.mouth(this.beamOrigin),0xfad0ff,false,.73)
+      } else if(kind==='spin'){
+        this.fx.sound('beast-spin',this.m)
+        this.effects.spin()
+        this.fx.burst(this.m,0xc69783,false,.48)
+      }
+      this.callout=attacks[kind].label
+      return
+    }
+    const plan=this.pressureAim!
+    if(state==='recovery'){
+      animate(recover,plan.side)
+      if(t<1)return
+      rig.restore()
+      this.readyAt[kind]=this.elapsed+this.cooldown(kind)
+      if(kind==='tornado'||kind==='beam'){
+        this.orbitSide=plan.side
+        this.orbitTryAt=this.elapsed+.53
+      }
+      this.pressureAim=undefined
+      this.activeAttack=undefined
+      this.approach()
+      return
+    }
+    if(kind==='beam'){
+      this.bossYaw=beamYaw(plan,this.bt);this.monster.root.rotation.y=this.bossYaw
+      animate(action,plan.side)
+      if(!this.landed && beamContact(plan,this.p,this.bossYaw)) {
+        this.landed=this.hitPlayer(combat.beamDamage,true,plan.origin,1,false)
+      }
+    }else if(kind==='spin'){
+      this.pressureFrom.copy(this.m)
+      spinAt(plan,this.bt,this.pressureTo)
+      if(!this.arena.blocksGround(this.pressureTo.x,this.pressureTo.z,this.monster.data.radius+.07)){
+        this.m.set(this.pressureTo.x,this.arena.height(this.pressureTo.x,this.pressureTo.z),this.pressureTo.z)
+      }
+      animate(action,plan.side)
+      if(!this.landed && groundSegmentSq(this.p,this.pressureFrom,this.m)<=pressure.spin.width**2)
+        this.landed=this.hitPlayer(combat.spinDamage,true,this.m)
+    }else{
+      animate(action,plan.side)
+      if(!this.landed && this.bt>=pressure.tornado.release){
+        this.landed=true
+        this.gustPlan=plan
+        this.tornadoActive=true;this.tornadoAge=0
+        gustAt(plan,.85,this.tornadoPosition)
+        this.tornadoPosition.y=this.arena.height(this.tornadoPosition.x,this.tornadoPosition.z)
+        this.effects.tornado(this.tornadoPosition,'tornado',pressure.tornado.width)
+        this.fx.sound('vortex',this.tornadoPosition)
+        const wing=this.monster.root.getObjectByName(plan.side<0?'Wing_L_Pivot':'Wing_R_Pivot')
+        if(wing)this.fx.burst(wing.getWorldPosition(this.pressureTo),0xdab7ff,false,.60)
+      }
+    }
+    if(t<1)return
+    this.effects.stop('beam');this.effects.stop('spin')
+    if(kind!=='tornado'||!this.gustPlan)this.pressureWarnings?.hide()
+    this.callout='攻撃後の隙'
+    if(kind==='spin'){
+      this.fx.burst(this.m,0xc6a493,true,.64)
+      this.fx.sound('earth-slam',this.m,.58)
+      this.fx.ring(this.m,.38,pressure.spin.width,.30,0xffc491,.46)
+      this.fx.shake=Math.max(this.fx.shake,.061)
+    }
+    this.setBoss('recovery')
+  }
+
   private tickAttack(kind:Attack,dt:number,turn:(rate:number)=>void) {
+    if(this.soloPressure && this.pressureRig){this.tickSoloPressure(kind,dt,turn);return}
     const [windup,active,recover]=attacks[kind].motions
     if (this.bossState==='windup') {
       if (this.tacticsAI) {
@@ -824,6 +1143,21 @@ export class RevotenshiBattle extends Battle {
   private tickTornado(dt:number) {
     if (!this.tornadoActive) return
     this.tornadoAge+=dt
+    if(this.gustPlan) {
+      const plan=this.gustPlan
+      const distance=.85+this.tornadoAge*pressure.tornado.speed
+      this.pressureFrom.copy(this.tornadoPosition)
+      gustAt(plan,Math.min(distance,plan.range),this.tornadoPosition)
+      this.tornadoPosition.y=this.arena.height(this.tornadoPosition.x,this.tornadoPosition.z)
+      if(groundSegmentSq(this.p,this.pressureFrom,this.tornadoPosition)<=pressure.tornado.width**2){
+        const response=this.resolvePlayerDamage({damage:combat.tornadoDamage,knockdown:false,foresight:false},this.tornadoPosition,
+          this.rage?combat.ragePower:1,1,undefined,attacks.tornado.label)
+        if(response==='hit')this.reverseMovement=pressure.tornado.reverse
+        if(response){this.stopTornado();return}
+      }
+      if(distance>=plan.range)this.stopTornado()
+      return
+    }
     this.tornadoPosition.addScaledVector(this.tornadoDirection,combat.tornadoSpeed*dt)
     if (this.tornadoAge>=combat.tornadoDuration) {
       this.stopTornado()
@@ -835,6 +1169,11 @@ export class RevotenshiBattle extends Battle {
   }
 
   private stopTornado() {
+    if(this.gustPlan){
+      this.pressureWarnings?.hide()
+      this.orbitTryAt=Math.max(this.orbitTryAt,this.elapsed+.35)
+    }
+    this.gustPlan=undefined
     this.tornadoActive=false
     this.effects.stop('tornado')
   }
@@ -846,33 +1185,33 @@ export class RevotenshiBattle extends Battle {
     if (!this.barrier && age+1e-5>=cues.barrier) {
       this.barrier=true
       this.barrierStarted=this.elapsed
+      this.stopTornado()
+      for(const tornado of this.veteranTornadoes)tornado.active=false
+      this.clearLockTarget()
       this.effects.barrier()
       this.fx.sound('shield-on',this.m)
     }
-    if (age-dt*speed<cues.minions && age>=cues.minions) this.spawnClones()
+    if (age>=cues.minions&&!this.clonesStarted) {this.clonesStarted=true;this.spawnNextClone()}
     if (finished) this.approach()
   }
 
-  private spawnClones() {
-    this.clonesAppeared=true
-    const angle=yawTo(this.m,this.p)
-    const positions=this.clones.map((clone,i)=>{
-      const model=clone.model
-      const position=model.root.position.copy(this.m)
-      position.addScaledVector(forward(angle,this.delta),2)
-      const side=i===0?-2:2
-      position.x+=Math.cos(angle)*side
-      position.z-=Math.sin(angle)*side
-      this.arena.resolve(position,model.data.radius)
-      clone.hp=model.data.hp; clone.state='chase'; clone.age=0
-      clone.readyAt=this.elapsed+1+i*.9
-      model.root.rotation.y=yawTo(position,this.p)
-      this.scene.add(model.root)
-      model.animate('idle',0)
-      return position
-    })
-    this.effects.summon(positions)
-    this.fx.sound('summon',this.m)
+  private spawnNextClone() {
+    this.summonNextAt=Infinity
+    const i=this.nextCloneIndex,clone=this.clones[i]
+    if(!clone||this.clones.some(c=>c.hp>0))return
+    this.nextCloneIndex++
+    const model=clone.model,position=model.root.position
+    const angle=yawTo(this.m,this.p),side=i%2===0?-2:2
+    position.copy(this.m).addScaledVector(forward(angle,this.delta),2)
+    position.x+=Math.cos(angle)*side;position.z-=Math.sin(angle)*side
+    this.arena.resolve(position,model.data.radius)
+    clone.hp=model.data.hp;clone.state='chase';clone.age=0;clone.hit=false
+    clone.readyAt=this.elapsed+1
+    model.root.rotation.y=yawTo(position,this.p)
+    this.scene.add(model.root)
+    model.animate('idle',0)
+    this.effects.summon([position])
+    this.fx.sound('summon',position)
   }
 
   private tickClone(clone:Clone,dt:number) {
@@ -882,16 +1221,7 @@ export class RevotenshiBattle extends Battle {
     if (clone.state==='chase') {
       const angle=yawTo(position,this.p)
       model.root.rotation.y=angle
-      const other=this.clones.find(candidate=>candidate!==clone && candidate.hp>0)
-      const takingTurn=!this.isVeteran || (
-        this.elapsed>=this.nextCloneAt && (!other || this.clones[this.cloneTurn]===clone) &&
-        (!other || other.state==='chase' || other.state==='recover') &&
-        !this.barrierShotAt && (this.barrierShot || this.elapsed-this.barrierStarted<2.35))
-      if (distance<2.15 && this.elapsed>=clone.readyAt && takingTurn) {
-        if(this.isVeteran) {
-          this.cloneTurn=this.clones.indexOf(clone)===0?1:0
-          this.nextCloneAt=this.elapsed+1.15
-        }
+      if (distance<2.15 && this.elapsed>=clone.readyAt) {
         clone.state='windup'; clone.age=0; clone.hit=false
         this.fx.sound(revotenshiVoices.clone,position)
         this.fx.ring(position,1.48,1.48,.70,0xce86ff)

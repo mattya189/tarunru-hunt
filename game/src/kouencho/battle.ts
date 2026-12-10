@@ -12,6 +12,7 @@ import {
   kouenchoVoices, normalAttacks, ragePower, weights, isEnen, mr4Enen, mr4EnenDamage, type EnenContact, type FireAttack,
 } from './config'
 import { KouenchoVisuals, progressOf } from './visuals'
+import { birdGateExit, birdTrial, BirdTrialRig, BirdTrialTells, insideBirdGate, type BirdTrialBeat } from './evade-trial'
 
 import {GroundWarning} from '../raven/visuals'
 
@@ -43,7 +44,13 @@ export class KouenchoBattle extends Battle {
   private sideways=0
   private outerHit=false
   private followDepth=0
-  private current?: FireAttack | 'ultimate'
+  private current?: FireAttack | 'ultimate' | 'gate'
+  private readonly trialRig?:BirdTrialRig
+  private readonly trialTells?:BirdTrialTells
+  private gateReady=7.5
+  private readonly gateOrigin=new Vector3()
+  private readonly gateWingEnd=new Vector3()
+  private waveLead=false
   private last?: FireAttack
   private streak=0
   private nextDecision=0
@@ -76,6 +83,10 @@ export class KouenchoBattle extends Battle {
     super(monster,hunter,arena,fx,weapon)
     this.enen=isEnen(monster.data)
     this.visuals=new KouenchoVisuals(arena.height,arena.radius,this.enen)
+    if(monster.data.id==='kouencho'&&monster.data.soloImpactTuned){
+      this.trialRig=new BirdTrialRig(monster.root)
+      this.trialTells=new BirdTrialTells(arena,this.visuals.root)
+    }
     this.scorch=new GroundWarning(arena.height)
     this.visuals.root.add(this.scorch.mesh)
     this.reset()
@@ -84,8 +95,12 @@ export class KouenchoBattle extends Battle {
   override get defeatDuration() { return 1.65 }
 
   override reset() {
+    this.trialRig?.restore()
     super.reset()
     if(!this.visuals) return
+    this.trialTells?.clear()
+    this.gateReady=7.5
+    this.waveLead=false
     this.scorch.hide()
     this.scorchEnd=-100
     this.followDepth=this.sideways=0
@@ -107,6 +122,7 @@ export class KouenchoBattle extends Battle {
 
   override update(dt: number,input: BattleInput,viewYaw: number) {
     this.previousPlayer.copy(this.p)
+    if(this.outcome)this.trialRig?.restore()
     if(this.outcome==='victory') {
       const time=this.outcomeTime+dt
       const fall=smooth(time/1.30)
@@ -119,6 +135,8 @@ export class KouenchoBattle extends Battle {
     super.update(dt,input,viewYaw)
     if(!wasOver && this.outcome) {
       this.visuals.clear()
+      this.trialTells?.clear()
+      this.trialRig?.restore()
       this.scorch.hide()
       this.current=undefined
       this.monster.setEmberGlow(0)
@@ -146,10 +164,11 @@ export class KouenchoBattle extends Battle {
     return !this.current && this.bossState!=='rage'
   }
 
-  private pose(dt: number,lift: number,motion: Parameters<MonsterModel['animate']>[0],progress?: number) {
+  private pose(dt: number,lift: number,motion: Parameters<MonsterModel['animate']>[0],progress?: number,beat?:BirdTrialBeat,beatProgress=progress??0) {
     this.lift+=(lift-this.lift)*damp(7,dt)
     this.monster.setFlightOffset(this.lift)
-    this.monster.animate(motion,dt,progress)
+    this.trialRig?.restore()
+    this.monster.animate(motion,dt,progress,beat&&this.trialRig?()=>this.trialRig!.apply(beat,beatProgress,this.elapsed):undefined)
   }
 
   protected override updateBoss(dt: number) {
@@ -178,6 +197,7 @@ export class KouenchoBattle extends Battle {
       this.wingFire(9,.31,.22,.77)
     }
     if(this.current==='ultimate') this.ultimate(dt)
+    else if(this.current==='gate') this.runGate(dt)
     else if(this.current) this.runAttack(dt,this.current)
     else this.hover(dt)
     if(!this.outcome) this.flyShots(dt)
@@ -224,6 +244,11 @@ export class KouenchoBattle extends Battle {
     this.monster.root.rotation.y=this.bossYaw
     const distance=flatDistance(this.m,this.p)
     if(this.mayStartAttack && this.elapsed>=this.nextDecision && Math.abs(offset)<.65) {
+      if(this.trialRig&&this.elapsed>=this.gateReady&&this.last&&distance>=1.85&&distance<=4.8&&
+        birdGateExit(this.arena,this.m,face,this.p,5.4)){
+        this.startGate()
+        return
+      }
       const attack=this.chooseFireAttack(distance)
       if(attack) {
         this.start(attack)
@@ -293,9 +318,9 @@ export class KouenchoBattle extends Battle {
     this.setBoss('windup')
     if(id==='ultimate') {
       this.ultimates++
-      this.normalSinceWave=this.waveResolved=false
+      this.normalSinceWave=this.waveResolved=this.waveLead=false
       this.waveRadius=0
-      this.callout=this.ultimates===1?'炎の波に合わせて回避！':(this.enen?'全域炎輪 · 二波に備えろ':'全域炎輪')
+      this.callout=this.trialRig?'全域炎輪 · 輪が足元に来たら回避':this.ultimates===1?'炎の波に合わせて回避！':(this.enen?'全域炎輪 · 二波に備えろ':'全域炎輪')
     } else {
       this.streak=id===this.last?this.streak+1:1
       this.last=id
@@ -310,7 +335,7 @@ export class KouenchoBattle extends Battle {
     const tempo=(this.rage?this.monster.data.rage.tempo:1)*(this.enen?1.26:1)
     // The feather countdown stays 1.5 seconds in anger so players have the same reaction window.
     const active=this.enen?(id==='spin'?.88:id==='feathers'?.26:move.active/tempo):move.active/(id==='feathers'||id==='breath'?1:tempo)
-    const windup=move.windup/tempo
+    const windup=this.trialRig&&id==='dive'?move.windup:move.windup/tempo
     const duration=this.monster.duration(move.motion)
     const windupFraction=move.windup/duration
     if(this.bossState==='windup') {
@@ -329,7 +354,7 @@ export class KouenchoBattle extends Battle {
           this.heading=this.sweepStart
         }
       }
-      this.pose(dt,move.lift,move.motion,windupFraction*progress)
+      this.pose(dt,move.lift,move.motion,windupFraction*progress,id==='dive'?'diveTell':undefined,progress)
       this.tell(id,progress)
       if(progress<1) return
       this.setBoss('attack')
@@ -341,15 +366,17 @@ export class KouenchoBattle extends Battle {
 
     if(this.bossState==='attack') {
       const progress=progressOf(this.bt,active)
-      this.pose(dt,id==='dive'?.26:move.lift,move.motion,windupFraction+(1-windupFraction)*progress)
+      this.pose(dt,id==='dive'?.26:move.lift,move.motion,windupFraction+(1-windupFraction)*progress,id==='dive'?'diveRush':undefined,progress)
       this.execute(id,progress)
       if(progress>=1) this.recover()
       return
     }
 
-    this.pose(dt,id==='dive'?.18:recoveryLift,'kouenchoRecovery')
     const recovery=this.monster.data.id===mr4Enen.id?(id==='feathers'?.28:.82):this.enen?(id==='feathers'?.18:.68):1
-    if(this.bt>=move.recovery*recovery) {
+    const rest=this.trialRig&&id==='dive'?birdTrial.diveRecover:move.recovery*recovery
+    this.pose(dt,id==='dive'?.18:recoveryLift,'kouenchoRecovery',this.trialRig&&id==='dive'?progressOf(this.bt,rest):undefined,
+      id==='dive'?'diveRest':undefined,progressOf(this.bt,rest))
+    if(this.bt>=rest) {
       this.normalSinceWave=true
       this.finish()
     }
@@ -357,11 +384,12 @@ export class KouenchoBattle extends Battle {
 
   private prepareDive(progress: number,dt: number) {
     if(this.locked) return
-    if(progress<(this.enen?.56:.42)) {
+    if(progress<(this.enen?.56:this.trialRig?birdTrial.diveLock:.42)) {
       this.moveEntity(this.m,forward(this.heading+Math.PI,this.fireDirection),2.65*dt,this.monster.data.radius+wingClearance,this.p,.44)
       return
     }
     this.locked=true
+    if(this.trialRig){this.fx.sound('shield-on',this.m,.50);this.callout='火翼急襲 · 狙い固定、帯の横へ'}
     this.diveOrigin.copy(this.m)
     this.diveRange=0
     forward(this.heading,this.fireDirection)
@@ -382,7 +410,10 @@ export class KouenchoBattle extends Battle {
       warning.sector(this.m,0,fireAttacks.spin.range,Math.PI,progress,0,fireColor)
       this.wingFire(3,.11,.10)
     } else if(id==='dive') {
-      if(this.locked && this.diveRange>0) warning.lane(this.diveOrigin,this.heading,this.diveRange,diveHalfWidth*2,progress,fireColor)
+      if(this.locked && this.diveRange>0){
+        warning.lane(this.diveOrigin,this.heading,this.diveRange,diveHalfWidth*2,progress,fireColor)
+        this.trialTells?.lane(this.diveOrigin,this.heading,this.diveRange,diveHalfWidth*2,progress)
+      }
       this.wingFire(5,.23,.17+progress*.08)
     } else if(id==='shot') {
       const muzzle=this.monster.emitter('FireMuzzle',this.muzzle)
@@ -405,10 +436,13 @@ export class KouenchoBattle extends Battle {
       this.arena.resolve(this.m,this.monster.data.radius+wingClearance)
       this.ground.set(this.m.x,0,this.m.z)
       this.playerCenter.set(this.p.x,0,this.p.z)
-      if(this.diveRange>0 && !this.contacted &&
+      const along=(this.p.x-this.diveOrigin.x)*this.fireDirection.x+(this.p.z-this.diveOrigin.z)*this.fireDirection.z
+      const insideShownRoute=!this.trialRig||(along>=0&&along<=this.diveRange)
+      if(this.diveRange>0 && !this.contacted && insideShownRoute &&
         pointSegmentSquared(this.playerCenter,this.previous,this.ground)<=diveHalfWidth**2) {
         this.contacted=true
-        this.hurt(fireAttacks.dive.damage,this.previous,false,true,'dive')
+        if(this.trialRig)this.trialHit(birdTrial.diveDamage,this.previous,false,'火翼急襲')
+        else this.hurt(fireAttacks.dive.damage,this.previous,false,true,'dive')
       }
       if(this.enen) this.visuals.fire?.trail(this.diveOrigin,this.heading,distance,0)
       this.wingFire(14,.30,.25,1.55)
@@ -569,13 +603,16 @@ export class KouenchoBattle extends Battle {
   private ultimate(dt: number) {
     if(this.bossState==='windup') {
       const progress=progressOf(this.bt,this.enen?2.3:fireWave.windup)
-      this.pose(dt,.96,'ultimateCharge',progress)
+      this.pose(dt,.96,'ultimateCharge',progress,'waveTell',progress)
       const heat=progressOf(this.bt-.5,2.5)
       if(heat>0) {
         this.monster.setEmberGlow(.40+.60*heat)
         this.bodyFire(20,.68,.18+.22*heat)
         this.wingFire(5,.36,this.enen && this.ultimates===2?.24+.21*Math.max(0,Math.cos(progress*Math.PI*4)):.22)
         this.visuals.warning.sector(this.m,0,2.35,Math.PI,heat,1.95,fireColor)
+        this.trialTells?.wave(this.m,2.35,.4+.6*heat)
+        if(this.trialRig&&heat>.80&&!this.waveLead){this.waveLead=true;this.fx.sound('shield-on',this.m,.54)}
+
       }
       if(progress>=1) this.setBoss('attack')
       return
@@ -583,7 +620,8 @@ export class KouenchoBattle extends Battle {
     if(this.bossState==='attack') {
       const travel=this.enen?1.65:fireWave.travel
       const time=this.bt-(this.enen?.62:fireWave.spin)-(this.secondPulse?travel+.12:0)
-      this.pose(dt,.96,'special',progressOf(this.bt,fireWave.spin))
+      const spin=progressOf(this.bt,fireWave.spin)
+      this.pose(dt,.96,'special',spin,'waveStrike',spin)
       if(time<0) {
         this.bodyFire(23,.86,.31)
         this.wingFire(9,.40,.26)
@@ -600,6 +638,7 @@ export class KouenchoBattle extends Battle {
       }
       const radius=this.waveRange*progressOf(time,travel)
       this.visuals.waveAt(this.waveStart,radius,this.elapsed,this.pulseWidth())
+      if(radius>.12)this.trialTells?.wave(this.waveStart,radius,1)
       this.checkWave(radius)
       this.waveRadius=radius
       if(time>=travel) {
@@ -610,8 +649,10 @@ export class KouenchoBattle extends Battle {
       }
       return
     }
-    this.pose(dt,recoveryLift,'kouenchoRecovery')
-    if(this.bt>=(this.enen?3.5:fireWave.recovery)) this.finish()
+    const recovery=this.enen?3.5:fireWave.recovery
+    const r=progressOf(this.bt,recovery)
+    this.pose(dt,recoveryLift,'kouenchoRecovery',this.trialRig?r:undefined,'waveRest',r)
+    if(this.bt>=recovery) this.finish()
   }
 
   private pulseWidth() { return this.enen?(this.ultimates===2 && !this.secondPulse?.30:.67):fireWave.halfWidth }
@@ -624,7 +665,81 @@ export class KouenchoBattle extends Battle {
     const after=flatDistance(this.p,this.waveStart)-radius
     if(Math.min(before,after)>this.pulseWidth() || Math.max(before,after)<-this.pulseWidth()) return
     this.waveResolved=true
-    this.hurt(fireWave.damage,this.waveStart,true,false,'ultimate')
+    if(this.trialRig)this.trialHit(birdTrial.waveDamage,this.waveStart,true,'全域炎輪')
+    else this.hurt(fireWave.damage,this.waveStart,true,false,'ultimate')
+  }
+
+  private trialHit(damage:number,source:Vector3,unblockable:boolean,label:string){
+    if(this.outcome)return false
+    return this.damagePlayer({damage,knockdown:false,unblockable,foresight:!unblockable,soloImpact:'fixed'},
+      source,1,1,undefined,label)
+  }
+
+  private startGate(){
+    this.gateReady=this.elapsed+birdTrial.gateCooldown
+    this.current='gate'
+    this.gateOrigin.copy(this.m)
+    this.heading=this.bossYaw=yawTo(this.m,this.p)
+    this.contacted=this.locked=false
+    this.monster.root.rotation.y=this.heading
+    this.callout=birdTrial.gateName+' · 両翼が上がった'
+    this.fx.sound('air-pressure',this.m,.67)
+    this.setBoss('windup')
+  }
+
+  private runGate(dt:number){
+    const {gateWind,gateLock,gateActive,gateRecovery,gateRange,gateAngle}=birdTrial
+    if(this.bossState==='windup'){
+      const t=progressOf(this.bt,gateWind)
+      if(!this.locked){
+        this.heading+=clamp(wrap(yawTo(this.m,this.p)-this.heading),-1.7*dt,1.7*dt)
+        this.bossYaw=this.heading
+        this.monster.root.rotation.y=this.heading
+        if(this.bt>=gateLock){
+          // Geometry was checked on selection; check again now that the live warning locks.
+          if(insideBirdGate(this.gateOrigin,this.heading,this.p)&&!birdGateExit(this.arena,this.gateOrigin,this.heading,this.p,4.7)){
+            this.recover()
+            this.callout='双翼炎門 · 炎が散った'
+            return
+          }
+          this.locked=true
+          this.fx.sound('shield-on',this.gateOrigin,.68)
+          this.callout='双翼炎門 · ガード不可、背後へ'
+        }
+      }
+      this.pose(dt,.70+.22*Math.sin(t*Math.PI),'ultimateCharge',.12+t*.45,'gateTell',t)
+      const heat=this.locked?.54+.36*t:.24*t
+      this.visuals.warning.sector(this.gateOrigin,this.heading,gateRange,gateAngle,heat,0,0xe7372d)
+      if(this.locked)this.trialTells?.gate(this.gateOrigin,this.heading,heat)
+      this.wingFire(this.locked?11:5,.19+.25*t,.15+.14*t)
+      if(this.bt>=gateWind)this.setBoss('attack')
+      return
+    }
+    if(this.bossState==='attack'){
+      const t=progressOf(this.bt,gateActive)
+      this.pose(dt,.34,'fireBreath',.48+t*.43,'gateStrike',t)
+      this.visuals.warning.sector(this.gateOrigin,this.heading,gateRange,gateAngle,1-t*.50,0,0xf04b25)
+      this.trialTells?.gate(this.gateOrigin,this.heading,1-t)
+      for(const side of [-1,1]){
+        const start=this.monster.emitter(side===1?'FireWingR':'FireWingL',side===1?this.aimWingR:this.aimWingL)
+        const yaw=this.heading+side*gateAngle*(1-.85*smooth(t))
+        this.gateWingEnd.copy(this.gateOrigin).addScaledVector(forward(yaw,this.fireDirection),gateRange)
+        this.gateWingEnd.y=this.arena.height(this.gateWingEnd.x,this.gateWingEnd.z)+.21
+        this.trialTells?.ribbon(side,start,this.gateWingEnd,t,this.elapsed)
+        this.visuals.droplets(start,this.gateWingEnd,this.elapsed,12,.32,.21+Math.sin(t*Math.PI)*.11,side*.16)
+      }
+      if(!this.contacted&&t>=.28){
+        this.contacted=true
+        this.fx.sound('fire-wave',this.gateOrigin,.74)
+        if(insideBirdGate(this.gateOrigin,this.heading,this.p))this.trialHit(birdTrial.gateDamage,this.gateOrigin,true,birdTrial.gateName)
+      }
+      if(t>=1)this.recover()
+      return
+    }
+    const p=progressOf(this.bt,gateRecovery)
+    this.pose(dt,.17,'kouenchoRecovery',p,'gateRest',p)
+    if(p<.35)this.wingFire(3,.24,.15*(1-p))
+    if(this.bt>=gateRecovery){this.normalSinceWave=true;this.finish()}
   }
 
   private bodyFire(count: number,spread: number,size: number) {
@@ -646,7 +761,7 @@ export class KouenchoBattle extends Battle {
     if(this.outcome) return false
     const tuned=this.monster.data.id===mr4Enen.id&&contact?mr4EnenDamage[contact]:undefined
     const multiplier=tuned===undefined?this.weapon.hp/100*(this.enen?1.32:1)*(this.rage?ragePower:1):1
-    return this.damagePlayer({damage:tuned??damage,knockdown:false,foresight,
+    return this.damagePlayer({damage:tuned??damage,knockdown:false,foresight,soloImpact:contact==='scorch'?'chip':contact==='ultimate'?'heavy':undefined,
       lightReaction:tuned!==undefined?{stun:contact==='scorch'?.12:.22,immunity:.78}:undefined},source,multiplier,1,
       ignoreHitImmunity?'ignore-hit-immunity':undefined)
   }
@@ -658,10 +773,14 @@ export class KouenchoBattle extends Battle {
       this.scorchEnd=this.elapsed+1.2; this.scorchHit=false
     }
     this.visuals.hideAttack(this.enen)
+    this.trialTells?.clear()
     this.monster.setEmberGlow(this.rage?.42:0)
     this.setBoss('recovery')
-    if(this.current==='ultimate' && !this.outcome) this.fx.sound(kouenchoVoices.recovery,this.m)
-    if(!this.outcome) this.callout=this.current==='ultimate'?'疲労 · 大きな隙':'攻撃後の隙'
+    if(this.current==='ultimate' && !this.outcome){
+      if(this.trialRig)this.gateReady=Math.max(this.gateReady,this.elapsed+6)
+      this.fx.sound(kouenchoVoices.recovery,this.m)
+    }
+    if(!this.outcome) this.callout=this.current==='ultimate'?'疲労 · 大きな隙':this.current==='gate'?'翼が垂れた · 反撃の隙':'攻撃後の隙'
   }
 
   private finish() {

@@ -6,6 +6,8 @@ import type { MonsterModel } from '../monster-model'
 import type { Quality } from '../ui'
 import type { Arena } from '../world'
 import { clamp } from '../math'
+import { AerialThorns } from './aerial-thorns'
+import { SpinThorns } from './spin-thorns'
 import { ArenaGeometry } from './arena-geometry'
 import { AttackEffects } from './effects.js'
 import { createSocketReader, planBurst, projectilePosition } from './projectiles.js'
@@ -47,6 +49,8 @@ export class AttackRuntime {
   private readonly geometry:ArenaGeometry
   private readonly read:SocketReader
   private readonly effects:AttackEffects
+  readonly spin:SpinThorns
+  readonly aerial?:AerialThorns
 
   static async load(scene:Scene,arena:Arena,model:MonsterModel,quality:Quality,profile:SabotCombatProfile,sound:PlaySound) {
     const thorn=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'models/sabottenanbon/'+objectData.objects.cinder_thorn.model)
@@ -55,6 +59,12 @@ export class AttackRuntime {
 
   private constructor(arena:Arena,private readonly model:MonsterModel,scene:Scene,thorn:import('three').Group,quality:Quality,
     readonly profile:SabotCombatProfile,private readonly sound:PlaySound) {
+    this.spin=new SpinThorns(arena,scene,profile.spin,sound)
+    this.spin.setQuality(quality)
+    if(profile.aerial){
+      this.aerial=new AerialThorns(arena,scene,sound,profile.aerial)
+      this.aerial.setQuality(quality)
+    }
     this.geometry=new ArenaGeometry(arena)
     this.read=createSocketReader(model.root,eventData.sockets)
     this.effects=new AttackEffects({scene,thornModel:thorn,objects:objectData,config:effectData,events:eventData,
@@ -62,7 +72,8 @@ export class AttackRuntime {
     this.effects.glow=.55
   }
 
-  setQuality(quality:Quality) { this.effects.setQuality(quality) }
+  setQuality(quality:Quality) { this.effects.setQuality(quality);this.spin.setQuality(quality);this.aerial?.setQuality(quality) }
+  get canStartSpin(){return !this.active&&this.shots.every(shot=>shot.cancelPlant||shot.detonateTime+shot.hit.explosionDuration<=this.time)}
   get elapsed() { return this.active ? (this.time-this.active.start)*this.active.rate : 0 }
   get glowing() { return this.effects.breathGroup.visible }
   get glowLayer() { return this.effects.breathGroup }
@@ -83,6 +94,9 @@ export class AttackRuntime {
   }
 
   clear() {
+    if(this.aerial?.active)this.model.setFlightOffset(0)
+    this.aerial?.reset()
+    this.spin.reset()
     this.active=undefined
     this.time=this.serial=this.group=0
     this.shots=[]

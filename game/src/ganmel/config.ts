@@ -44,6 +44,7 @@ interface Attack {
 
 export const attacks = {
   slam: { name: '正面叩きつけ', hint: '左右へ', wake: 'metal-swipe', windup: .80, active: .20, recovery: 1.20, damage: 1, cooldown: 2.0, radius: 3.35 },
+  offset: { name: '偏心打ち', hint: '円の外へ', wake: 'metal-swipe', windup: 1.65, active: .34, recovery: 2.25, damage: 1, cooldown: 5.8, radius: 1.52 },
   charge: { name: '回転突進', hint: '予告線を横へ', wake: 'beam-charge', windup: .68, active: 0, recovery: 1.28, damage: 1.2, cooldown: 4.2, radius: 1.15 },
   sweep: { name: '大回転薙ぎ払い', hint: '円の外へ', wake: 'beast-spin', windup: .9, active: .50, recovery: .90, damage: .85, cooldown: 3.3, radius: 3.15 },
   jump: { name: '跳躍プレス', hint: '着地の円から離れろ', wake: 'wing-dive', windup: 1.0, active: .65, recovery: 1.50, damage: 1.3, cooldown: 5.6, radius: 2.50 },

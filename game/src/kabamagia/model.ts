@@ -10,6 +10,9 @@ export interface HippoPose {
   gait?: number
   stride?: number
   paw?: number
+  foreL?: number
+  foreR?: number
+  tuck?: number
   turn?: number
 }
 
@@ -93,8 +96,10 @@ export function prepareKabamagia(scene: Group) {
       legs.forEach((leg, i) => {
         const phase = stride > .45 ? (i === 0 || i === 3 ? 0 : 1) : i % 2 + Math.floor(i / 2) * .5
         const cycle = gait + phase * Math.PI
-        leg.rotation.x = Math.cos(cycle) * stride - (i < 2 ? paw : 0)
-        leg.position.y = -.58 - crouch*.82 + Math.max(0, Math.sin(cycle)) * stride * .52 + (i < 2 ? paw * .17 : 0)
+        const reach=i===0 ? (p.foreL ?? 0) : i===1 ? (p.foreR ?? 0) : 0
+        leg.rotation.x = Math.cos(cycle) * stride - (i < 2 ? paw : 0) - reach + (i>=2 ? (p.tuck ?? 0) : 0)
+        leg.rotation.z = i < 2 ? (i===0 ? -1 : 1)*reach*.27 : 0
+        leg.position.y = -.58 - crouch*.82 + Math.max(0, Math.sin(cycle)) * stride * .52 + (i < 2 ? paw * .17 : 0) + Math.max(0,reach)*.15
       })
       tail.rotation.y = Math.sin(gait * .65) * (.12 + stride * .3)
     },

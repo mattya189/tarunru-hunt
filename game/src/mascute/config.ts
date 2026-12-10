@@ -36,3 +36,9 @@ export const royal=(id:Move):id is Royal=>id in multiples
 export const phase=(t:number,a:number,b:number)=>Math.max(0,Math.min(1,(t-a)/(b-a)))
 export const ease=(t:number,a:number,b:number)=>{const u=phase(t,a,b);return u*u*(3-2*u)}
 export const envelope=(t:number,a:number,b:number,c:number,d:number)=>ease(t,a,b)*(1-ease(t,c,d))
+
+export const royalFistTrial={
+  open:1.50, lock:4.05, impact:4.20,
+  crack:120, interrupt:220, weakRadius:5,
+  speed:29, halfWidth:.38, breakTime:2.0,
+} as const

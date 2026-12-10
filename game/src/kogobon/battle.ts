@@ -2,6 +2,7 @@ import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, smooth, wrap, yawTo } from '../math'
 import { attacks, exhaustedTime, jumpRange, type KogobonAttack } from './config'
+import { fundamentals, usesKogobonFundamentals } from './fundamentals'
 import { KogobonTelegraph } from './telegraph'
 
 const attackVoices = {
@@ -21,11 +22,15 @@ export class KogobonBattle extends Battle {
   private last: KogobonAttack | undefined
   private completed = 0
   private resolved = false
+  private setupAge=0
+  private readonly landingCheck=new Vector3()
+  private readonly setup=new Vector3()
+  private get lesson() { return usesKogobonFundamentals(this.monster.data) }
 
   override reset() {
     super.reset()
     this.attackId = this.last = undefined
-    this.completed = 0
+    this.completed = this.setupAge = 0
     this.resolved = false
     this.telegraph?.hide()
   }
@@ -48,8 +53,16 @@ export class KogobonBattle extends Battle {
     }
 
     const distance = flatDistance(this.m, this.p)
-    const next = this.mayStartAttack?this.chooseKogobonAttack(distance):undefined
     const yaw = yawTo(this.m, this.p)
+    if(this.lesson && this.mayStartAttack && this.completed>0 && this.completed<3)this.setupAge+=dt
+    const teachingSlam=this.lesson && this.completed===1 && this.setupAge<2.4
+    const teachingJump=this.lesson && this.completed===2 && this.last==='slam' && this.setupAge<1.65
+    const jumpReady=this.lesson && distance>=4.4 && distance<=jumpRange && this.hasJumpRoute(yaw)
+    const next = !this.mayStartAttack ? undefined
+      : teachingSlam ? distance<=3.1 ? 'slam' : undefined
+      : teachingJump ? jumpReady ? 'jump' : undefined
+      : this.chooseKogobonAttack(distance)
+    if(teachingJump && distance<4.4 && this.mayStartAttack && this.trySetUpJump(yaw,dt))return
     if (next) {
       this.bossYaw = yaw
       this.monster.root.rotation.y = yaw
@@ -70,8 +83,50 @@ export class KogobonBattle extends Battle {
     if (!this.last) return distance <= attacks.scream.radius ? 'scream' : undefined
     if (distance <= attacks.slam.radius && this.last !== 'slam') return 'slam'
     if (distance <= attacks.scream.radius && this.last !== 'scream') return 'scream'
-    if (distance >= 4.5 && distance <= jumpRange && this.last !== 'jump') return 'jump'
+    if (distance >= 4.5 && distance <= jumpRange && this.last !== 'jump'
+      && (!this.lesson || this.hasJumpRoute(yawTo(this.m,this.p)))) return 'jump'
     return undefined
+  }
+
+  private trySetUpJump(yaw:number,dt:number) {
+    for(const angle of [Math.PI,Math.PI*.75,-Math.PI*.75]) {
+      const heading=forward(yaw+angle,this.heading)
+      this.setup.copy(this.m).addScaledVector(heading,.75)
+      if(this.arena.blocksGround(this.setup.x,this.setup.z,this.monster.data.radius+.12))continue
+      this.bossYaw=yaw
+      this.monster.root.rotation.y=yaw
+      if(this.bossState!=='approach')this.setBoss('approach')
+      this.callout='跳び込む構え'
+      this.moveEntity(this.m,heading,Math.min(4.6,this.monster.data.speed*1.25)*dt,this.monster.data.radius,this.p,.44)
+      this.monster.animate('walk',dt)
+      return true
+    }
+    this.setupAge=Infinity
+    return false
+  }
+
+  private hasJumpRoute(yaw:number) {
+    const radius=this.monster.data.radius
+    this.landingCheck.copy(this.p)
+    this.arena.resolve(this.landingCheck,radius)
+    if(this.arena.blocksGround(this.landingCheck.x,this.landingCheck.z,radius))return false
+    const distance=flatDistance(this.m,this.landingCheck)
+    if(distance<4 || distance>jumpRange+.1)return false
+    // Jump must not travel through architecture; verify both the hop and an on-foot exit.
+    for(let i=1;i<=10;i++) {
+      this.setup.lerpVectors(this.m,this.landingCheck,i/10)
+      if(this.arena.blocksGround(this.setup.x,this.setup.z,radius*.88))return false
+    }
+    const escape=attacks.jump.radius+.52+flatDistance(this.p,this.landingCheck)
+    if(escape>4.5)return false
+    return [Math.PI*.5,-Math.PI*.5,Math.PI*.28,-Math.PI*.28,0].some(turn=>{
+      const heading=forward(yaw+turn,this.heading)
+      for(let i=1;i<=10;i++){
+        this.setup.copy(this.p).addScaledVector(heading,escape*i/10)
+        if(this.arena.blocksGround(this.setup.x,this.setup.z,.46))return false
+      }
+      return flatDistance(this.setup,this.landingCheck)>attacks.jump.radius+.20
+    })
   }
 
   private beginKogobonAttack(id: KogobonAttack) {
@@ -81,20 +136,23 @@ export class KogobonBattle extends Battle {
     this.origin.copy(this.m)
     this.impactCenter.copy(id === 'jump' ? this.p : this.origin)
     if (id === 'jump') this.arena.resolve(this.impactCenter, this.monster.data.radius)
-    this.telegraph.show(this.impactCenter, this.bossYaw, attack.radius, attack.halfAngle)
+    this.setupAge=0
+    this.telegraph.show(this.impactCenter, this.bossYaw, attack.radius, attack.halfAngle,
+      this.lesson ? id : undefined)
     this.setBoss('windup')
-    this.callout = attack.label + ' · ' + attack.hint
+    this.callout = attack.label + ' · ' + (this.lesson ? fundamentals[id].hint : attack.hint)
   }
 
   private updateAttack(dt: number, id: KogobonAttack) {
     const attack = attacks[id]
     if (this.bossState === 'windup') {
-      const progress = clamp(this.bt / attack.windup, 0, 1)
+      const progress = clamp(this.bt / (this.lesson ? fundamentals[id].windup : attack.windup), 0, 1)
       this.telegraph.pulse(progress)
       this.monster.animate(attack.charge, dt, progress)
       if (progress >= 1 - 1e-6) {
         this.setBoss('attack')
-        this.fx.sound(attackVoices[id], this.m)
+        if(!this.lesson || id!=='scream')this.fx.sound(attackVoices[id], this.m)
+        if(this.lesson && id==='jump')this.fx.burst(this.m,0xb8a38a,false,.45)
       }
       return
     }
@@ -102,7 +160,8 @@ export class KogobonBattle extends Battle {
     if (this.bossState === 'attack') {
       const progress = clamp(this.bt / attack.duration, 0, 1)
       if (id === 'jump') {
-        this.m.lerpVectors(this.origin, this.impactCenter, smooth(progress))
+        const travel=this.lesson ? smooth(clamp((progress-.045)/.955,0,1)) : smooth(progress)
+        this.m.lerpVectors(this.origin, this.impactCenter, travel)
         this.m.y = this.arena.height(this.m.x, this.m.z)
       }
       this.monster.animate(attack.action, dt, progress)
@@ -114,7 +173,8 @@ export class KogobonBattle extends Battle {
       if (this.bt + 1e-6 >= attack.duration && !this.outcome) {
         this.completed++
         this.setBoss('recovery')
-        this.callout = this.completed % 3 === 0 ? '息切れ · 反撃のチャンス' : '攻撃後の隙'
+        this.callout = this.completed % 3 === 0 ? (this.lesson ? '息切れ · 大きな反撃のチャンス' : '息切れ · 反撃のチャンス')
+          : this.lesson ? '攻撃後の隙 · 短く反撃' : '攻撃後の隙'
       }
       return
     }
@@ -136,6 +196,17 @@ export class KogobonBattle extends Battle {
     const angle = Math.abs(wrap(yawTo(this.impactCenter, this.p) - this.bossYaw))
     this.fx.sound(id === 'scream' ? 'air-pressure' : 'elastic-slam', this.impactCenter, id === 'jump' ? 1 : .88)
     if (id !== 'scream') this.fx.ring(this.impactCenter, .45, attack.radius, .36, 0xffa263)
+    if(this.lesson) {
+      if(id==='scream') {
+        this.fx.sound(attackVoices.scream,this.m)
+        this.ground.copy(this.m).addScaledVector(forward(this.bossYaw,this.heading),.85)
+        this.ground.y+=1.1
+        this.fx.burst(this.ground,0xf2dfc2,false,.39)
+      } else {
+        this.fx.burst(this.impactCenter,id==='slam'?0xb7a08a:0xd3b083,true,id==='slam'?.65:.78)
+        this.fx.shake=Math.max(this.fx.shake,id==='slam'?.049:.065)
+      }
+    }
     if (distance > attack.radius || distance > .01 && angle > attack.halfAngle) return
 
     // Direct landings still push the player away from the boss.
@@ -143,8 +214,9 @@ export class KogobonBattle extends Battle {
       ? this.ground.copy(this.impactCenter).add(forward(this.bossYaw + Math.PI, this.heading))
       : this.impactCenter
     this.damagePlayer(
-      { damage: Math.round(this.weapon.hp * attack.damagePercent / 100), knockdown: false },
-      source, 1, 1, { push: attack.push },
+      { damage: this.lesson ? fundamentals[id].damage : Math.round(this.weapon.hp * attack.damagePercent / 100),
+        knockdown: false, ...(this.lesson?{soloImpact:'fixed' as const}:{}) },
+      source, 1, 1, { push: attack.push }, this.lesson ? attack.label : undefined,
     )
   }
 }

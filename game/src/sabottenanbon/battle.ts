@@ -4,6 +4,8 @@ import type { BattleInput } from '../battle'
 import { clamp, flatDistance, forward, wrap, yawTo } from '../math'
 import type { SabotAttack } from './config'
 import { AttackRuntime, timelineFor } from './attack-runtime'
+import { aerialName, aerialTiming } from './aerial-thorns'
+import { spinName, spinTiming } from './spin-thorns'
 
 const stateVoices = {
   search: 'sabottenanbon-voice-4',
@@ -16,6 +18,8 @@ export class SabotBattle extends Battle {
   private runtime!:AttackRuntime
   private readyAt:Record<SabotAttack,number>={attack_01:0,attack_05:0,special_01:0}
   private rageAttacks=0
+  private spinReady=7
+  private aerialReady=11
   private lastMove?:SabotAttack
   private standingUp=false
   private opponentCleared=false
@@ -29,7 +33,7 @@ export class SabotBattle extends Battle {
     super.reset()
     this.runtime?.clear()
     this.opponentCleared=false
-    this.readyAt={attack_01:0,attack_05:0,special_01:0}
+    this.readyAt={attack_01:0,attack_05:0,special_01:0};this.spinReady=7;this.aerialReady=11
     this.rageAttacks=0; this.lastMove=undefined; this.standingUp=false
   }
   override update(dt:number,input:BattleInput,yaw:number) {
@@ -49,6 +53,16 @@ export class SabotBattle extends Battle {
     return !(run?.timeline.id==='special_01' && run.detonated)
   }
   protected override setBoss(state:BossState) {
+    if(this.runtime?.aerial?.active&&(state==='stagger'||state==='fall'||state==='defeat')){
+      this.runtime.aerial.stop()
+      this.aerialReady=this.runtime.time+(this.runtime.profile.aerial?.cooldown??24)
+      this.monster.setFlightOffset(0)
+    }
+    if(this.runtime?.spin.active&&(state==='stagger'||state==='fall'||state==='defeat')){
+      this.runtime.spin.stop()
+      this.monster.root.rotation.y=this.bossYaw
+      this.spinReady=this.runtime.time+this.runtime.profile.spin.cooldown
+    }
     if(this.runtime?.active && (state==='stagger'||state==='fall'||state==='defeat')) {
       const id=this.runtime.active.timeline.id
       this.runtime.interrupt()
@@ -74,6 +88,39 @@ export class SabotBattle extends Battle {
     const ready=(id:SabotAttack)=>runtime.time>=this.readyAt[id] && distance>=combat.attacks[id].min &&
       distance<=combat.attacks[id].max && Math.abs(difference())<=combat.attacks[id].angle
 
+    if(runtime.aerial?.active){
+      const a=runtime.aerial
+      this.tickAttacks(dt)
+      a.step(dt,this.previousHunter,this.p,(damage,source)=>!this.outcome&&this.damagePlayer({damage,knockdown:false},source,1))
+      this.monster.setFlightOffset(a.height)
+      if(!a.active){
+        this.aerialReady=runtime.time+(combat.aerial?.cooldown??24)
+        this.callout='';this.setBoss('approach')
+      }else{
+        const t=a.elapsed
+        this.bossState=t<aerialTiming.plant?'windup':t<aerialTiming.land?'attack':'recovery'
+        this.callout=aerialName+(t<aerialTiming.plant?' · 棘の円の切れ目へ':t<aerialTiming.land?' · 本体から来る棘に注意':' · 着地')
+        this.monster.animate(t<aerialTiming.aimPose?'leap':t<aerialTiming.lower?'special_01':'idle',dt,
+          t<aerialTiming.aimPose?clamp(t/2,0,1):t<aerialTiming.lower?clamp(.38+(t-aerialTiming.aimPose)*.39,0,1):undefined)
+      }
+      return
+    }
+    if(runtime.spin.active){
+      this.tickAttacks(dt)
+      const spin=runtime.spin
+      spin.step(dt,this.m,this.previousHunter,this.p,(damage,source)=>!this.outcome&&this.damagePlayer({damage,knockdown:false},source,1))
+      if(!spin.active){
+        this.monster.root.rotation.y=this.bossYaw
+        this.spinReady=runtime.time+combat.spin.cooldown;this.callout='';this.setBoss('approach')
+      }else{
+        const t=spin.elapsed
+        this.bossState=t<spinTiming.sweep?'windup':t<spinTiming.land?'attack':'recovery'
+        this.callout=spinName+(t<spinTiming.sweep?' · 予兆':t<spinTiming.land?' · 回転から棘を放つ':' · 赤い円から離れろ')
+        this.monster.animate('swipe',dt,clamp(t/1.55,0,1))
+        this.monster.root.rotation.y=this.bossYaw+spin.yaw
+      }
+      return
+    }
     if(runtime.active) {
       const move=runtime.active.timeline.id
       const remainingAim=(combat.attacks[move].aimUntil-runtime.elapsed)/runtime.active.rate
@@ -108,6 +155,16 @@ export class SabotBattle extends Battle {
       case 'approach':
       case 'turn': {
         turn()
+        if(this.mayStartAttack&&!this.spaceReserved&&runtime.aerial&&runtime.time>=this.aerialReady&&distance>=3.1&&distance<=8&&runtime.canStartSpin&&runtime.aerial.begin(this.m,this.p)){
+          this.bossYaw=runtime.aerial.heading;this.monster.root.rotation.y=this.bossYaw
+          this.callout=aerialName+' · 跳躍の予兆';this.setBoss('windup');this.tickAttacks(dt)
+          break
+        }
+        if(this.mayStartAttack&&runtime.time>=this.spinReady&&distance<=5.25&&runtime.canStartSpin&&runtime.spin.begin(this.m,this.bossYaw)){
+          this.setBoss('windup');this.callout=spinName+' · 予兆'
+          this.tickAttacks(dt)
+          break
+        }
         const next=this.rage && this.rageAttacks>0 && this.lastMove!=='special_01' && ready('special_01')?'special_01':
           this.rage && ready('attack_05')?'attack_05':ready('attack_01')?'attack_01':undefined
         if(next && this.mayStartAttack) {

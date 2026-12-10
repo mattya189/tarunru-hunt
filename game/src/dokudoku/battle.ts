@@ -1,15 +1,25 @@
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, mix, pointSegmentSquared, smooth, wrap, yawTo } from '../math'
-import { gold, kokkoFlight, moves, violet, mr4Dokudoku, mr4KokkoDamage, mr4KokkoMatchups, type KokkoMove } from './config'
+import { gold, kokkoFlight, kokkoMoves as moves, isGoldMove, goldFanHalfAngle, goldShakeChances, violet, type GoldMove, mr4Dokudoku, mr4KokkoDamage, mr4KokkoMatchups, type KokkoMove } from './config'
 import { beat, type KokkoPose } from './rig'
 import { kokkoOpeningTime, kokkoVoices } from './voice'
 import { KokkoVisuals } from './visuals'
 
 type Trail={from:Vector3,to:Vector3,r:number,since:number,end:number}
 type Residual={a:Action,key:number,start:number,radius:number,speed:number,color:number,hit:()=>void}
-type Action={id:KokkoMove,t:number, wind:number, from:Vector3, goal:Vector3, yaw:number, marks:Set<number>,
-  pass:number, phase:number, side:number, height:number, dist:number, safeYaw:number, hit:boolean, trail?:Trail}
+type GoldChain={first:KokkoMove,next:GoldMove|'cry',label:string}
+const cutOff:GoldChain={first:'goldFan',next:'goldPeck',label:'回り込み狩り'}
+const chase:GoldChain={first:'goldPeck',next:'goldLanes',label:'後退狩り'}
+const ring:GoldChain={first:'magnet',next:'goldHalo',label:'帯電封じ'}
+const inside:GoldChain={first:'goldHalo',next:'goldFan',label:'内懐返し'}
+const zigzag:GoldChain={first:'goldLanes',next:'goldFan',label:'斜め抜け狩り'}
+const crush:GoldChain={first:'goldPeck',next:'goldHalo',label:'踏み込み封じ'}
+const claw:GoldChain={first:'scratch',next:'goldPeck',label:'掠め爪の追い金'}
+const breath:GoldChain={first:'goldFan',next:'cry',label:'退き際の毒波'}
+const peckLead=(chain?:GoldChain)=>chain===cutOff||chain===claw
+type Action={chain?:GoldChain,chargeBait?:boolean,startPlayer:Vector3,id:KokkoMove,t:number, wind:number, from:Vector3, goal:Vector3, yaw:number, marks:Set<number>,
+  pass:number, phase:number, side:number, goldMarks?:Vector3[], height:number, dist:number, safeYaw:number, hit:boolean, trail?:Trail}
 const white=0xffefc6
 const danger=0xff7556
 const tau=Math.PI*2
@@ -20,11 +30,22 @@ const rearArc=70*Math.PI/180
 const rearGroundRange=5.9
 const rearAirRange=12
 const tailDrop=(id:KokkoMove)=>id==='poisonDrop'||id==='goldDrop'
-const picks:KokkoMove[]=['scratch','tail','cry','swap','charge','dust','rain']
+const goldPicks=['goldFan','goldPeck','goldLanes','goldHalo'] as const
+const picks=['scratch','tail','cry','swap','charge','dust','rain'] as const
+const trialPicks=[...picks,...goldPicks]
 
 export class DokudokuBattle extends Battle {
   readonly visuals=new KokkoVisuals(this.arena)
+  goldTrial=false
   private action?:Action
+  private follow?:GoldChain
+  private nextChain=0
+  private soloTurns=1
+  private readonly chainReuse=new Map<GoldChain,number>()
+  private readonly recentMoves:KokkoMove[]=[]
+  private moveOut=0
+  private moveAcross=0
+  private readonly escapeProbe=new Vector3()
   private recovery=0
   private restTime=1
   private last?:KokkoMove
@@ -70,7 +91,9 @@ export class DokudokuBattle extends Battle {
     super.reset()
     if(!this.visuals) return
     this.visuals.clear();this.trails.length=this.trailing.length=0;this.next.clear();this.nextRearDrop='poisonDrop'
-    this.action=undefined;this.last=undefined;this.recovery=0;this.restTime=1
+    this.action=undefined;this.follow=undefined;this.last=undefined;this.recovery=0;this.restTime=1
+    this.nextChain=this.moveOut=this.moveAcross=0
+    this.soloTurns=1;this.chainReuse.clear();this.recentMoves.length=0
     this.lift=this.gait=this.decide=this.opening=this.ultimateCount=this.topples=0
     this.intro=kokkoOpeningTime;this.introSpoken=this.defeatSpoken=false;this.nextScratchVoice=0
     this.previousPlayer.copy(this.p);this.velocity.set(0,0,0)
@@ -87,7 +110,7 @@ export class DokudokuBattle extends Battle {
   override get rageLabel() { return '怒り · 金の羽冠' }
   override get statusNotice() {
     return [
-      this.goldOn?'金粉付着 '+('◆'.repeat(this.chargeLevel)+'◇'.repeat(3-this.chargeLevel))+' · 回避あと'+(2-this.shakes)+'回':'',
+      this.goldOn?'金粉付着 '+('◆'.repeat(this.chargeLevel)+'◇'.repeat(3-this.chargeLevel))+(this.goldTrial?' · 回避で解除 '+goldShakeChances[this.shakes]+'%（'+(this.shakes+1)+'/12）':' · 回避あと'+(2-this.shakes)+'回'):'',
       this.poison?'毒 '+this.poison+'回'+(this.elapsed<this.strongUntil?' ×2':''):'',
       this.elapsed<this.chargedUntil?'電磁強化':'',
       this.lift>lowFlight?(this.canSnipeAir?'高空 · 狙撃は半減':'高空 · 攻撃無効'):this.lift>.54?'低空 · ダメージ半減':'',
@@ -107,7 +130,11 @@ export class DokudokuBattle extends Battle {
     }
   }
   protected override onDodge() {
-    if(this.goldOn && ++this.shakes>=2) this.cleanGold()
+    if(!this.goldOn) return
+    if(!this.goldTrial){if(++this.shakes>=2) this.cleanGold();return}
+    const odds=goldShakeChances[this.shakes++]
+    if(odds===100 || Math.random()*100<odds) this.cleanGold()
+
   }
   protected override canInterruptBoss() { return false }
   private get canSnipeAir() { return this.monster.data.id===mr4Dokudoku.id && this.sniper }
@@ -158,6 +185,7 @@ export class DokudokuBattle extends Battle {
       this.fx.burst(this.p,gold,false,.68)
     }
   }
+  private cleanGoldOnEvade() { if(!this.goldTrial) this.cleanGold() }
   private coat() {
     if(this.goldOn) return
     this.goldOn=true;this.coatedAt=this.elapsed;this.shakes=this.chargeLevel=0
@@ -170,7 +198,7 @@ export class DokudokuBattle extends Battle {
     this.poison=ticks;this.poisonAt=this.elapsed+.91
   }
   private contactStatus(kind:'gold'|'poison'|'swap') {
-    if(this.playerCollisionImmune) { this.cleanGold();return }
+    if(this.playerCollisionImmune) { this.cleanGoldOnEvade();return }
     if(kind==='gold') this.coat()
     else if(kind==='poison') this.infect()
     else {
@@ -181,11 +209,11 @@ export class DokudokuBattle extends Battle {
     }
   }
   private damage(n:number,source:Vector3,id:KokkoMove,kind?:'gold'|'poison'|'strong'|'guardPoison',unblockable=false,heavy=false) {
-    if(this.playerCollisionImmune) { this.cleanGold();return false }
+    if(this.playerCollisionImmune) { this.cleanGoldOnEvade();return false }
     const precise=this.playerJustGuarding&&!unblockable
     const mr4=this.monster.data.id===mr4Dokudoku.id
     const tuned=mr4KokkoDamage[id==='ultimate'||id==='kick'&&heavy?'heavy':n<=16?'light':'main']
-    const result=this.resolvePlayerDamage({damage:mr4?tuned:n,knockdown:heavy,unblockable,
+    const result=this.resolvePlayerDamage({damage:mr4&&!isGoldMove(id)?tuned:n,knockdown:heavy,unblockable,
       lightReaction:mr4&&!heavy?{stun:.20,immunity:.74}:n<=18?{stun:.21,immunity:.33}:undefined},source,
       mr4?1:(this.rage?1.11:1)*(this.elapsed<this.chargedUntil?.88:1),1,undefined,moves[id].label)
     if(result==='hit'||result==='guarded'&&kind==='guardPoison'&&!precise) {
@@ -212,7 +240,7 @@ export class DokudokuBattle extends Battle {
     this.exposure=inside&&!this.playerCollisionImmune?this.exposure+dt:Math.max(0,this.exposure-dt*2)
     if(this.exposure>=.48){this.infect();this.exposure=0}
     if(this.poison && this.elapsed>=this.poisonAt){
-      const n=this.elapsed<this.strongUntil?4:2
+      const n=(this.goldTrial?3:2)*(this.elapsed<this.strongUntil?2:1)
       this.poison--;this.poisonAt+=.91
       this.resolvePlayerDamage({damage:n,knockdown:false,lightReaction:{stun:0,immunity:0}},this.p,1,1,'status-expiry','毒')
       if(!this.poison) this.poisonRetry=this.elapsed+.63
@@ -224,6 +252,12 @@ export class DokudokuBattle extends Battle {
   protected override updateBoss(dt:number) {
     this.velocity.lerp(this.dir.copy(this.p).sub(this.previousPlayer).setY(0).multiplyScalar(1/dt),.24)
     this.previousPlayer.copy(this.p)
+    if(this.goldTrial) {
+      const dx=this.p.x-this.m.x,dz=this.p.z-this.m.z,d=Math.max(.5,Math.hypot(dx,dz))
+      const weight=1-Math.exp(-dt*2.7)
+      this.moveOut=mix(this.moveOut,clamp((dx*this.velocity.x+dz*this.velocity.z)/d,-9,9),weight)
+      this.moveAcross=mix(this.moveAcross,clamp((dz*this.velocity.x-dx*this.velocity.z)/d,-9,9),weight)
+    }
     this.visuals.start()
     this.fieldTick(dt)
     for(let i=this.trailing.length-1;i>=0;i--){
@@ -258,9 +292,23 @@ export class DokudokuBattle extends Battle {
         spread:.43*jolt+.35*fall,tuck:down?.22*fall:0,crouch:-.26*jolt,flap:Math.sin(t*16)*jolt*.17,vibe:jolt}, this.last==='poisonDrop'?violet:gold,.38*jolt)
       if(this.recovery<=0){this.setBoss('idle');this.callout='';this.decide=this.elapsed+.10}
     } else {
-      const id=this.decideAttack()
-      if(id) this.begin(id)
-      else this.stalk(dt)
+      if(!this.follow || this.elapsed>=this.decide) {
+        const follow=this.follow
+        this.follow=undefined
+        if(follow&&this.canFollow(follow)) {
+          this.nextChain=this.elapsed+(this.rage?7.5:10.5)
+          this.chainReuse.set(follow,this.elapsed+24);this.soloTurns=0
+          this.begin(follow.next,0,follow)
+        } else if(follow) {
+          // A cancelled combo must not turn into an unexpectedly fast unrelated attack.
+          this.recovery=this.restTime=Math.max(0,moves[follow.first].rest-this.restTime-.10)
+          if(this.recovery>0) this.setBoss('recovery')
+        } else {
+          const id=this.decideAttack()
+          if(id) this.begin(id)
+          else this.stalk(dt)
+        }
+      }
     }
     this.visuals.finish()
   }
@@ -274,27 +322,55 @@ export class DokudokuBattle extends Battle {
       return
     }
     const d=flatDistance(this.m,this.p)
-    if(this.magnetPending&&this.ready('magnet')) return 'magnet'
+    if(this.goldTrial&&!this.goldOn) this.magnetPending=false
+    if(this.magnetPending&&this.ready('magnet')&&(!this.goldTrial||d<10.9)) return 'magnet'
     if(this.opening<3) {
       const id=(['dust','charge','rain'] as const)[this.opening]
-      if(d<15.5 || this.elapsed>3+this.opening*5) {this.opening++;return id}
+      if(d<15.5 || this.elapsed>3+this.opening*5) {
+        // Keep the first gold tutorial, then read movement instead of scheduling
+        // the same charge and rain in every solo trial.
+        this.opening=this.goldTrial?3:this.opening+1
+        return id
+      }
     }
-    if(this.rage&&this.goldOn&&this.elapsed>this.coatedAt+5.0&&this.ready('magnet')) return 'magnet'
+    if(this.rage&&this.goldOn&&this.elapsed>this.coatedAt+5.0&&this.ready('magnet')&&(!this.goldTrial||d<10.9)) return 'magnet'
     if((!this.ultimateCount && (this.elapsed>32||this.bossHp<.55*this.monster.data.hp)
       ||this.ultimateCount>0&&this.rage&&this.elapsed>(this.monster.data.id===mr4Dokudoku.id?64:53))&&this.ready('ultimate')) return 'ultimate'
-    const distBias:Record<typeof picks[number],number>={
+    const distBias:Partial<Record<KokkoMove,number>>={
       scratch:d<3.9?30:0, tail:this.inRear(rearGroundRange)?31:0, cry:d<13?19:0,
       swap:d<17&&(this.goldOn||this.poison)?27:8, charge:(d>3?26:13)+clamp((this.elapsed-(this.next.get('charge')??0))*2.5,0,21),
       dust:this.goldOn?7:30,rain:d<18?24:10,
-      magnet:0,kick:0,poisonDrop:0,goldDrop:0,ultimate:0,
+      goldFan:d>=1.5&&d<=7.2?32:0,
+      goldPeck:d>=2.8&&d<=13.5?29:0,
+      goldLanes:d>=4.6&&d<=15?34:0,
+      goldHalo:d>=2.9&&d<=6.3?34:0,
+    }
+    if(this.goldTrial) {
+      const lateral=clamp(Math.abs(this.moveAcross)-1.25,0,4), retreat=clamp(this.moveOut-1.0,0,4)
+      if(distBias.goldFan) distBias.goldFan+=lateral*4.4
+      if(distBias.goldPeck) distBias.goldPeck+=retreat*4.2
+      if(distBias.goldLanes) distBias.goldLanes+=retreat*1.3
+      if(distBias.goldHalo && this.moveOut<-.85) distBias.goldHalo+=8
+      if(d<3.5){
+        if(distBias.tail)distBias.tail+=18
+        else if(distBias.scratch)distBias.scratch+=11
+      }
+      if(distBias.cry&&this.goldOn&&!this.poison&&d<=11)distBias.cry+=19
+      if(distBias.swap && this.goldOn&&!this.poison) distBias.swap*=.55
+      if(distBias.swap && this.poison&&!this.goldOn&&d<14) distBias.swap+=18
+      if(distBias.swap && this.poison&&this.goldOn) distBias.swap=0
+      if(d>10&&Math.abs(this.moveAcross)>2.8) distBias.rain=(distBias.rain??0)+22
     }
     let best:KokkoMove|undefined,score=0
-    for(const id of picks) {
+    for(const id of this.goldTrial?trialPicks:picks) {
       if(!this.ready(id)||id===this.last || id==='rain'&&this.elapsed-this.groundedAt<7) continue
-      const s=distBias[id]+Math.random()*12
-      if(distBias[id]>0&&s>score){best=id;score=s}
+      const weight=(distBias[id]??0)*(isGoldMove(id)&&this.goldOn?.64:1)
+      const novelty=this.goldTrial&&this.recentMoves.includes(id)?13:0
+      const s=weight-novelty+Math.random()*12
+      if(weight>0&&s>score){best=id;score=s}
     }
-    if(d>6.5&&best!=='charge'&&best!=='rain'&&best!=='dust'&&Math.random()<.55){this.decide=this.elapsed+.51;return}
+    if(this.goldTrial && (best==='cry'||best==='swap'))return best
+    if(d>6.5&&best!=='charge'&&best!=='rain'&&best!=='dust'&&(!best||!isGoldMove(best))&&Math.random()<.55){this.decide=this.elapsed+.51;return}
     return best
   }
   private stalk(dt:number) {
@@ -308,13 +384,70 @@ export class DokudokuBattle extends Battle {
     }
     this.pose({stride:walking?.79:0,gait:this.gait,neck:walking?.21:0,head:walking?.12:0,tailSwing:.15*Math.sin(this.elapsed*2.4),vibe:walking?.52:.12},gold,this.rage?.29:0)
   }
-  private begin(id:KokkoMove,height=0) {
+  private playerInHitRecovery() {
+    return this.playerState==='hit'||this.playerState==='guardBreak'||this.playerState==='down'||this.playerState==='rise'
+  }
+  private canFollow(chain:GoldChain) {
+    if(this.playerInHitRecovery()||this.trailing.length>0||!this.ready(chain.next)) return false
+    if(this.elapsed<(this.chainReuse.get(chain)??0))return false
+    const d=flatDistance(this.m,this.p)
+    if(chain===cutOff && (d<2.35||d>11.25) || chain===chase && (d<4.6||d>12.6)
+      || chain===ring && (!this.goldOn||d<2.75||d>5.35)
+      || chain===inside && (d<1.82||d>2.64) || chain===zigzag && (d<2.25||d>5.8)
+      || chain===crush && (d<2.85||d>5.25) || chain===claw&&(d<4.05||d>9)
+      || chain===breath&&(d<9.15||d>12.8||this.goldOn||this.poison)) return false
+    const radial=yawTo(this.m,this.p)
+    const angles=chain.next==='goldHalo'?[0,Math.PI]:
+      chain.next==='goldFan'?[0,1.3,-1.3,Math.PI/2,-Math.PI/2]:
+        chain.next==='cry'?[0,.25,-.25]:[Math.PI/2,-Math.PI/2]
+    const length=chain.next==='cry'?16.1-d:chain.next==='goldFan'?5.1:3
+    // The last marker must actually exit the next attack, not merely be on valid terrain.
+    for(const angle of angles) {
+      const heading=radial+angle
+      let clear=true
+      for(let i=1,steps=Math.ceil(length/.5);i<=steps&&clear;i++){
+        const step=length*i/steps
+        const x=this.p.x+Math.sin(heading)*step,z=this.p.z+Math.cos(heading)*step
+        const dest=this.escapeProbe.set(x,this.arena.height(x,z),z)
+        this.arena.resolve(dest,.54)
+        const r=flatDistance(dest,this.m)
+        if(Math.hypot(dest.x-x,dest.z-z)>.16 || r<this.monster.data.radius+.54
+          ||this.trails.some(t=>pointSegmentSquared(dest,t.from,t.to)<(t.r+.30)**2))clear=false
+        else if(chain.next==='goldHalo'&&(r<2.35||r>5.75))return true
+        else if(chain.next==='goldFan'&&(r>8.05||Math.abs(wrap(yawTo(this.m,dest)-radial))>goldFanHalfAngle+.08))return true
+        else if(chain.next==='cry'&&r>15.53)return true
+      }
+      if(clear&&(chain.next==='goldLanes'||chain.next==='goldPeck'))return true
+    }
+    return false
+  }
+  private pickFollow(a:Action) {
+    if(!this.goldTrial||a.chain||a.hit||this.elapsed<this.nextChain||!this.soloTurns||this.playerInHitRecovery()) return
+    const travelX=this.p.x-a.startPlayer.x, travelZ=this.p.z-a.startPlayer.z
+    const cross=Math.abs(travelX*Math.cos(a.yaw)-travelZ*Math.sin(a.yaw))
+    const d=flatDistance(this.m,this.p),retreat=d-a.dist
+    const chain=a.id==='goldFan'&&(cross>1.60||cross>.85&&Math.abs(this.moveAcross)>2.4)?cutOff:
+      a.id==='goldFan'&&retreat>2.1?breath:
+      a.id==='goldPeck'&&(retreat>1.35||retreat>.62&&this.moveOut>1.9)?chase:
+      a.id==='goldPeck'&&retreat< -1.05?crush:
+      a.id==='magnet'&&a.chargeBait?ring:
+      a.id==='goldHalo'&&retreat< -1.05?inside:
+      a.id==='goldLanes'&&cross>1.35&&retreat< -.65?zigzag:
+      a.id==='scratch'&&retreat>1.05?claw:undefined
+    return chain&&this.canFollow(chain)?chain:undefined
+  }
+  private begin(id:KokkoMove,height=0,chain?:GoldChain) {
     const wind=moves[id].wind*(id==='scratch'&&this.elapsed<this.chargedUntil?.58:id==='scratch'&&this.rage?.88:1)
     const yaw=id==='tail'||tailDrop(id)?this.bossYaw:yawTo(this.m,this.p)
     const from=this.m.clone()
-    const a:Action={id,t:0,wind,from,goal:this.p.clone(),yaw,marks:new Set(),pass:1,phase:0,side:this.lateral,
+    const a:Action={id,t:0,wind,from,goal:this.p.clone(),startPlayer:this.p.clone(),yaw,
+      marks:new Set(),pass:1,phase:0,side:this.lateral,chain,chargeBait:id==='magnet'&&this.magnetPending,
       height,dist:flatDistance(from,this.p),safeYaw:yaw+(this.lateral>0?.46:-.46),hit:false}
     this.lateral*=-1
+    if(this.goldTrial){
+      this.recentMoves.unshift(id)
+      if(this.recentMoves.length>3)this.recentMoves.pop()
+    }
     this.action=a
     this.next.set(id,this.elapsed+moves[id].cd)
     this.setBoss('windup')
@@ -325,7 +458,7 @@ export class DokudokuBattle extends Battle {
         this.nextScratchVoice=this.elapsed+4.6
         this.fx.sound(kokkoVoices.scratch,this.m)
       }
-    } else if(id!=='charge'&&id!=='kick'&&id!=='cry') this.fx.sound(kokkoVoices[id],this.m)
+    } else if(!isGoldMove(id)&&id!=='charge'&&id!=='kick'&&id!=='cry') this.fx.sound(kokkoVoices[id],this.m)
     this.callout=moves[id].label+' · '+moves[id].tell
     if(id==='swap') {
       const state=this.goldOn&&this.poison?'毒＋金粉 → そのまま':this.goldOn?names.gold+' → '+names.poison:this.poison?names.poison+' → '+names.gold:names.clean+' → 短い毒'
@@ -333,19 +466,24 @@ export class DokudokuBattle extends Battle {
     }
     if(id==='ultimate') this.ultimateCount++
     if(id==='magnet'){this.magnetPending=false;this.chargeLevel=0}
+    if(isGoldMove(id)) this.placeGold(a,id)
+    if(chain) this.callout=chain.label+' · '+moves[id].label+' · '+moves[id].tell
     if(id==='charge') this.edgeGoal(a,0)
     // Only the kick tracks a new landing point. The tail uses the original rear tell.
     if(id==='kick') this.landGoal(a,0)
   }
   private finish(id:KokkoMove) {
+    const prior=this.action
+    this.follow=prior&&this.pickFollow(prior)
+    if(prior&&!prior.chain&&!this.follow)this.soloTurns=1
     this.action=undefined
     this.last=id
-    this.recovery=this.restTime=moves[id].rest+(id==='charge'?clamp((flatDistance(this.m,this.p)-7)/6.35,0,1.85):0)
+    this.recovery=this.restTime=this.follow?(this.rage?.44:.52):moves[id].rest+(id==='charge'?clamp((flatDistance(this.m,this.p)-7)/6.35,0,1.85):0)
     if(id==='charge') { this.topples++; this.fx.sound(kokkoVoices.topple,this.m) }
     this.lift=0
     if(id==='kick'||id==='poisonDrop'||id==='goldDrop') this.groundedAt=this.elapsed
     this.setBoss(id==='charge'?'fall':'recovery')
-    this.callout=id==='charge'?'コケ突進 · 転倒した！':id==='kick'||id.includes('Drop')?'着地 · 反撃のチャンス':id==='ultimate'?'金粉吸い込み · 息切れ':''
+    this.callout=this.follow?this.follow.label+' · 追撃に備えろ':id==='charge'?'コケ突進 · 転倒した！':id==='kick'||id.includes('Drop')?'着地 · 反撃のチャンス':id==='ultimate'?'金粉吸い込み · 息切れ':''
   }
   private aim(a:Action,dt:number,rate=6) {
     if(a.t<a.wind*.70) a.yaw=yawTo(this.m,this.p)
@@ -387,15 +525,99 @@ export class DokudokuBattle extends Battle {
     this.arena.resolve(a.goal,2.35)
     a.yaw=yawTo(this.m,a.goal)
   }
+  private placeGold(a:Action,k:GoldMove) {
+    const side=forward(a.yaw+Math.PI/2,new Vector3()).multiplyScalar(a.side)
+    if(peckLead(a.chain) && side.dot(this.velocity)<-.4) side.negate()
+    if(k==='goldPeck') {
+      const lead=peckLead(a.chain)?Math.min(.39,1.85/Math.max(1,this.velocity.length())):.16
+      const first=a.goal.addScaledVector(this.velocity,lead)
+      this.arena.resolve(first,1.88)
+      const second=first.clone().addScaledVector(side,peckLead(a.chain)?3.15:2.85)
+      this.arena.resolve(second,1.88)
+      a.goldMarks=flatDistance(first,second)>2.4?[first,second]:[first]
+    } else if(k==='goldLanes') {
+      const f=forward(a.yaw,new Vector3())
+      const lane=(offset:number)=> {
+        const start=a.from.clone().addScaledVector(side,offset).addScaledVector(f,1.2)
+        const end=start.clone().addScaledVector(f,14)
+        this.arena.resolve(start,.95);this.arena.resolve(end,.95)
+        return [start,end]
+      }
+      const [start,end]=lane(0), [start2,end2]=lane(a.chain===chase?2.65:3.0)
+      a.goldMarks=flatDistance(start2,end2)>3 && flatDistance(start,start2)>2 &&
+        flatDistance(end,end2)>2?[start,end,start2,end2]:[start,end]
+    }
+  }
+  private goldMove(a:Action,k:GoldMove,dt:number) {
+    const t=a.t,w=a.wind,after=t-w
+    const load=smooth(t/w)*(1-smooth((after+.06)/.33))
+    const strike=beat(after,-.12,.07,.48)+
+      ((k==='goldPeck'||k==='goldLanes')?.65*beat(after,.30,.47,.80):0)
+    this.bossYaw+=clamp(wrap(a.yaw-this.bossYaw),-dt*8,dt*8)
+    const tail=k==='goldLanes', head=k==='goldPeck', halo=k==='goldHalo'
+    this.pose({crouch:-.24*load-.19*strike,neck:(head?.43:-.40)*load+(head?.96:.38)*strike,
+      head:(head?-.52:-.25)*load+(head?-.63:.23)*strike,spread:(halo?.98:.68)*load+.52*strike,
+      flap:Math.sin(t*19)*.20*load+(halo?.64:.42)*strike,tailLift:(tail?.82:.26)*load+.28*strike,
+      tailSwing:a.side*(tail?-.75*load+1.19*strike:.21*strike),tailSnap:tail?.86*strike:0,
+      bank:a.side*.19*strike,twist:a.side*(tail?.40:.22)*strike,vibe:.60*load+.47*strike},gold,.40*load+.60*strike)
+    const labelColor=gold
+    const warning=.62+.32*smooth(t/w)
+    const apply=(i:number,at:number,where:Vector3,inside:boolean,n:number)=>{
+      if(!this.marked(a,i,at)) return
+      this.fx.sound(i===0?'air-pressure':'metal-swipe',where,.63)
+      this.fx.burst(where,labelColor,false,.86)
+      if(!a.hit&&inside)a.hit=!!this.damage(n,where,k,'gold')
+    }
+    if(this.marked(a,19,w)) this.setBoss('attack')
+    if(k==='goldFan'){
+      const r=7.8
+      if(after<.26)this.visuals.goldFan(a.from,a.yaw,r,after<0?warning:Math.max(0,1-after/.26))
+      this.monster.emitter(a.side>0?'WingHandL':'WingHandR',this.mouth)
+      if(after>=0&&after<.38)
+        this.visuals.spray(this.mouth,this.point.copy(a.from).addScaledVector(forward(a.yaw,this.dir),r*.88),t,gold,1-after/.39)
+      apply(0,w,a.from,this.frontal(r,goldFanHalfAngle,a.yaw),22)
+    } else if(head) {
+      a.goldMarks?.forEach((center,i)=>{
+        const at=w+i*.42, r=i?1.70:1.95
+        if(t<at)this.visuals.ring(center,r,gold,warning*(i&&after<0?.66:1))
+        else if(t<at+.31)this.visuals.wave(center,r*smooth((t-at)/.23),t,gold,1-(t-at)/.31)
+        apply(i,at,center,flatDistance(this.p,center)<=r,18)
+      })
+    } else if(tail) {
+      const marks=a.goldMarks!
+      for(let i=0;i<marks.length;i+=2){
+        const from=marks[i],to=marks[i+1],at=w+i*(a.chain===chase?.17:.22)
+        const age=t-at, width=.92, d=flatDistance(from,to)
+        if(age<.21)this.visuals.lane(from,to,width,gold,warning)
+        const f=this.dir.copy(to).sub(from).setY(0).normalize()
+        const x=this.p.x-from.x,z=this.p.z-from.z
+        const along=x*f.x+z*f.z
+        const side=Math.abs(x*f.z-z*f.x)
+        if(age>=0&&age<.28)
+          this.visuals.spray(from,this.point.copy(from).lerp(to,smooth(age/.16)),t,gold,1-age/.28)
+        apply(i,at,from,along>=0&&along<=d&&side<=width,24)
+      }
+    } else {
+      if(after<.29)this.visuals.goldHalo(a.from,after<0?warning:1-after/.29)
+      if(after>=0&&after<.31)this.visuals.wave(a.from,3.6+1.8*smooth(after/.25),t,gold,1-after/.31)
+      const d=flatDistance(a.from,this.p)
+      apply(0,w,a.from,d>=2.65&&d<=5.4,22)
+    }
+    if(after>(head||tail?.83:.47)) this.finish(k)
+  }
   private updateMove(a:Action,dt:number) {
     const t=a.t,w=a.wind,p=smooth(t/w), post=t-w
     const k=a.id
+    if(isGoldMove(k)){this.goldMove(a,k,dt);return}
     if(k==='charge'){this.chargeMove(a,dt);return}
     if(k==='rain'){this.rainMove(a,dt);return}
     if(k==='kick'||k==='poisonDrop'||k==='goldDrop'){this.airEnd(a,dt);return}
     if(k==='ultimate'){this.ultimate(a,dt);return}
     if(k==='magnet'){this.magnet(a,dt);return}
-    if(t<w&&k!=='tail') this.aim(a,dt)
+    if(t<w&&k!=='tail') {
+      if(a.chain)this.bossYaw+=clamp(wrap(a.yaw-this.bossYaw),-dt*7,dt*7)
+      else this.aim(a,dt)
+    }
     if(this.marked(a,19,w)) this.setBoss('attack')
     if(k==='scratch'){
       const snap=beat(t,w-.15,w+.075,w+.40)
@@ -530,14 +752,14 @@ export class DokudokuBattle extends Battle {
     if(post>=0&&post<.66){
       this.visuals.inhale(this.mouth,this.m,t*1.46)
       if(this.goldOn&&flatDistance(this.m,this.p)<10.5){
-        if(this.playerCollisionImmune) this.cleanGold()
+        if(this.playerCollisionImmune) this.cleanGoldOnEvade()
         else this.moveEntity(this.p,this.dir.copy(this.m).sub(this.p).setY(0).normalize(),dt*8.8*(1-post*.56),.44,this.m,this.bossGroundRadius)
       }
     }
     if(post>.54&&post<1.42){
       const contacts=[.62,1.09]
       for(const [i,at] of contacts.entries()) if(this.marked(a,5+i,w+at)){
-        if(this.frontal(3.18,1.08)) this.damage(15,this.m,'scratch','poison')
+        if(this.frontal(3.18,1.08) && this.damage(15,this.m,'scratch','poison')) a.hit=true
         this.fx.sound('metal-swipe',this.m,.58)
       }
     }
@@ -575,7 +797,7 @@ export class DokudokuBattle extends Battle {
         this.visuals.spray(this.mouth,a.goal,this.elapsed,gold)
         this.visuals.aura(a.goal,this.elapsed,gold,2.30,45,.86)
         if(!a.hit && flatDistance(this.p,a.goal)<2.34) {
-          if(this.playerCollisionImmune){this.cleanGold();a.hit=true}
+          if(this.playerCollisionImmune){this.cleanGoldOnEvade();a.hit=true}
           else if(this.damage(14,a.goal,'rain','gold',true)) a.hit=true
         }
       }

@@ -1,13 +1,17 @@
 import {
-  AdditiveBlending, BufferAttribute, BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Group,
+  AdditiveBlending, BufferAttribute, BufferGeometry, CircleGeometry, Color, DoubleSide, DynamicDrawUsage, Group,
   Mesh, MeshBasicMaterial, PlaneGeometry, Points, RingGeometry, ShaderMaterial, Vector3,
 } from 'three'
 import { clamp, flatDistance, yawTo } from '../math'
 import type { Arena } from '../world'
-import { gold, violet } from './config'
+import { gold, goldFanHalfAngle, violet } from './config'
 
 const floor=new PlaneGeometry(2,2).rotateX(-Math.PI/2)
 const band=new RingGeometry(.936,1,80).rotateX(-Math.PI/2)
+const fanStart=-Math.PI*.5-goldFanHalfAngle
+const fanFloor=new CircleGeometry(1,32,fanStart,goldFanHalfAngle*2).rotateX(-Math.PI/2)
+const fanEdge=new RingGeometry(.965,1,32,1,fanStart,goldFanHalfAngle*2).rotateX(-Math.PI/2)
+const haloFloor=new RingGeometry(2.65/5.4,1,64).rotateX(-Math.PI/2)
 const pale=0xfff3be
 const poisonFrag=`
 varying vec2 v;
@@ -116,6 +120,18 @@ export class KokkoVisuals {
   ring(point:Vector3,r:number,color:number,opacity=.88) {
     const m=this.warning(point.x,point.z,color,opacity)
     if(m){m.rotation.y=0;m.scale.set(r,1,r)}
+  }
+  goldFan(center:Vector3,yaw:number,r:number,opacity:number) {
+    for(const [mesh,alpha] of [[fanFloor,.22],[fanEdge,.94]] as const){
+      const m=this.warning(center.x,center.z,gold,opacity*alpha,mesh)
+      if(m){m.rotation.y=yaw;m.scale.set(r,1,r)}
+    }
+  }
+  goldHalo(center:Vector3,opacity:number) {
+    const m=this.warning(center.x,center.z,gold,opacity*.25,haloFloor)
+    if(m){m.rotation.y=0;m.scale.set(5.4,1,5.4)}
+    this.ring(center,2.65,gold,opacity)
+    this.ring(center,5.4,gold,opacity)
   }
   lane(a:Vector3,b:Vector3,halfWidth:number,color:number,progress:number,safe=false) {
     const d=flatDistance(a,b)

@@ -10,13 +10,17 @@ export const rankedHunters = ['greatsword','flare','reaper','mimic','prankster',
 export const playableHunters = rankedHunters
 export type HunterId = typeof playableHunters[number]
 
+export type RankingEra = 'current' | 'legacy'
+const rankingOperation=(operation:string,era:RankingEra='current') =>
+  era==='current'?'v2_'+operation:operation
+
 export interface RankingEntry {nickname:string; time_ms:number}
 export interface RankingRun {boss:string; hunter:HunterId; player:string; ticket:string}
 export interface RankingSave {time_ms:number; personal_best:boolean}
 
 async function rpc<T>(operation:string, body:Record<string,string|null>):Promise<T> {
   if(import.meta.env.MODE==='sword-test') {
-    if(operation==='list_scores' || operation==='monster_player_counts') return [] as T
+    if(/^(?:v2_)?(?:list_scores|monster_player_counts)$/.test(operation)) return [] as T
     throw new Error('テスト版では全国記録を送信しません')
   }
   if(offlineHunt) throw new Error('テスト戦闘ではランキングを使用できません')
@@ -45,28 +49,28 @@ function existingPlayer() {
   } catch { /* Private storage may be blocked. */ }
 }
 
-export async function monsterPlayerCounts() {
+export async function monsterPlayerCounts(era:RankingEra='current') {
   if(offlineHunt) return new Map<string,number>()
-  const rows=await rpc<{boss:string;player_count:number}[]>('monster_player_counts',{p_player:existingPlayer()??null})
+  const rows=await rpc<{boss:string;player_count:number}[]>(rankingOperation('monster_player_counts',era),{p_player:existingPlayer()??null})
   return new Map(rows.map(row=>[row.boss,row.player_count]))
 }
 
-export function listScores(boss:string,hunter:HunterId) {
+export function listScores(boss:string,hunter:HunterId,era:RankingEra='current') {
   if(offlineHunt) return Promise.resolve<RankingEntry[]>([])
-  return rpc<RankingEntry[]>('list_scores',{p_boss:boss,p_hunter:hunter})
+  return rpc<RankingEntry[]>(rankingOperation('list_scores',era),{p_boss:boss,p_hunter:hunter})
 }
 export async function beginRun(boss:string,hunter:HunterId):Promise<RankingRun> {
   if(!player) {
     player=existingPlayer()??crypto.randomUUID()
     try { localStorage.setItem(playerKey,player) } catch { /* Keep the current session playable. */ }
   }
-  const ticket=await rpc<string>('begin_run',{p_boss:boss,p_hunter:hunter,p_player:player})
+  const ticket=await rpc<string>(rankingOperation('begin_run'),{p_boss:boss,p_hunter:hunter,p_player:player})
   return {boss,hunter,player,ticket}
 }
 function runArgs(run:RankingRun) { return {p_boss:run.boss,p_hunter:run.hunter,p_player:run.player,p_ticket:run.ticket} }
-export function finishRun(run:RankingRun) { return rpc<number>('finish_run',runArgs(run)) }
+export function finishRun(run:RankingRun) { return rpc<number>(rankingOperation('finish_run'),runArgs(run)) }
 export async function saveScore(run:RankingRun,nickname:string) {
-  const [score]=await rpc<RankingSave[]>('save_score',{...runArgs(run),p_nickname:nickname})
+  const [score]=await rpc<RankingSave[]>(rankingOperation('save_score'),{...runArgs(run),p_nickname:nickname})
   if(!score) throw new Error('Missing ranking result')
   return score
 }

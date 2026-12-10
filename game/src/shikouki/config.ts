@@ -47,6 +47,7 @@ export const moves = {
   wing_spin: { label: '翼回転斬撃', clip: 1.5, cooldown: 8, recovery: 1.22, motion: 'spin' },
   wing_barrage: { label: '結晶弾幕', clip: 2, cooldown: 9, recovery: 1.10, motion: 'shikoukiBarrage' },
   crystal_summon: { label: '結晶生成', clip: 2, cooldown: 14, recovery: .96, motion: 'summon' },
+  crystal_link: { label: '晶脈遮断', clip: 1.95, cooldown: 12, recovery: 1.35, motion: 'summon' },
   beam: { label: '紫煌光線', clip: 2.5, cooldown: 11, recovery: 1.34, motion: 'beamFire' },
   dive: { label: '飛翔急降下', clip: 3.6, cooldown: 16, recovery: 1.38, motion: 'shikoukiTakeoff' },
   ultimate: { label: '紫煌天獄', clip: 12, cooldown: Infinity, recovery: 1.5, motion: 'special' },
