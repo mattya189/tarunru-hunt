@@ -1,3 +1,4 @@
+import { loadGameModel } from '../battle-assets'
 import { TwoHandGrip } from './grip'
 import { attackClips, blendTimes } from './choreography'
 import { createPotionBottle } from '../potion'
@@ -49,7 +50,7 @@ export class TachiModel {
     this.petals=new InstancedMesh(new ShapeGeometry(petal,4),new MeshBasicMaterial({color:0xb62154,side:DoubleSide}),26)
     this.petals.frustumCulled=false;this.root.add(this.petals);this.petals.count=0
   }
-  static async load(){return new TachiModel(await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'models/tachi/kogetsu.glb'))}
+  static async load(){return new TachiModel(await loadGameModel('models/tachi/kogetsu.glb'))}
   petalsBurst(){this.burst=.52}
   sheath(stowed:boolean){
     const parent=stowed?this.saya:this.grip

@@ -1,8 +1,8 @@
+import { loadGameModel } from '../battle-assets'
 import {
   CanvasTexture, DoubleSide, InstancedMesh, Mesh, MeshBasicMaterial, Object3D,
   PerspectiveCamera, Shape, ShapeGeometry, Sprite, SpriteMaterial, Vector3,
 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { SoundCue } from '../battle-audio'
 import type { IntroCues } from '../monster-intro'
 import { ContactShadow } from '../contact'
@@ -20,7 +20,7 @@ const birdZ = -8
 const landingX = 1.6
 const landingZ = -8.5
 const stride = .68
-const swanUrl = import.meta.env.BASE_URL + 'models/cutscenes/swan.glb'
+const swanUrl = 'models/cutscenes/swan.glb'
 
 const cues: readonly [number, SoundCue, number][] = [
   [.37, 'footstep', .38], [.71, 'footstep', .38], [1.05, 'footstep', .38],
@@ -89,7 +89,7 @@ export class KogobonIntro {
   private nextCue = 0
 
   static async create() {
-    const asset = await new GLTFLoader().loadAsync(swanUrl)
+    const asset = await loadGameModel(swanUrl)
     return new KogobonIntro(asset.scene)
   }
 

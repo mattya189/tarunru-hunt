@@ -1,3 +1,4 @@
+import { loadGameModel } from '../battle-assets'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Group } from 'three'
 
@@ -17,7 +18,7 @@ let cached:Promise<MeganeModels>|undefined
 export function loadMeganesama() {
   if(cached) return cached
   const loader=new GLTFLoader()
-  const load=(color:MeganeColor)=>loader.loadAsync(import.meta.env.BASE_URL+'models/mimic/meganesama-'+color+'.glb')
+  const load=(color:MeganeColor)=>loadGameModel('models/mimic/meganesama-'+color+'.glb',loader)
   cached=Promise.all([load('green'),load('blue'),load('purple')])
     .then(([green,blue,purple])=>({green:green.scene,blue:blue.scene,purple:purple.scene}))
     .catch(error=>{ cached=undefined; throw error })

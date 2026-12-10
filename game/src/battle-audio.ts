@@ -1,3 +1,4 @@
+import { sounds } from './battle-asset-manifest'
 import { ravenFullVoices, ravenVoiceCues } from './raven/voice'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
 import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
@@ -166,6 +167,7 @@ export class BattleAudio {
   private readonly ambientCache=new Map<string,Promise<AudioBuffer|undefined>>()
   private ambientWanted?:object
   private pending?: Map<SoundCue, Promise<ArrayBuffer | undefined>>
+  private readonly commonDecodes = new Map<SoundCue,Promise<void>>()
   private guardPreparing?: Promise<void>
   private decoding = false
   private readonly buffers = new Map<SoundCue, AudioBuffer>()
@@ -205,9 +207,31 @@ export class BattleAudio {
   }
 
   preload() {
-    if (!this.pending && !this.decoding) {
-      this.pending = new Map(clipNames.map(cue => [cue, loadClip(cue)]))
+    if (this.pending || this.decoding) return
+    const packs = new Map<string,Promise<ArrayBuffer>>()
+    const bytesFor = (cue:SoundCue) => {
+      const entry = sounds[cue]
+      if (!entry) return loadClip(cue)
+      const [path,start,end] = entry
+      let bytes = packs.get(path)
+      if (!bytes) {
+        bytes = (async () => {
+          const cancel = new AbortController()
+          const timeout = setTimeout(()=>cancel.abort(),7000)
+          try {
+            const response = await fetch(import.meta.env.BASE_URL+path,{signal:cancel.signal})
+            if (!response.ok) throw new Error('Sound pack unavailable')
+            return await response.arrayBuffer()
+          } finally { clearTimeout(timeout) }
+        })()
+        packs.set(path,bytes)
+      }
+      return bytes.then(data => {
+        if (end > data.byteLength) throw new Error('Incomplete sound pack')
+        return data.slice(start,end)
+      }).catch(()=>loadClip(cue))
     }
+    this.pending = new Map(clipNames.map(cue => [cue,bytesFor(cue)]))
   }
 
   // Call from the Start/Resume gesture so Safari can start the audio graph.
@@ -259,6 +283,7 @@ export class BattleAudio {
           // If one file fails, play the rest and keep combat available.
         }
       })
+      clipNames.forEach((cue,i)=>this.commonDecodes.set(cue,decoding[i]))
       this.guardPreparing = decoding[0].then(() => this.retryGuardClip(context))
       this.preparing = Promise.all(decoding).then(() => undefined)
     }
@@ -296,7 +321,10 @@ export class BattleAudio {
   async ready(voiceCues:readonly SoundCue[] = []) {
     const context=this.context
     if(!context || !this.preparing) return
-    const voices=voiceCues.map(cue=>this.prepareVoice(cue,context))
+    const voices=voiceCues.map(cue=>{
+      const common=this.commonDecodes.get(cue)
+      return common ? common.then(()=>this.prepareVoice(cue,context)) : this.prepareVoice(cue,context)
+    })
     let timer = 0
     try {
       // A slow or offline connection should never hold the quest on the loading screen.

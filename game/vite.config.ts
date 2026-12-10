@@ -1,8 +1,9 @@
+import { battleAssetPacks } from './build/battle-assets.mjs'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
-  plugins: [{
+  plugins: [battleAssetPacks(), {
     name: 'game-build-id',
     apply: 'build',
     transformIndexHtml() {

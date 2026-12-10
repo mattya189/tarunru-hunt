@@ -1,5 +1,5 @@
+import { loadGameModel } from '../battle-assets'
 import { Vector3 } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import type { Scene } from 'three'
 import type { SoundCue } from '../battle-audio'
 import type { MonsterModel } from '../monster-model'
@@ -53,7 +53,7 @@ export class AttackRuntime {
   readonly aerial?:AerialThorns
 
   static async load(scene:Scene,arena:Arena,model:MonsterModel,quality:Quality,profile:SabotCombatProfile,sound:PlaySound) {
-    const thorn=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'models/sabottenanbon/'+objectData.objects.cinder_thorn.model)
+    const thorn=await loadGameModel('models/sabottenanbon/'+objectData.objects.cinder_thorn.model)
     return new AttackRuntime(arena,model,scene,thorn.scene,quality,profile,sound)
   }
 

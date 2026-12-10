@@ -1,5 +1,5 @@
+import { loadGameModel } from '../battle-assets'
 import { Group, Mesh, MeshBasicMaterial, BoxGeometry, SphereGeometry, TorusGeometry, Quaternion, Vector3, type Object3D } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 import { clamp, damp, smooth } from '../math'
 import type { SniperSkill } from './combat'
@@ -12,7 +12,7 @@ type Rig = {
 }
 
 let cached: Promise<Group> | undefined
-const load = () => cached ??= new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'models/sniper/hood-sniper.glb')
+const load = () => cached ??= loadGameModel('models/sniper/hood-sniper.glb')
   .then(asset=>asset.scene)
   .catch(error=>{ cached=undefined; throw error })
 

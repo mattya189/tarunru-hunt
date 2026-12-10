@@ -1,5 +1,5 @@
+import { loadGameModel } from '../battle-assets'
 import { Mesh, MeshStandardMaterial, Vector3, type Group, type Object3D } from 'three'
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 
 type ReaperRig = {
   torso:Group; head:Group; weapon:Group
@@ -16,7 +16,7 @@ export class ReaperModel {
   private lag=0
 
   static async load() {
-    const {scene}=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+'models/reaper/reaper.glb')
+    const {scene}=await loadGameModel('models/reaper/reaper.glb')
     return new ReaperModel(scene)
   }
 

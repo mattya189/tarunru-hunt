@@ -1,3 +1,4 @@
+import { loadGameModel } from '../battle-assets'
 import { Color, Mesh, MeshStandardMaterial, AnimationClip, AnimationMixer, Box3, Group, LoopOnce, Quaternion, QuaternionKeyframeTrack, Vector3, type AnimationAction, type Object3D } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
@@ -35,9 +36,9 @@ export class FlareModel {
 
   static async load(mobile=false) {
     if(mobile){
-      const url=import.meta.env.BASE_URL+'models/flare/mobile.glb'
+      const path='models/flare/mobile.glb'
       const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-      return new FlareModel(await loader.loadAsync(url))
+      return new FlareModel(await loadGameModel(path,loader))
     }
     return new FlareModel(await this.loadAsset())
   }

@@ -1,3 +1,4 @@
+import { loadGameModel } from '../battle-assets'
 import {
   CanvasTexture, InstancedMesh, Mesh, MeshStandardMaterial, Object3D,
   PerspectiveCamera, Sprite, SpriteMaterial, Vector3,
@@ -25,7 +26,7 @@ const bossX = .38
 const bossZ = -8.95
 const stride = 1.26
 const speed = .91
-const modelBase = import.meta.env.BASE_URL + 'models/'
+const modelBase = 'models/'
 const up = new Vector3(0,1,0)
 const volleys = [
   {time:9.47,node:'socket_hand_R',angle:-.79},
@@ -107,8 +108,8 @@ export class SabottenanbonIntro implements MonsterIntro {
   static async create() {
     const loader = new GLTFLoader()
     const [camel,thorn] = await Promise.all([
-      loader.loadAsync(modelBase+'cutscenes/camel.glb'),
-      loader.loadAsync(modelBase+'sabottenanbon/objects/cinder_thorn.glb'),
+      loadGameModel(modelBase+'cutscenes/camel.glb',loader),
+      loadGameModel(modelBase+'sabottenanbon/objects/cinder_thorn.glb',loader),
     ])
     return new SabottenanbonIntro(camel.scene,thorn.scene)
   }

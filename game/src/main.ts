@@ -1,3 +1,4 @@
+import { warmQuestModels } from './battle-assets'
 import { sequentialMembers } from './sequential-hunts'
 import { effectQuality, isQuality, renderQuality } from './quality'
 import { releaseRenderTrees } from './release-render-tree'
@@ -338,6 +339,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
     const keepVoice=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
     audio.stopEffects(keepCue,...(keepVoice||next==='victory'||next==='failure'?fullMonsterVoices:[]))
   }
+  if(next!=='hunters' && next!=='basic-controls' && next!=='loading') warmQuestModels([])
   screen=next
   battle?.flare?.cancelCombo()
   input.flareInput=battle?.flare?action=>battle.captureFlareInput(action,input.held('attack')):undefined
@@ -673,6 +675,18 @@ function openHunterSelection() {
   previewHunter=selectedHunter
   skinMessage=''
   switchTo('hunters')
+  const quest=guildQuest?.hunt.monster??selectedMonster
+  const members=sequentialMembers(quest)
+  const first=members?.[0]??quest
+  const config=fieldFor(templeTrial && quest.id==='kouencho'?'FIELD_002':quest.fieldId)
+  const field=fields.get(config.id)
+  const paths:string[]=[]
+  if(!field?.isPrepared && typeof config.landscape==='object') paths.push(config.landscape.path)
+  const instance=members?stageInstance(quest.id,0):''
+  if(first.model && (!field || !battles.has(battleKey(first,field)+instance)))
+    paths.push(first.id===mr4Momimomi.id&&effectQuality(quality)==='low'?'models/momimomi/autumn-mobile.glb':first.model)
+  warmQuestModels(paths)
+  audio.unlock()
 }
 
 function chooseHunter(value:string) {
@@ -909,6 +923,9 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   const sfxVolume=audio.volume('sfx')
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
   try {
+    // Start the prerecorded intro on the departure gesture. The loading screen remains
+    // underneath, so skipping or a media error never enables input on a partial scene.
+    const movieFinished=premiere?premierePlayer.show(premiere,false,sfxVolume):undefined
     const field=arenaFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId)
     const fieldReady=field.prepare()
     const members=sequentialMembers(selectedMonster)
@@ -958,12 +975,8 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
       await renderer.compileAsync(scene,camera.camera)
     }
     let playedOpening=false
-    if(premiere) {
-      switchTo('intro')
-      await premierePlayer.show(premiere,false,sfxVolume)
-      if((screen as Screen|null)!=='intro') return
-      switchTo('loading')
-    } else if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
+    if(movieFinished) await movieFinished
+    else if(shot) playedOpening=await playMonsterIntro(shot,soundtrack)
     else soundtrack?.stop()
     if(!isLoading()) return
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
@@ -986,6 +999,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     switchTo(null)
     ui.status(battle,battle.lock)
   } catch(error) { soundtrack?.stop(); fail(error) }
+  finally { if(premiere) premierePlayer.finish() }
 }
 async function watchMovie(id:string) {
   if(screen!=='movies' || !landscape.matches) return

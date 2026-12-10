@@ -1,3 +1,4 @@
+import { loadGameModel } from './battle-assets'
 import {
   AnimationMixer, Box3, BoxGeometry, CanvasTexture, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DirectionalLight,
   DodecahedronGeometry, FogExp2, Group, HemisphereLight, InstancedMesh, Mesh, MeshStandardMaterial,
@@ -62,6 +63,7 @@ export class Arena {
   private cameraBatches: CameraBatch[] = []
   private readonly architecture: Box3[] = []
   private sceneryTime = 0
+  get isPrepared() { return this.prepared }
   private prepared = false
   private animateScenery?: (dt: number) => void
 
@@ -91,7 +93,7 @@ export class Arena {
       else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        const { scene, animations } = await loader.loadAsync(import.meta.env.BASE_URL + landscape.path)
+        const { scene, animations } = await loadGameModel(landscape.path,loader)
         scene.scale.setScalar(landscape.scale)
         scene.position.y = landscape.floor
         this.scenery.add(scene)

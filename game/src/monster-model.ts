@@ -1,3 +1,4 @@
+import { loadGameModel } from './battle-assets'
 import { retainDrawPositions } from './minimum-monster-lod'
 import { clone as cloneSkeleton } from 'three/addons/utils/SkeletonUtils.js'
 import { autumnClips } from './momimomi/animation'
@@ -104,7 +105,7 @@ export class MonsterModel {
 
   static async loadAutumnPack(quality='high', data=mr4Momimomi) {
     const path=quality==='low'?'models/momimomi/autumn-mobile.glb':data.model
-    const {scene}=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+path)
+    const {scene}=await loadGameModel(path)
     const clips=autumnClips(scene)
     const motions=Object.fromEntries(clips.map(clip=>[clip.name,{clip:clip.name}]))
     // Clone before installing per-instance dissolve uniforms. SkeletonUtils shares vertex and texture storage.
@@ -172,7 +173,7 @@ export class MonsterModel {
     }
     const loader = new GLTFLoader()
     if(data.meshopt) loader.setMeshoptDecoder(MeshoptDecoder)
-    const asset = await loader.loadAsync(import.meta.env.BASE_URL + data.model)
+    const asset = await loadGameModel(data.model,loader)
     if(data.id==='utsumania-doll') asset.animations.push(new AnimationClip('idle',1,[]))
     if (data.id === kogobonEmperor.id) asset.animations.push(...kogobonEmperorClips())
     if (isTarunruVariant(data)) prepareStarfellSkin(asset.scene)
@@ -197,7 +198,7 @@ export class MonsterModel {
   }
 
   static async loadPouPack(data=dosPou) {
-    const asset=await new GLTFLoader().loadAsync(import.meta.env.BASE_URL+dosPou.model)
+    const asset=await loadGameModel(dosPou.model)
     const boss=new MonsterModel(data,asset.scene.clone(),[])
     // Share the escorts’ geometry and textures. Only the parent can tint its face.
     const escorts=[new MonsterModel(pou,asset.scene,[])]
