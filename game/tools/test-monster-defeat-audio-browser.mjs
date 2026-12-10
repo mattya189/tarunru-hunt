@@ -33,10 +33,26 @@ try{
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('https://*.supabase.co/**',route=>route.abort())
   await page.addInitScript(()=>localStorage.setItem('shiosai-quality','minimum'))
+  // A pending defeat recording must not hold the opening of the next hunt.
+  await page.addInitScript(()=>{
+    const fetchClip=window.fetch.bind(window)
+    let release
+    const gate=new Promise(resolve=>{release=resolve})
+    window.fetch=async (url,...args)=>{
+      const response=await fetchClip(url,...args)
+      if(String(url).endsWith('makua-voice-penguin-defeat.m4a')){
+        window.releaseDefeat=release
+        await gate
+      }
+      return response
+    }
+  })
   await page.goto(server.resolvedUrls.local[0]+'?test&opponent=emperor-mr4-makua')
   await page.locator('[data-hunter=flare]').tap({timeout:35000})
   await page.locator('[data-cmd=deploy]').tap()
   await page.waitForFunction(()=>document.body.dataset.screen==='battle'&&window.huntTest?.battle?.flare,null,{timeout:40000})
+  await page.waitForFunction(()=>typeof window.releaseDefeat==='function')
+  await page.evaluate(()=>window.releaseDefeat())
   const cases=await page.evaluate(()=>{
     const sample=['dokudoku','dos-pou-voice-boss','galdhand','ganmel','kouencho','kouper','makua','mascute',
       'momimomi','raven','raven-emperor','revotenshi','utsu','wraith']
@@ -79,7 +95,7 @@ try{
         if(!v)await testFrame()
       }
       if(!v)return {damage,state:b.outcome,boss:b.constructor.name,available:[...originals.keys()]}
-      const result={cue:v.cue,duration:v.source.buffer.duration,exact:v.source.buffer===originals.get(v.cue),rate:v.source.playbackRate.value}
+      const result={cue:v.cue,duration:v.source.buffer.duration,exact:v.source.buffer===a.buffers.get(v.cue),rate:v.source.playbackRate.value}
       return result
     },{id,group})
     assert.ok(data.exact&&data.rate===1,JSON.stringify({group,id,data}))

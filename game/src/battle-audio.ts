@@ -318,13 +318,21 @@ export class BattleAudio {
     }
   }
 
-  async ready(voiceCues:readonly SoundCue[] = []) {
+  async ready(voiceCues:readonly SoundCue[] = [], openingCues?:readonly SoundCue[]) {
     const context=this.context
     if(!context || !this.preparing) return
-    const voices=voiceCues.map(cue=>{
+    const prepare=(cue:SoundCue)=>{
       const common=this.commonDecodes.get(cue)
       return common ? common.then(()=>this.prepareVoice(cue,context)) : this.prepareVoice(cue,context)
-    })
+    }
+    if(openingCues) {
+      const critical=new Set<SoundCue>(['quest-start',...openingCues])
+      const opening=[...critical].map(prepare)
+      for(const cue of voiceCues) if(!critical.has(cue)) void prepare(cue)
+      await Promise.all([this.guardPreparing,...opening])
+      return
+    }
+    const voices=voiceCues.map(prepare)
     let timer = 0
     try {
       // A slow or offline connection should never hold the quest on the loading screen.

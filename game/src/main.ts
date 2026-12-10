@@ -696,6 +696,7 @@ function openHunterSelection() {
     paths.push(first.id===mr4Momimomi.id&&effectQuality(quality)==='low'?'models/momimomi/autumn-mobile.glb':first.model)
   warmQuestModels(paths)
   audio.unlock()
+  void prepareQuestAudio(first,previewHunter)
 }
 
 function chooseHunter(value:string) {
@@ -851,18 +852,26 @@ function recordedQuestOpening(data:MonsterData) {
     isDosPou(data)?pouVoice.intro:undefined
 }
 
+function prepareQuestAudio(data:MonsterData,hunterId:HunterId,fireballIntro=false) {
+  const cues=questAudioCues(data,hunterId)
+  const opening=recordedQuestOpening(data)??openingVoices[data.id]?.cue
+  const critical:Parameters<BattleAudio['play']>[0][]=opening?[opening]:[]
+  if(fireballIntro) critical.push('kouencho-voice-shot')
+  audio.limitQuestVoices([...cues,...critical])
+  return audio.ready(cues,critical)
+}
+
 async function advanceSequentialStage(run:SequentialHunt) {
   if(run.advancing||run.index+1>=run.members.length)return
   run.advancing=true
   const previous=battle,carry=previous.captureSequentialCarry(),field=previous.field
-  const index=run.index+1,data=run.members[index],cues=questAudioCues(data,selectedHunter)
+  const index=run.index+1,data=run.members[index]
   switchTo('loading')
   previous.clearWeather()
-  audio.limitQuestVoices(cues)
   try{
     const [next]=await Promise.all([
       loadBattle(data,field,field.prepare(),stageInstance(run.quest.id,index)),
-      audio.ready(cues),
+      prepareQuestAudio(data,selectedHunter),
     ])
     if(sequential!==run||!isLoading())return
     scene.remove(...previous.sceneModels.map(model=>model.root))
@@ -935,8 +944,6 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     const field=arenaFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId)
     const fieldReady=field.prepare()
     const members=sequentialMembers(selectedMonster)
-    const voiceCues=questAudioCues(members?.[0]??selectedMonster,selectedHunter)
-    audio.limitQuestVoices(voiceCues)
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(members?.[0]??selectedMonster,field,fieldReady,members?stageInstance(selectedMonster.id,0):''),
       selectedHunter==='flare'?flareModel ?? FlareModel.load(effectQuality(quality)==='low'):undefined,
@@ -947,7 +954,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
       hunter.equipSkin(selectedHunter==='greatsword'?equippedSkin:undefined).catch(()=>undefined),
       selectedHunter==='sniper'?hunter.prepareSniper():undefined,
       selectedHunter==='tachi'?hunter.prepareTachi():undefined,
-      audio.ready(voiceCues),
+      prepareQuestAudio(members?.[0]??selectedMonster,selectedHunter,!!intro && bossId===kouencho.id),
       audio.prepareAmbiance(field.data.ambiance),
     ])
     if(!isLoading()) return
