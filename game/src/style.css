@@ -145,28 +145,8 @@ thead { color: var(--gold); }
 .ranking-entry { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-bottom:16px; }
 .ranking-entry label { flex-basis:100%; }
 .ranking-field { max-width:100%; min-height:44px; padding:8px 10px; font:inherit; font-size:16px; color:var(--paper); background:#252d24; border:1px solid #dbca947f; }
-select.ranking-field { display:block; margin-top:7px; }
 input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-select:text; }
-.ranking-hunters { margin-top:6px; }
-.ranking-eras { display:flex; gap:6px; margin-top:6px; }
-.ranking-eras button { min-height:38px; }
-.ranking-local { font:inherit; font-size:.78rem; margin:4px 0; color:var(--paper); }
-.ranking-hunters [role="group"] { flex-wrap:wrap; gap:4px; }
-.ranking-hunters button { min-height:44px; padding-inline:8px; white-space:nowrap; }
-.ranking-target .ranking-field { width:100%; margin-top:0; }
-.ranking-target .player-count-note { display:block; margin:3px 0 0; }
-.ranking-monster .quest-icon { width:38px; height:38px; }
 .ranking-note { margin:8px 0 14px; }
-.ranking-table { margin:6px 0; table-layout:fixed; line-height:1.35; }
-.ranking-table th:first-child { width:2.25rem; }
-.ranking-table th:last-child { width:6rem; }
-.ranking-table td { overflow-wrap:anywhere; }
-.ranking-table td:last-child { font-variant-numeric:tabular-nums; white-space:nowrap; }
-.ranking-footer { display:flex; justify-content:space-between; flex-wrap:wrap; align-items:center; gap:6px; }
-.ranking-footer .page-controls { margin:0; gap:8px; }
-.ranking-footer .secondary { padding-inline:8px; }
-.ranking-rule { display:block; margin-top:4px; color:var(--muted); font-size:.73rem; }
-#ranking-list > .secondary { margin-bottom:12px; }
 .loading-line { width: 150px; height: 3px; background: linear-gradient(90deg,transparent,var(--gold),transparent); animation: breathe 1.4s infinite alternate; }
 @keyframes breathe { from { opacity:.29; } to { opacity: 1; } }
 
@@ -329,7 +309,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .player-count { font-size:.78rem; font-variant-numeric:tabular-nums; }
 .quest-name .player-count,.player-count-note { color:var(--muted); }
 .player-count-note { font-size:.76rem; margin:6px 0 12px; }
-.quest-heading,.ranking-monster { display:flex; align-items:center; gap:13px; }
+.quest-heading { display:flex; align-items:center; gap:13px; }
 .quest-heading .quest-icon { width:clamp(54px,20dvh,90px); height:auto; flex:none; }
 .quest-heading h2 { margin:3px 0 0; font-size:clamp(23px,4.5cqw,39px); line-height:1.16; letter-spacing:.01em; }
 .quest-level { font-weight:750; font-size:.9rem; }
@@ -355,20 +335,10 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .result-heading h2 { margin:0; font-size:clamp(22px,8dvh,40px); }
 .result-summary { display:flex; align-items:baseline; flex-wrap:wrap; gap:8px 16px; }
 .result-time { margin:0; color:var(--paper); font-size:clamp(32px,11cqw,58px); font-weight:800; font-variant-numeric:tabular-nums; line-height:1.12; }
-#menu:is([data-screen="rankings"],[data-screen="boss-rankings"]) .menu-card {
-  grid-template-columns:minmax(160px,1fr) minmax(0,2fr); align-items:start;
-}
-#menu:is([data-screen="rankings"],[data-screen="boss-rankings"]) h2,
-.ranking-footer { grid-column:1 / -1; }
-.ranking-field { text-overflow:ellipsis; }
-.ranking-table td:nth-child(2) { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .ranking-entry { margin:0; }
 .ranking-entry label { flex-basis:auto; }
 #menu[data-screen="paused"] dl { margin:0; }
 @media (orientation:landscape) and (max-height:330px) {
-  .ranking-table th,.ranking-table td { padding-block:3px; }
-  .ranking-hunters button,.ranking-target select { min-height:38px; }
-  .ranking-rule { margin-top:2px; }
   .ranking-note { margin:2px 0 6px; }
   .menu-disclosure,.menu-disclosure summary { margin:0; }
   .menu-disclosure summary { min-height:38px; padding-block:8px; }
@@ -491,7 +461,6 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
   .quest-row { padding:5px; font-size:.76rem; }
   .quest-name { gap:2px; }
   .quest-name .player-count { font-size:.70rem; }
-  .ranking-table { line-height:1.22; margin-block:3px; }
 }
 
 #menu[data-screen="joystick"] .menu-card { padding-block:clamp(4px,2dvh,16px); }

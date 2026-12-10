@@ -114,6 +114,7 @@ import { WandaBattle } from './wanda/battle'
 import { wanda } from './wanda/config'
 import { checkForAppUpdate } from './app-update'
 import './style.css'
+import './ranking-screen.css'
 
 const game=document.querySelector<HTMLElement>('#game')!
 const frameMeter=new URLSearchParams(location.search).has('perf') ? new FrameMeter(game) : undefined
