@@ -26,7 +26,8 @@ import { hunterSelection } from './hunter-selection'
 import { mountControlsGuide } from './controls-guide'
 import { mountFirstQuestControls } from './first-quest-controls'
 import { darkFlareExtraQuest, darkFlareOnslaughtQuest, difficultyInfo, isRankedQuest, onslaughtQuests, onslaughtUnlocked, quests, questIcons } from './quests'
-import { listScores, monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveScore, type HunterId, type RankingEra, type RankingRun } from './rankings'
+import { monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
+import { mountRankingScreen, type RankingBoard } from './ranking-screen'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
 export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'basic-controls' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie'
@@ -115,6 +116,7 @@ export class Interface {
   private current: Screen | null = null
   private guildScroll=new Map<string,number>()
   private closeControlsGuide?:()=>void
+  private closeRanking?:()=>void
   private cache = new Map<HTMLElement,string>()
 
   constructor(private data: MonsterData, private coarse: boolean, private send: (command: Command) => void, private onQuality: (quality: Quality) => void, private audio:BattleAudio, private chooseHunter:(id:string)=>void, private chooseSkin:(id:string)=>void, private chooseGuildQuest:(id:string)=>void, private chooseGuildRank:(rank:number)=>void, private chooseGuildStory:(id:string)=>void, private chooseSpecialQuest:(id:string)=>void, private chooseMovie:(id:string)=>void) {
@@ -189,6 +191,8 @@ export class Interface {
     const refreshingHunters=this.current==='hunters' && screen==='hunters'
     this.closeControlsGuide?.()
     this.closeControlsGuide=undefined
+    this.closeRanking?.()
+    this.closeRanking=undefined
     this.current=screen
     this.menu.hidden=!screen || screen==='layout' || screen==='intro' || screen==='movie'
     this.menu.dataset.screen=screen??''
@@ -498,86 +502,25 @@ export class Interface {
     }
     const count=(boss:string)=>`<span class="player-count" data-player-count="${boss}">集計中…</span>`
     if (screen==='rankings' || screen==='boss-rankings') {
-      const dedicated=screen==='boss-rankings'
-      let category=hunter
-      let era:RankingEra='current'
-      const registered=[...quests.filter(isRankedQuest),...guildStories[0].quests.filter(q=>q.rank===4).map(q=>q.hunt),
-        ...onslaughtQuests]
+      const board=(quest:(typeof quests)[number],group:string,name=quest.name):RankingBoard=>({
+        id:quest.monster.id,name,group,level:difficultyInfo[quest.difficulty].name,
+        icons:questIcons(quest),online:isRankedQuest(quest),
+      })
+      const storyBoards=guildStories.flatMap(story=>story.quests.map(item=>board(item.hunt,story.title,item.title)))
+      const onslaughtBoards=onslaughtQuests.map(quest=>board(quest,'絶望襲来'))
       const localOnly=quests.filter(quest=>!isRankedQuest(quest)&&playableHunters.some(id=>
         bestClearTime(quest.monster.id,id,'legacy')!==undefined||bestClearTime(quest.monster.id,id)!==undefined))
-      const catalog=[...new Map([...registered,...localOnly].map(quest=>[quest.monster.id,quest])).values()]
-      const worldBoards=new Set(registered.map(quest=>quest.monster.id))
-      this.panel.innerHTML=`
-        <h2>世界ランキング</h2>
-        <div class="ranking-filters"><div class="ranking-target">
-          ${dedicated?`<div class="ranking-monster">${icon(selected)}<strong>${selected.name}</strong></div>`:`
-            <select id="ranking-boss" class="ranking-field" aria-label="討伐対象">${catalog.map(quest=>
-              `<option value="${quest.monster.id}"${quest.monster.id===this.data.id?' selected':''}>${quest.name}${worldBoards.has(quest.monster.id)?'':'（この端末のみ）'}</option>`).join('')}</select>`}
-          <span class="player-count-note"><span data-ranking-count></span><span data-ranking-count-suffix> · 自分を除く</span></span>
-        </div>
-        <div class="ranking-eras settings" role="group" aria-label="ランキングの世代">
-          <button type="button" data-ranking-era="current" aria-pressed="true">新ランキング</button>
-          <button type="button" data-ranking-era="legacy" aria-pressed="false">旧ランキング</button>
-        </div>
-        <div class="ranking-hunters settings"><div role="group" aria-label="ランキングの部門">${rankedHunters.map(id=>
-          `<button type="button" data-ranking-hunter="${id}" aria-pressed="${id===category}">${hunterLabels[id]}</button>`).join('')}</div></div>
-        <small class="ranking-rule" data-ranking-rule>一時停止中も計測</small>
-        <p class="ranking-local" data-ranking-local></p></div>
-        <div id="ranking-list" aria-live="polite"></div>
-        <div class="ranking-footer">${button('ranking-back','戻る')}</div>`
-      const list=select('ranking-list')
-      const footer=this.panel.querySelector('.ranking-footer')!
-      const boss=this.panel.querySelector<HTMLSelectElement>('#ranking-boss')
-      const playerCount=this.panel.querySelector<HTMLElement>('[data-ranking-count]')!
-      const suffix=this.panel.querySelector<HTMLElement>('[data-ranking-count-suffix]')!
-      const recentLocal=this.panel.querySelector<HTMLElement>('[data-ranking-local]')!
-      const rule=this.panel.querySelector<HTMLElement>('[data-ranking-rule]')!
-      const requests=new Map<RankingEra,Promise<Map<string,number>|undefined>>()
-      let countSequence=0
-      const refresh=()=>{
-        const bossId=boss?.value||this.data.id
-        const selectedEra=era
-        const world=dedicated||worldBoards.has(bossId)
-        const time=bestClearTime(bossId,category,era)
-        recentLocal.textContent=`この端末の自己ベスト：${time===undefined?'未記録':rankingTime(time)}`
-        rule.textContent=era==='legacy'?'旧仕様の記録 · 新しい討伐は新ランキングに登録':'新仕様の記録 · 一時停止中も計測'
-        suffix.hidden=!world
-        const sequence=++countSequence
-        playerCount.textContent=world?'集計中…':'端末内の記録のみ'
-        if(world) {
-          let request=requests.get(era)
-          if(!request){
-            request=monsterPlayerCounts(era).catch(()=>undefined)
-            requests.set(era,request)
-          }
-          void request.then(counts=>{
-            if(playerCount.isConnected&&sequence===countSequence)
-              playerCount.textContent=counts?`挑戦者 ${playerCountFormat.format(counts.get(bossId)??0)}人`:'挑戦者数 未取得'
-          })
-          void this.refreshRankings(bossId,category,selectedEra,list,footer)
-        }else{
-          footer.querySelector('.page-controls')?.remove()
-          list.replaceChildren()
-        }
+      const catalog=new Map<string,RankingBoard>()
+      for(const item of [...storyBoards,...onslaughtBoards,...quests.filter(isRankedQuest).map(quest=>board(quest,'通常クエスト')),
+        ...localOnly.map(quest=>board(quest,'イベントクエスト'))]) {
+        if(!catalog.has(item.id)) catalog.set(item.id,item)
       }
-      boss?.addEventListener('change',refresh)
-      const eras=this.panel.querySelectorAll<HTMLButtonElement>('[data-ranking-era]')
-      for(const tab of eras) tab.addEventListener('click',()=>{
-        const next=tab.dataset.rankingEra as RankingEra
-        if(next===era)return
-        era=next
-        for(const item of eras)item.setAttribute('aria-pressed',String(item===tab))
-        refresh()
-      })
-      const tabs=this.panel.querySelectorAll<HTMLButtonElement>('[data-ranking-hunter]')
-      for(const tab of tabs) tab.addEventListener('click',()=>{
-        const next=tab.dataset.rankingHunter as HunterId
-        if(next===category) return
-        category=next
-        for(const item of tabs) item.setAttribute('aria-pressed',String(item===tab))
-        refresh()
-      })
-      refresh()
+      const direct=screen==='boss-rankings'&&selected
+        ?state.guildQuest&&state.guildStory?board(selected,state.guildStory.title,state.guildQuest.title)
+          :catalog.get(selected.monster.id)??board(selected,'クエスト')
+        :undefined
+      this.closeRanking=mountRankingScreen(this.panel,[...catalog.values()],
+        rankedHunters.map(id=>({id,label:hunterLabels[id]})),hunter,()=>this.send('ranking-back'),direct)
     }
     if (screen==='quest') {
       this.panel.innerHTML=`
@@ -686,44 +629,6 @@ export class Interface {
     for(const {label,boss} of entries) {
       if (!label.isConnected || label.dataset.playerCount!==boss) continue
       label.textContent=counts ? `挑戦者 ${playerCountFormat.format(counts.get(boss)??0)}人` : '挑戦者数 未取得'
-    }
-  }
-  private async refreshRankings(selected:string, hunter:HunterId, era:RankingEra, list:HTMLElement, footer:Element) {
-    footer.querySelector('.page-controls')?.remove()
-    const loading=document.createElement('p')
-    loading.textContent='ランキングを読み込み中…'
-    list.replaceChildren(loading)
-    try {
-      const scores=await listScores(selected,hunter,era)
-      if(!loading.isConnected) return
-      if(!scores.length) {
-        loading.textContent='この部門の討伐記録はまだない。'
-        return
-      }
-      const table=document.createElement('table')
-      table.className='ranking-table'
-      table.innerHTML='<thead><tr><th scope="col">順位</th><th scope="col">プレイヤー</th><th scope="col">討伐タイム</th></tr></thead>'
-      list.replaceChildren(table)
-      const body=table.createTBody()
-      this.paginate(controls=>footer.append(controls),scores.length,4,0,(start,end)=>{
-        body.replaceChildren()
-        for(let index=start;index<end;index++) {
-          const score=scores[index]
-          const row=body.insertRow()
-          row.insertCell().textContent=String(index+1)
-          const nickname=row.insertCell()
-          nickname.textContent=score.nickname
-          nickname.title=score.nickname
-          row.insertCell().textContent=rankingTime(score.time_ms)
-        }
-      })
-    } catch {
-      if(!loading.isConnected) return
-      loading.textContent='ランキングに接続できなかった。'
-      const retry=document.createElement('button')
-      retry.type='button'; retry.className='secondary'; retry.textContent='再読み込み'
-      retry.addEventListener('click',()=>void this.refreshRankings(selected,hunter,era,list,footer))
-      list.append(retry)
     }
   }
   private async showRankingResult(container:HTMLElement,run?:RankingRun,result?:Promise<number|null>) {

@@ -1,0 +1,61 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="420" viewBox="0 0 1200 420" role="img" aria-labelledby="title desc">
+<title id="title">メガネハント・スマホの基本操作</title>
+<desc id="desc">移動。左下のスティックを倒す。倒した方向へ移動する。 視点。空いた場所を左右にドラッグ。カメラが左右に回る。 照準。右上の敵アイコンをタップ。敵を追う。同じアイコンで解除。 一時停止。右上の「Ⅱ」をタップ。戦闘を止めて操作を見直せる。 通常攻撃。斬撃などの攻撃ボタンを押す。選んだキャラの通常攻撃が出る。 回避。方向を入れながら回避を押す。その方向へ。無入力なら後ろへ。 ガード。長押しで被ダメージを減らす。直前に押すとジャストガード。 回復薬。回復薬を押すと体力が回復。5回まで。服用中の被弾で中断。</desc>
+<defs><linearGradient id="scene" x2="0" y2="1" gradientUnits="objectBoundingBox"><stop stop-color="#597b75"/><stop offset="1" stop-color="#132d28"/></linearGradient><clipPath id="field"><rect x="373" y="41" width="454" height="263" rx="19"/></clipPath></defs>
+<g font-family="-apple-system, BlinkMacSystemFont, Hiragino Sans, Yu Gothic, Noto Sans CJK JP, sans-serif">
+<rect x="0" y="0" width="1200" height="420" rx="15" fill="#121e1b" stroke="none"/>
+<rect x="4" y="4" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="11" y="19" width="3" height="69" rx="2" fill="#f5d197" stroke="none"/>
+<circle cx="33" cy="30" r="15" fill="#f5d197" stroke="#40351f" stroke-width="3"/><text x="33" y="36" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">1</text>
+<text x="55" y="39" font-size="27" fill="#f5d197" text-anchor="start" font-weight="850">移動</text>
+<text x="26" y="67" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">左下のスティックを倒す</text>
+<text x="26" y="94" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">倒した方向へ移動する</text>
+<rect x="4" y="108" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="11" y="123" width="3" height="69" rx="2" fill="#b8d4dc" stroke="none"/>
+<circle cx="33" cy="134" r="15" fill="#b8d4dc" stroke="#283d42" stroke-width="3"/><text x="33" y="140" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">2</text>
+<text x="55" y="143" font-size="27" fill="#b8d4dc" text-anchor="start" font-weight="850">視点</text>
+<text x="26" y="171" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">空いた場所を左右にドラッグ</text>
+<text x="26" y="198" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">カメラが左右に回る</text>
+<rect x="4" y="212" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="11" y="227" width="3" height="69" rx="2" fill="#f5d197" stroke="none"/>
+<circle cx="33" cy="238" r="15" fill="#f5d197" stroke="#40351f" stroke-width="3"/><text x="33" y="244" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">3</text>
+<text x="55" y="247" font-size="27" fill="#f5d197" text-anchor="start" font-weight="850">照準</text>
+<text x="26" y="275" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">右上の敵アイコンをタップ</text>
+<text x="26" y="302" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">敵を追う。同じアイコンで解除</text>
+<rect x="4" y="316" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="11" y="331" width="3" height="69" rx="2" fill="#b8d4dc" stroke="none"/>
+<circle cx="33" cy="342" r="15" fill="#b8d4dc" stroke="#283d42" stroke-width="3"/><text x="33" y="348" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">4</text>
+<text x="55" y="351" font-size="27" fill="#b8d4dc" text-anchor="start" font-weight="850">一時停止</text>
+<text x="26" y="379" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">右上の「Ⅱ」をタップ</text>
+<text x="26" y="406" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">戦闘を止めて操作を見直せる</text>
+<rect x="845" y="4" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="852" y="19" width="3" height="69" rx="2" fill="#ffbc95" stroke="none"/>
+<circle cx="874" cy="30" r="15" fill="#ffbc95" stroke="#452e25" stroke-width="3"/><text x="874" y="36" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">5</text>
+<text x="896" y="39" font-size="27" fill="#ffbc95" text-anchor="start" font-weight="850">通常攻撃</text>
+<text x="867" y="67" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">斬撃などの攻撃ボタンを押す</text>
+<text x="867" y="94" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">選んだキャラの通常攻撃が出る</text>
+<rect x="845" y="108" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="852" y="123" width="3" height="69" rx="2" fill="#b8ebda" stroke="none"/>
+<circle cx="874" cy="134" r="15" fill="#b8ebda" stroke="#203e36" stroke-width="3"/><text x="874" y="140" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">6</text>
+<text x="896" y="143" font-size="27" fill="#b8ebda" text-anchor="start" font-weight="850">回避</text>
+<text x="867" y="171" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">方向を入れながら回避を押す</text>
+<text x="867" y="198" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">その方向へ。無入力なら後ろへ</text>
+<rect x="845" y="212" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="852" y="227" width="3" height="69" rx="2" fill="#a9d5fa" stroke="none"/>
+<circle cx="874" cy="238" r="15" fill="#a9d5fa" stroke="#26394a" stroke-width="3"/><text x="874" y="244" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">7</text>
+<text x="896" y="247" font-size="27" fill="#a9d5fa" text-anchor="start" font-weight="850">ガード</text>
+<text x="867" y="275" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">長押しで被ダメージを減らす</text>
+<text x="867" y="302" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">直前に押すとジャストガード</text>
+<rect x="845" y="316" width="351" height="100" rx="10" fill="#202d27" stroke="#44564b"/>
+<rect x="852" y="331" width="3" height="69" rx="2" fill="#bfeaa0" stroke="none"/>
+<circle cx="874" cy="342" r="15" fill="#bfeaa0" stroke="#2f4126" stroke-width="3"/><text x="874" y="348" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">8</text>
+<text x="896" y="351" font-size="27" fill="#bfeaa0" text-anchor="start" font-weight="850">回復薬</text>
+<text x="867" y="379" font-size="23" fill="#eeeadb" text-anchor="start" font-weight="500">回復薬を押すと体力が回復</text>
+<text x="867" y="406" font-size="22" fill="#d6dfd7" text-anchor="start" font-weight="500">5回まで。服用中の被弾で中断</text>
+<text x="600" y="30" font-size="22" fill="#d9e7de" text-anchor="middle" font-weight="800">横画面のボタン配置例</text>
+<rect x="372" y="40" width="456" height="265" rx="20" fill="url(#scene)" stroke="#658175"/><g clip-path="url(#field)"><path fill="#36534d" d="M370 158 446 97l38 29 61-57 54 50 34-30 79 45 60-47 62 72v96H370Z"/><path fill="#293f39" d="M370 199l71-40 56 9 61-20 38 18 74-23 81 45 82-52v167H370Z"/><path fill="#2a4b40" d="M370 236q122-54 260-24 140 24 204-12v106H370Z"/><path fill="#3d5d4d" d="M370 278q129-54 240-39 133 10 225-11v78H370Z"/></g><rect x="387" y="54" width="111" height="8" rx="3" fill="#182821" stroke="none"/><rect x="388" y="55" width="90" height="6" rx="3" fill="#7bca81" stroke="none"/><rect x="387" y="67" width="93" height="6" rx="3" fill="#182821" stroke="none"/><rect x="388" y="68" width="64" height="4" rx="2" fill="#ebba6c" stroke="none"/><text x="389" y="94" font-size="16" fill="#eef3de" text-anchor="start" font-weight="500">体力 / スタミナ</text><path fill="#91ae91" opacity=".55" d="m551 155 12-13 21-5 12-12 11 6-1 12 19 3 16 11-7 11-17 0-9 21h-10l5-24-21-5-10 24h-11l1-23-13 3z"/><path fill="#c7d8b9" opacity=".7" d="M565 149l-8-17 14 10 12-4 2 7-12 5z"/><path stroke="#d3c3a4" stroke-width="5" d="m574 230 30-29" stroke-linecap="round"/><path fill="#e5ca94" d="M567 203a7 7 0 1 1 14 0 7 7 0 0 1-14 0Zm-2 9h18l4 20-8 2-1 12h-7l-1-12h-8Z"/><rect x="770" y="53" width="42" height="32" rx="11" fill="#283d42" stroke="#b8d4dc"/><text x="791.0" y="75.0" font-size="18" fill="#b8d4dc" text-anchor="middle" font-weight="800">Ⅱ</text><circle cx="768" cy="52" r="12" fill="#b8d4dc" stroke="#283d42" stroke-width="3"/><text x="768" y="58" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">4</text><rect x="770" y="98" width="42" height="33" rx="11" fill="#40351f" stroke="#f5d197"/><text x="791.0" y="120.5" font-size="18" fill="#f5d197" text-anchor="middle" font-weight="800"></text><circle cx="768" cy="97" r="12" fill="#f5d197" stroke="#40351f" stroke-width="3"/><text x="768" y="103" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">3</text><path fill="#f0d8aa" d="m780 108 7 5 8-2 6-5-2 9 4 4-3 5h-12l-5-5z"/> <circle cx="429" cy="252" r="34" fill="#233f38" stroke="#dad0aa" stroke-width="2"/><circle cx="440" cy="247" r="15" fill="#d5c5a0"/><path stroke="#fff0c0" stroke-width="2.5" fill="none" stroke-linecap="round" d="M419 256l31-14m-9-3 9 3-4 8"/><circle cx="396" cy="224" r="12" fill="#f5d197" stroke="#40351f" stroke-width="3"/><text x="396" y="230" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">1</text><text x="533" y="205" font-size="35" fill="#cbe3df" text-anchor="middle" font-weight="800">‹   ›</text><circle cx="508" cy="185" r="12" fill="#b8d4dc" stroke="#283d42" stroke-width="3"/><text x="508" y="191" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">2</text><rect x="594" y="211" width="68" height="35" rx="11" fill="#2f4126" stroke="#bfeaa0"/><text x="628.0" y="234.5" font-size="18" fill="#bfeaa0" text-anchor="middle" font-weight="800">回復薬</text><circle cx="592" cy="210" r="12" fill="#bfeaa0" stroke="#2f4126" stroke-width="3"/><text x="592" y="216" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">8</text><rect x="742" y="211" width="69" height="35" rx="11" fill="#452e25" stroke="#ffbc95"/><text x="776.5" y="234.5" font-size="18" fill="#ffbc95" text-anchor="middle" font-weight="800">斬撃</text><circle cx="740" cy="210" r="12" fill="#ffbc95" stroke="#452e25" stroke-width="3"/><text x="740" y="216" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">5</text><rect x="654" y="258" width="72" height="34" rx="11" fill="#203e36" stroke="#b8ebda"/><text x="690.0" y="281.0" font-size="18" fill="#b8ebda" text-anchor="middle" font-weight="800">回避</text><circle cx="652" cy="257" r="12" fill="#b8ebda" stroke="#203e36" stroke-width="3"/><text x="652" y="263" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">6</text><rect x="742" y="258" width="69" height="34" rx="11" fill="#332f28" stroke="#e0ccae"/><text x="776.5" y="281.0" font-size="18" fill="#e0ccae" text-anchor="middle" font-weight="800">固有技</text><rect x="667" y="211" width="69" height="35" rx="11" fill="#26394a" stroke="#a9d5fa"/><text x="701.5" y="234.5" font-size="18" fill="#a9d5fa" text-anchor="middle" font-weight="800">ガード</text><circle cx="665" cy="210" r="12" fill="#a9d5fa" stroke="#26394a" stroke-width="3"/><text x="665" y="216" font-size="17" fill="#15211c" text-anchor="middle" font-weight="900">7</text><rect x="674" y="165" width="68" height="33" rx="11" fill="#332f28" stroke="#e0ccae"/><text x="708.0" y="187.5" font-size="18" fill="#e0ccae" text-anchor="middle" font-weight="800">固有技</text>
+<rect x="372" y="318" width="456" height="97" rx="12" fill="#292e21" stroke="#74684b"/>
+<text x="600" y="346" font-size="21" fill="#f5ce91" text-anchor="middle" font-weight="800">最初はこの流れで</text>
+<text x="600" y="377" font-size="24" fill="#fff0d1" text-anchor="middle" font-weight="800">敵の攻撃を避ける → 隙に攻撃</text>
+<text x="600" y="403" font-size="20" fill="#e0dcc7" text-anchor="middle" font-weight="500">固有技は「操作方法」で確認できる</text>
+</g></svg>
