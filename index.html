@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-Cp1RUaOm.js"></script>
+  <script type="module" crossorigin src="./assets/index-DGm6D9mf.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-ByeBh0u9.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-CUQ1BMPy.css">
-  <meta name="game-build" content="mxija5lk">
+  <link rel="stylesheet" crossorigin href="./assets/index-DYsupOsN.css">
+  <meta name="game-build" content="mxikda0h">
 </head>
 <body>
   <div id="game">
@@ -81,19 +81,13 @@
       <button type="button" id="potion" data-action="potion" data-control="potion" aria-label="回復薬 残り5回" aria-disabled="true"><span>回復薬</span><small>残り5</small></button>
       <button id="pause" data-control="pause" aria-label="一時停止"></button>
     </section>
-    <section id="movie-toolbar" aria-label="ムービー操作" hidden>
-      <button id="movie-close" type="button" aria-label="ムービー一覧に戻る"><span aria-hidden="true">×</span></button>
-      <div class="movie-playback-actions">
-        <button id="movie-toggle" type="button" aria-label="一時停止"><span aria-hidden="true"></span></button>
-        <button id="movie-restart" type="button" aria-label="最初から再生"><span aria-hidden="true">↻</span></button>
-      </div>
-      <progress id="movie-progress" aria-label="再生位置" value="0"></progress>
-    </section>
     <div id="shade"></div>
     <section id="monster-intro" aria-label="モンスター登場シーン" hidden>
       <h2 id="monster-intro-name">コウゴボン</h2>
       <button type="button" id="monster-intro-play-sound" hidden>音声つきで再生</button>
       <button type="button" id="monster-intro-skip">スキップ <span aria-hidden="true">››</span></button>
+      <button type="button" id="gallery-intro-close" hidden>一覧に戻る</button>
+      <p id="gallery-intro-status" role="status"></p>
     </section>
     <section id="premiere" aria-label="ムービー" hidden>
       <video id="premiere-video" playsinline preload="metadata"></video>
