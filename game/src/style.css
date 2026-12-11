@@ -43,7 +43,7 @@ body:not([data-screen="battle"]) { touch-action: pan-y; }
 #view, #shade, #hud, #menu { position: absolute; inset: 0; }
 #view { display: block; width: 100%; height: 100%; touch-action: none; }
 #shade { pointer-events: none; background: radial-gradient(ellipse at 55% 41%, transparent 42%, #15242157 100%); }
-body:not(:is([data-screen="battle"],[data-screen="layout"],[data-screen="movie"])) #shade { display:none; }
+body:not(:is([data-screen="battle"],[data-screen="layout"])) #shade { display:none; }
 #monster-intro {
   --intro-title: 0;
   --intro-dark: 1;
@@ -72,7 +72,7 @@ body:not(:is([data-screen="battle"],[data-screen="layout"],[data-screen="movie"]
   letter-spacing: -.06em;
   text-shadow: 0 0 .16em #f5dab5b3;
 }
-#monster-intro-skip, #premiere-close {
+#monster-intro-skip, #premiere-close, #gallery-intro-close {
   position: absolute; z-index: 1;
   inset-inline-end: var(--right); inset-block-start: max(var(--top), 7.5dvmin);
   min-height: 44px; padding: 0 13px; font-size: 13px; font-weight: 600;
@@ -788,27 +788,12 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .movie-card strong { font-size:clamp(.75rem,3dvmin,1rem); }
 .movie-card small { color:#fae0a8; font-variant-numeric:tabular-nums; margin-top:3px; }
 .movie-note { color:#dbd6b9; }
-#movie-toolbar {
-  position:absolute; z-index:9; inset:var(--top) var(--right) var(--bottom) var(--left);
-  pointer-events:none;
+#monster-intro[data-gallery] #monster-intro-name { display:none; }
+#gallery-intro-status {
+  position:absolute; z-index:1; top:50%; left:50%; transform:translate(-50%,-50%);
+  width:min(82%,38rem); margin:0; text-align:center; color:#f8ebd0;
 }
-#movie-toolbar button {
-  display:grid; place-items:center; pointer-events:auto; width:37px; height:37px;
-  background:#172621dc; color:#ffeccd; border:1px solid #d7bf92; border-radius:6px;
-  font-size:1.32rem; text-shadow:none;
-}
-#movie-close { position:absolute; right:3px; top:3px; }
-.movie-playback-actions { position:absolute; display:flex; gap:6px; bottom:10px; left:50%; transform:translateX(-50%); }
-#movie-toggle span { display:block; width:12px; height:13px; border-left:3px solid; border-right:3px solid; }
-#movie-toggle[data-paused="true"] span { border:0; background:currentColor; clip-path:polygon(0 0,100% 50%,0 100%); }
-#movie-progress { position:absolute; left:28%; bottom:3px; width:44%; height:3px; accent-color:#f1ce8b; }
-body[data-screen="movie"] :is(#key-hint,#pause) { display:none !important; }
-body[data-screen="movie"] #touch [data-action][data-movie-held] {
-  background:#9c6843e8; border-color:#fff0a9; box-shadow:0 0 0 2px #ffe3aa97,0 0 12px #ffd6796b;
-}
-body[data-screen="movie"] #stick i {
-  transform:translate(var(--movie-stick-x,0%),var(--movie-stick-y,0%)) !important;
-}
+#gallery-intro-status:empty { display:none; }
 #curse-hud:not([hidden]){display:flex;width:min(100%,205px);padding:2px 5px;border-radius:3px;background:#241c36c9;align-items:center;gap:.4em;font-size:clamp(9px,1.45dvmax,13px);color:#efdaff;white-space:nowrap}
 #curse-fill{flex:1;height:5px}#curse-fill i{background:#c878ff}#curse-hud.danger #curse-marks{color:#ff937b}
 .curse-hud-active .battle-alerts{top:calc(var(--top) + 70px)}

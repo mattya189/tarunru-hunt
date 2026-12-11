@@ -7,8 +7,7 @@ import { FrameMeter } from './frame-meter'
 import { PremierePlayer, premiereForBoss, publicPremieres } from './movies/premiere'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
 import { galdhandVoice, galdhandVoiceCues } from './galdhand/voice'
-import { huntMovies } from './movies/catalog'
-import { loadMovie, type MovieReplay } from './movies/replay'
+import { publicMonsterGallery, type MonsterGalleryEntry } from './movies/monster-gallery'
 import { DosPouBattle } from './dos-pou/battle'
 import { DarkFlareBattle, DarkFlareBoss, SummonedPouBattle } from './dark-flare/battle'
 import { createDarkFlareSummons, darkFlare, isDarkFlare, rollDarkFlareExtra } from './dark-flare/config'
@@ -205,11 +204,13 @@ const introLoaders = new Map([
 ])
 const introCache = new Map<string,Promise<MonsterIntro | undefined>>()
 const encounteredThisSession = new Set<string>()
-let activeMovie:MovieReplay|undefined
-const movieToggle=document.querySelector<HTMLButtonElement>('#movie-toggle')!
-const movieProgress=document.querySelector<HTMLProgressElement>('#movie-progress')!
-const movieStick=document.querySelector<HTMLElement>('#stick')!
-const movieButtons=document.querySelectorAll<HTMLElement>('#touch [data-action]')
+type GalleryPlayback = {
+  field:Arena; controller:AbortController; returnToList:()=>void
+  ready?: {scene:Scene; monster:MonsterModel; shot:MonsterIntro; time:number}
+}
+let galleryPlayback:GalleryPlayback|undefined
+const galleryClose=document.querySelector<HTMLButtonElement>('#gallery-intro-close')!
+const galleryStatus=document.querySelector<HTMLElement>('#gallery-intro-status')!
 let activeIntro: { shot: MonsterIntro; finish: () => void; soundtrack?: IntroSoundtrack; time: number } | undefined
 let renderer: WebGLRenderer
 let scene: Scene
@@ -337,7 +338,7 @@ function mountSniperTrial() {
 }
 function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>[0]) {
   frameMeter?.reset()
-  if(next===null || next==='movie') audio.resume()
+  if(next===null) audio.resume()
   else {
     audio.pauseMusic()
     const keepVoice=next==='paused'||next==='settings'||next==='layout'||next==='joystick'||next==='control-menu'
@@ -399,7 +400,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   if (next==='joystick') {
     joystickEditor.open(document.querySelector('#panel')!,maxTargetSlots)
   }
-  if(next===null || next==='movie') targeting.render(battle)
+  if(next===null) targeting.render(battle)
   playStartCue()
   if(next==='victory') audio.play('quest-clear')
   if(next==='failure') audio.play('quest-failed')
@@ -1062,106 +1063,112 @@ function prepareGalleryMovie(event:Event) {
 document.addEventListener('pointerdown',prepareGalleryMovie)
 document.addEventListener('focusin',prepareGalleryMovie)
 
+const moviePanel=document.querySelector<HTMLElement>('#panel')!
+
+function closeGalleryIntro(returnToList=true) {
+  const session=galleryPlayback
+  if(!session)return
+  galleryPlayback=undefined
+  session.controller.abort()
+  if(session.ready) {
+    releaseRenderTrees([session.ready.monster.root,session.ready.shot.root])
+    session.field.dispose()
+    renderer.renderLists.dispose()
+  }
+  introOverlay.hidden=true
+  introOverlay.removeAttribute('data-gallery')
+  introOverlay.setAttribute('aria-label','モンスター登場シーン')
+  galleryClose.hidden=true
+  galleryStatus.textContent=''
+  introSkip.hidden=false
+  if(returnToList) session.returnToList()
+}
+
+async function watchGalleryIntro(entry:MonsterGalleryEntry,returnToList:()=>void) {
+  const field=new Arena(fieldFor(entry.monster.fieldId))
+  const session:GalleryPlayback={field,controller:new AbortController(),returnToList}
+  galleryPlayback=session
+  audio.unlock()
+  switchTo('intro')
+  introOverlay.dataset.gallery=''
+  introOverlay.dataset.monster=entry.monster.id
+  introOverlay.setAttribute('aria-label',entry.title)
+  introOverlay.style.setProperty('--intro-dark','1')
+  introOverlay.style.setProperty('--intro-title','0')
+  introPlaySound.hidden=true
+  introSkip.hidden=true
+  galleryClose.hidden=false
+  galleryStatus.textContent='登場ムービーを準備中…'
+  introOverlay.hidden=false
+  galleryClose.focus({preventScroll:true})
+
+  const authored=introLoaders.get(entry.monster.id)
+  const [modelResult,shotResult,fieldResult]=await Promise.allSettled([
+    MonsterModel.load(entry.monster),
+    authored?.(),
+    field.prepare(session.controller.signal),
+  ])
+  const monster=modelResult.status==='fulfilled'?modelResult.value:undefined
+  let shot=shotResult.status==='fulfilled'?shotResult.value:undefined
+  let installed=false
+  try {
+    if(galleryPlayback!==session)return
+    if(!monster||shotResult.status==='rejected'||fieldResult.status==='rejected') throw new Error('登場シーンの素材を読み込めなかった。')
+    if(!shot) {
+      if(!entry.profile)throw new Error('登場シーンの設定が見つからない。')
+      const {GalleryShot}=await import('./movies/gallery-shot')
+      if(galleryPlayback!==session)return
+      shot=new GalleryShot(entry.profile,monster)
+    }
+    const galleryScene=new Scene()
+    field.activate(galleryScene)
+    const {shadowSize}=renderQuality[quality]
+    if(shadowSize)field.sun.shadow.mapSize.set(shadowSize,shadowSize)
+    else monster.setMinimumDetail(true)
+    monster.groundHeight=field.height
+    galleryScene.add(monster.root,shot.root)
+    shot.reset()
+    session.ready={scene:galleryScene,monster,shot,time:0}
+    installed=true
+    resize()
+    galleryStatus.textContent=''
+    latest=performance.now()
+  } catch(error) {
+    if(galleryPlayback===session) {
+      console.warn('登場ムービーを再生できなかった',error)
+      galleryStatus.textContent='登場ムービーを読み込めなかった。一覧に戻って、もう一度試して。'
+    }
+  } finally {
+    if(!installed) {
+      releaseRenderTrees([...(monster?[monster.root]:[]),...(shot?[shot.root]:[])])
+      field.dispose()
+    }
+  }
+}
+
+galleryClose.addEventListener('click',()=>closeGalleryIntro())
+document.addEventListener('keydown',event=>{
+  if(event.key==='Escape'&&galleryPlayback){event.preventDefault();closeGalleryIntro()}
+})
+
 async function watchMovie(id:string) {
   if(screen!=='movies') return
   const premiere=publicPremieres().find(entry=>entry.id===id)
-  if(premiere){
+  const entry=publicMonsterGallery().find(entry=>entry.id===id)
+  if(!premiere&&!entry)return
+  const scrollTop=moviePanel.scrollTop
+  const returnToList=()=>{
+    if(screen!=='intro')return
+    switchTo('movies')
+    moviePanel.scrollTop=scrollTop
+    moviePanel.querySelector<HTMLButtonElement>(`[data-movie="${CSS.escape(id)}"]`)?.focus({preventScroll:true})
+  }
+  if(premiere) {
     switchTo('intro')
     await premierePlayer.show(premiere,true,audio.volume('sfx'))
-    if((screen as Screen|null)==='intro') switchTo('movies')
-    return
-  }
-  const movie=huntMovies.find(entry=>entry.id===id)
-  if(!movie) return
-  sequential=undefined;syncRelayProgress()
-  switchTo('loading')
-  audio.limitQuestVoices()
-  audio.start(battleTrack(summitTrio))
-  try {
-    const field=arenaFor(summitTrio.fieldId)
-    const ready=field.prepare()
-    const [replay,next,reaper,meganesama]=await Promise.all([
-      loadMovie(movie),loadBattle(summitTrio,field,ready),
-      movie.hunter==='reaper'?(reaperModel??ReaperModel.load()):undefined,
-      movie.hunter==='mimic'?loadMeganesama():undefined,
-      hunter.equipSkin(undefined).catch(()=>undefined),
-      audio.ready(), audio.prepareAmbiance(field.data.ambiance),
-    ])
-    if(!isLoading()) return
-    if(reaper) reaperModel=reaper
-    if(battle!==next) {
-      battle.reset()
-      battle.selectHunter()
-      scene.remove(...battle.sceneModels.map(model=>model.root))
-      battle=next
-      scene.add(...battle.sceneModels.map(model=>model.root))
-    }
-    battle.selectHunter(undefined,reaper,false,meganesama)
-    updateArena()
-    trimHuntCache()
-    battle.reset(); camera.reset(battle)
-    activeMovie=replay
-    if(testMode) Object.assign(window,{huntMovieTest:{battle,camera,fx,replay,present:presentMovie,
-      freeze(){ replay.paused=true },
-    }})
-    switchTo('movie')
-    presentMovie()
-  } catch(error) { fail(error) }
+    returnToList()
+  } else if(entry) await watchGalleryIntro(entry,returnToList)
 }
-
-function presentMovie() {
-  const movie=activeMovie
-  if(!movie) return
-  movieToggle.dataset.paused=String(movie.paused||movie.ended)
-  movieToggle.setAttribute('aria-label',movie.ended?'最初から再生':movie.paused?'再生':'一時停止')
-  movieProgress.max=movie.movie.ticks
-  movieProgress.value=Math.min(movie.tick,movie.movie.ticks)
-  movieStick.style.setProperty('--movie-stick-x',movie.axisX*100+'%')
-  movieStick.style.setProperty('--movie-stick-y',movie.axisY*100+'%')
-  for(const button of movieButtons) button.toggleAttribute('data-movie-held',movie.lit(button.dataset.action??''))
-  if(!battle.outcome) targeting.render(battle)
-  ui.status(battle,battle.lock)
-}
-
-function restartMovie() {
-  if(!activeMovie || screen!=='movie') return
-  audio.stopEffects()
-  activeMovie.reset()
-  battle.reset(); camera.reset(battle)
-  accumulator=0
-  targeting.clear()
-  presentMovie()
-  dirty=true
-  audio.resume()
-}
-
-function leaveMovie() {
-  activeMovie=undefined
-  battle.reset(); battle.selectHunter()
-  scene.remove(...battle.sceneModels.map(model=>model.root))
-  battle=titleBattle
-  battle.reset()
-  scene.add(...battle.sceneModels.map(model=>model.root))
-  updateArena()
-  trimHuntCache()
-  for(const button of movieButtons) button.removeAttribute('data-movie-held')
-  void audio.prepareAmbiance()
-  switchTo('movies')
-}
-
-function toggleMovie() {
-  if(!activeMovie || screen!=='movie') return
-  if(activeMovie.ended) { restartMovie(); return }
-  activeMovie.paused=!activeMovie.paused
-  accumulator=0
-  if(activeMovie.paused) { audio.pauseMusic(); audio.stopEffects() }
-  else audio.resume()
-  presentMovie()
-  dirty=true
-}
-document.querySelector('#movie-close')!.addEventListener('click',()=>command('movie-exit'))
-document.querySelector('#movie-toggle')!.addEventListener('click',toggleMovie)
-document.querySelector('#movie-restart')!.addEventListener('click',restartMovie)
 
 function leaveExtra() {
   if(extraHunt && guildQuest) {
@@ -1179,9 +1186,6 @@ function command(action: Command) {
   switch(action) {
     case 'movies':
       if(screen==='title') switchTo('movies')
-      break
-    case 'movie-exit':
-      if(screen==='movie') leaveMovie()
       break
     case 'title':
       leaveExtra()
@@ -1319,6 +1323,8 @@ function resize() {
     activeIntro.shot.camera.aspect=w/h
     activeIntro.shot.camera.updateProjectionMatrix()
   }
+  const galleryCamera=galleryPlayback?.ready?.shot.camera
+  if(galleryCamera) { galleryCamera.aspect=w/h;galleryCamera.updateProjectionMatrix() }
   bloom?.resize(w,h)
   if (screen==='layout') showBattlePreview()
 }
@@ -1359,6 +1365,22 @@ function frame(now: number) {
   const elapsed=Math.max(0,(now-latest)/1000); latest=now
   const dt=Math.min(.07,elapsed)
 
+  if(galleryPlayback) {
+    const {ready,field}=galleryPlayback
+    if(!ready || document.hidden)return
+    const amount=Math.min(.18,elapsed)
+    ready.time+=amount
+    if(ready.shot.advance(amount,field,ready.monster,audio,introOverlay) || ready.time>20) {
+      closeGalleryIntro()
+      return
+    }
+    field.updateScenery(dt,renderQuality[quality].sceneryHz)
+    renderer.toneMappingExposure=1.17
+    updateShadows(now,ready.time===amount)
+    renderer.render(ready.scene,ready.shot.camera)
+    return
+  }
+
   if (activeIntro) {
     if(document.hidden) return
     const {shot,finish,soundtrack}=activeIntro
@@ -1378,8 +1400,7 @@ function frame(now: number) {
     return
   }
   if(input.take('pause') && battle) {
-    if(screen==='movie') toggleMovie()
-    else if(screen==='basic-controls') command('basic-controls-back')
+    if(screen==='basic-controls') command('basic-controls-back')
     else if(!battle.outcome && screen===null) switchTo('paused')
     else if(screen==='paused') switchTo(null)
   }
@@ -1454,18 +1475,6 @@ function frame(now: number) {
       && (battle.outcome!=='victory' || !rankingRequest) && !audio.hasUnfinishedMonsterVoice()) {
       switchTo(battle.outcome)
     }
-  } else if(screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended && !document.hidden) {
-    audio.setListener(battle.p,camera.yaw)
-    accumulator+=dt
-    try {
-      while(accumulator>=step && !activeMovie.ended) {
-        accumulator-=step
-        activeMovie.advance(battle,camera,fx)
-      }
-    } catch(error) { fail(error); return }
-    uiTimer+=dt
-    if(uiTimer>=.05||activeMovie.ended) { presentMovie(); uiTimer=0 }
-    if(activeMovie.ended) audio.pauseMusic()
   } else if(screen==='skins'&&dirty) {
     hunter.pose('idle',0,0,0,0)
     camera.previewHunter(battle.p)
@@ -1475,7 +1484,7 @@ function frame(now: number) {
     camera.update(dt,battle,0,0,false,titleTime+.01)
   }
   if(battle instanceof KouperBattle || battle instanceof DuoBattle || battle instanceof EmperorTemplePaperBattle) battle.frame(dt,screen===null && !battle.outcome)
-  const moving=screen===null||screen==='movie'&&!!activeMovie&&!activeMovie.paused&&!document.hidden||screen==='title'||screen==='help'&&helpFrom==='title'
+  const moving=screen===null||screen==='title'||screen==='help'&&helpFrom==='title'
   if (dirty||moving) {
     if (moving) arena.updateScenery(dt,renderQuality[quality].sceneryHz)
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
@@ -1509,7 +1518,7 @@ function fail(error: unknown) {
   console.error(error)
   activeIntro?.finish()
   premierePlayer.finish()
-  activeMovie=undefined
+  closeGalleryIntro(false)
   audio.pauseMusic(); audio.stopEffects()
   screen='error'; input.clear(); input.enabled=false
   targeting.clear(); controlsLayout.close(); joystickEditor.close()
@@ -1601,8 +1610,7 @@ async function init() {
       if(document.hidden) { premierePlayer.suspend(); audio.pauseMusic(); audio.stopEffects(...fullMonsterVoices) }
       else {
         premierePlayer.resume()
-        if(screen===null && !battle.outcome ||
-            screen==='movie' && activeMovie && !activeMovie.paused && !activeMovie.ended) audio.resume()
+        if(screen===null && !battle.outcome) audio.resume()
         else if(screen===null||screen==='victory'||screen==='failure')audio.resumeEffects()
         void checkForAppUpdate(atTitle)
       }

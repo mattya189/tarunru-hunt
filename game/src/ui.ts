@@ -2,7 +2,7 @@ import { shotMoves } from './prankster/combat'
 import { arts, tamaSlots, type TamaButton } from './naganotama/combat'
 import { publicPremieres } from './movies/premiere'
 import { moves as tachiMoves, moonRoute, flightRoute, tachiDodgeGrace, tachiFollowupGrace } from './tachi/combat'
-import { huntMovies } from './movies/catalog'
+import { publicMonsterGallery } from './movies/monster-gallery'
 import { routeCast, routeLeap, spec } from './mimic/techniques'
 import { mimicMaxPoints } from './mimic/combat'
 import { megane } from './mimic/meganesama'
@@ -30,8 +30,8 @@ import { monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveS
 import { mountRankingScreen, type RankingBoard } from './ranking-screen'
 
 const select = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T
-export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'basic-controls' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie'
-export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'basic-controls' | 'basic-controls-back' | 'basic-controls-deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies' | 'movie-exit'
+export type Screen = 'quest-menu' | 'stories' | 'events' | 'onslaughts' | 'guild' | 'loading' | 'intro' | 'title' | 'skins' | 'hunters' | 'quest' | 'quest-guide' | 'basic-controls' | 'paused' | 'settings' | 'help' | 'victory' | 'failure' | 'error' | 'rankings' | 'boss-rankings' | 'control-menu' | 'layout' | 'joystick' | 'movies'
+export type Command = 'extra-accept' | 'extra-decline' | 'quest-menu' | 'normal-entry' | 'story-prev' | 'story-next' | 'guild' | 'hunter-back' | 'start' | 'deploy' | 'basic-controls' | 'basic-controls-back' | 'basic-controls-deploy' | 'resume' | 'title' | 'settings' | 'help' | 'back' | 'retry' | 'refresh' | 'event' | 'onslaught' | 'skins' | 'quest' | 'quest-guide' | 'rankings' | 'boss-rankings' | 'ranking-back' | 'control-menu' | 'layout' | 'joystick' | 'movies'
 import { qualityLabels, type Quality } from './quality'
 export type { Quality } from './quality'
 export type ClearResult = { time: number; previousBest?: number }
@@ -194,25 +194,22 @@ export class Interface {
     this.closeRanking?.()
     this.closeRanking=undefined
     this.current=screen
-    this.menu.hidden=!screen || screen==='layout' || screen==='intro' || screen==='movie'
+    this.menu.hidden=!screen || screen==='layout' || screen==='intro'
     this.menu.dataset.screen=screen??''
     document.body.dataset.screen=screen??'battle'
-    const watching=screen==='movie'
-    select('movie-toolbar').hidden=!watching
-    this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout' && !watching
+    this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout'
     this.hud.inert=screen==='layout'
-    this.touch.hidden=!!screen && screen!=='layout' && !watching
-    this.touch.inert=watching
-    this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout' && !watching)
-    const flare=!!battle?.flare && (!screen || screen==='paused' || watching)
-    const reaper=!!battle?.reaper && (!screen || screen==='paused' || watching)
-    const mimic=!!battle?.mimic && (!screen || screen==='paused' || watching)
-    const prankster=!!battle?.prankster && (!screen || screen==='paused' || watching)
-    const sniper=!!battle?.sniper && (!screen || screen==='paused' || watching)
-    const tachi=!!battle?.tachi && (!screen || screen==='paused' || watching)
+    this.touch.hidden=!!screen && screen!=='layout'
+    this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout')
+    const flare=!!battle?.flare && (!screen || screen==='paused')
+    const reaper=!!battle?.reaper && (!screen || screen==='paused')
+    const mimic=!!battle?.mimic && (!screen || screen==='paused')
+    const prankster=!!battle?.prankster && (!screen || screen==='paused')
+    const sniper=!!battle?.sniper && (!screen || screen==='paused')
+    const tachi=!!battle?.tachi && (!screen || screen==='paused')
     this.flareStatus.classList.toggle('tachi-status',tachi)
     this.specialButton.classList.remove('tachi-ready')
-    const tama=!!battle?.naganotama && (!screen || screen==='paused' || watching)
+    const tama=!!battle?.naganotama && (!screen || screen==='paused')
     this.flareStatus.hidden=!flare && !reaper && !mimic && !sniper && !tama && !tachi
     this.flareStatus.classList.toggle('tama-status',tama)
     const tamaLayout=screen==='layout'
@@ -304,7 +301,7 @@ export class Interface {
       this.counterButton.firstChild!.textContent='技3'
       this.attackButton.textContent='通常攻撃'
     }
-    if (!screen || screen==='layout' || screen==='intro' || watching) return
+    if (!screen || screen==='layout' || screen==='intro') return
     if(screen==='basic-controls') {
       mountFirstQuestControls(this.panel,this.coarse,!!state.basicControlsBeforeDeparture)
       return
@@ -342,24 +339,20 @@ export class Interface {
       <div class="title-heading"><div class="eyebrow">3D モンスター討伐</div><h1>メガネ<em>ハント</em></h1></div>
       <div class="menu-actions title-actions">${button('quest-menu','クエスト',true)}${button('skins','ハンタースキン')}${button('rankings','世界ランキング')}${button('help','操作方法')}${button('control-menu','操作配置')}${button('settings','オプション')}${button('movies','ムービー')}</div>`
     if (screen==='movies') {
-      const cards=(intro:boolean)=>publicPremieres().filter(movie=>!!movie.bossIds===intro).map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
-          <img src="${import.meta.env.BASE_URL}icons/${movie.icon}.webp" alt="">
-          <span><strong>${movie.title}</strong><small>${movie.note}</small></span>
-        </button>`).join('')
+      const videos=publicPremieres()
+      const card=(movie:{id:string;title:string;icon:string},note:string)=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
+          <img src="${import.meta.env.BASE_URL}icons/${movie.icon}.webp" loading="lazy" alt="">
+          <span><strong>${movie.title}</strong><small>${note}</small></span>
+        </button>`
       this.panel.innerHTML=`
-      <header class="movies-heading"><div><h2>ムービー</h2><p>登場ムービーと討伐リプレイ</p></div>${button('title','戻る')}</header>
+      <header class="movies-heading"><div><h2>ムービー</h2><p>モンスターの登場シーンと地球侵略編の討伐映像</p></div>${button('title','戻る')}</header>
       <p class="movie-note">登場ムービー</p>
-      <div class="movie-list" aria-label="登場ムービー">${cards(true)}</div>
-      <p class="movie-note">地球侵略編の討伐ムービー</p>
-      <div class="movie-list" aria-label="戦闘デモ">${cards(false)}</div>
-      <p class="movie-note">絶望襲来「神頂に集う三つの災厄」</p>
-      <div class="movie-list" aria-label="討伐ムービー">
-        ${huntMovies.map(movie=>`<button type="button" class="secondary movie-card" data-movie="${movie.id}">
-          <img src="${import.meta.env.BASE_URL}hunters/${movie.hunter}.webp" alt="">
-          <span><strong>${movie.name} · ${movie.style}</strong><small>${rankingTime(Math.floor(movie.ticks*1000/60))}</small></span>
-        </button>`).join('')}
+      <div class="movie-list" aria-label="登場ムービー">
+        ${videos.filter(movie=>movie.bossIds).map(movie=>card(movie,movie.note)).join('')}
+        ${publicMonsterGallery().map(movie=>card(movie,'登場ムービー · 3D演出')).join('')}
       </div>
-      <small class="movie-note">自動操作で収録したクリア重視の実戦リプレイ。</small>`
+      <p class="movie-note">地球侵略編の討伐ムービー</p>
+      <div class="movie-list" aria-label="戦闘デモ">${videos.filter(movie=>!movie.bossIds).map(movie=>card(movie,movie.note)).join('')}</div>`
     }
     if (screen==='quest-menu') this.panel.innerHTML=`
       <h2>クエスト</h2>
@@ -696,7 +689,7 @@ export class Interface {
     details.append(form)
   }
   status(b: Battle, lock: boolean) {
-    if (this.current && this.current!=='paused' && this.current!=='layout' && this.current!=='movie') return
+    if (this.current && this.current!=='paused' && this.current!=='layout') return
     this.gauge(this.hp,b.hp,b.weapon.hp)
     this.gauge(this.stamina,Math.floor(b.stamina),b.weapon.stamina)
     const drinking=this.current!=='layout' && b.drinking
