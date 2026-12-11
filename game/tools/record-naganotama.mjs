@@ -42,8 +42,7 @@ try {
   await click('[data-boss='+target+']')
   await click('[data-cmd=start]')
   await click('[data-hunter=naganotama]')
-  const brokenIcon=await page.locator('[data-hunter=naganotama] img').evaluate(img=>!img.complete||img.naturalWidth===0)
-  if(brokenIcon) await page.locator('[data-hunter=naganotama] img').evaluate(img=>img.decode())
+  await page.locator('[data-hunter=naganotama] canvas[data-model-state=ready]').waitFor()
   await click('[data-cmd=deploy]')
   if(target==='ganmel') await click('#monster-intro-skip')
   await page.waitForFunction(()=>document.body.dataset.screen==='battle' && window.huntTest?.battle.naganotama,{},{timeout:30000})
@@ -88,7 +87,7 @@ try {
     window.captureFrame=()=>{
       window.testCapture.advance(1000/fps)
       const clock=b.elapsed.toFixed(2)
-      slate.textContent=b.outcome==='victory'?`討伐完了 · ${clock} 秒`:`長野玉 試作 · 自動操作テスト　|　${clock} 秒`
+      slate.textContent=b.outcome==='victory'?`討伐完了 · ${clock} 秒`:`玉 試作 · 自動操作テスト　|　${clock} 秒`
       return {elapsed:b.elapsed,outcome:b.outcome,after:b.outcomeTime,hp:b.hp,damage,events,steps:bot.telemetry.steps}
     }
     return {monster:b.monster.data.name,model:b.monster.data.id}

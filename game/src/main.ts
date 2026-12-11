@@ -1451,7 +1451,7 @@ function frame(now: number) {
         guildRank=guildProgress.rank>rank?guildProgress.rank:guildQuest.rank
         guildResult=guildProgress.rank>rank?`マッチランク ${guildProgress.rank} に昇格`:'クエストクリア'
         const after=storyProgress(guildStory,guildProgress)
-        for(const [id,label] of [['prankster','スケベなガキ'],['mimic','ミミック'],['sniper','スナイパー'],['naganotama','長野玉']] as const) {
+        for(const [id,label] of [['prankster','スケベなガキ'],['mimic','ミミック'],['sniper','スナイパー'],['naganotama','玉']] as const) {
           if(hunterUnlockHint(id,before) && !hunterUnlockHint(id,after)) guildResult+=` · ${label}解放`
         }
       }
