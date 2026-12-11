@@ -4,7 +4,10 @@ import { FIELD_ANOMALY_RULES as rules } from '../src/investigation/data/anomalie
 import { FIELD_COMMON_ANOMALIES as common } from '../src/investigation/data/anomalies/field-common/definitions.ts'
 import { FIELD_SPECIFIC_ANOMALIES as specific } from '../src/investigation/data/anomalies/field-specific/definitions.ts'
 import { FIELD_ANOMALY_PROFILES as fields } from '../src/investigation/data/fields/field-anomaly-profiles.ts'
-import { fieldFor } from '../src/fields.ts'
+import {createServer} from 'vite'
+
+const server=await createServer({server:{middlewareMode:true},logLevel:'error'})
+const {fieldFor}=await server.ssrLoadModule('/src/fields.ts').finally(()=>server.close())
 
 const all = [...common, ...specific]
 const sum = (array, fn) => array.reduce((total, entry) => total + Number(fn(entry)), 0)

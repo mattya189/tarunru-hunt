@@ -9,7 +9,7 @@ await server.listen()
 let browser
 try{
  const {chromium}=await import(process.env.HUNT_PLAYWRIGHT??'playwright')
- browser=await chromium.launch({executablePath:process.env.HUNT_CHROMIUM,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+ browser=await chromium.launch({executablePath:process.env.HUNT_CHROMIUM,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info']})
  const results={}
  for(const full of [false,true]){
    const context=await browser.newContext({viewport:{width:760,height:350},isMobile:true,hasTouch:true})
@@ -17,10 +17,10 @@ try{
    const errors=[],requests=[]
    page.on('pageerror',e=>errors.push(e.message))
    page.on('request',r=>{if(r.url().includes('moss_knight'))requests.push(new URL(r.url()).pathname)})
-   await page.addInitScript(()=>{
+   await page.addInitScript(quality=>{
      localStorage.setItem('megane-hunt-event-clears',JSON.stringify(['cactus-revenge']))
-     localStorage.setItem('shiosai-quality','minimum')
-   })
+     localStorage.setItem('shiosai-quality',quality)
+   },process.env.HUNT_SKIN_BATTLE?'high':'minimum')
    await page.goto(server.resolvedUrls.local[0]+'?test'+(full?'&full-asset':''))
    await page.locator('[data-cmd="skins"]').tap()
    const skin=page.locator('[data-skin="moss_knight"]'),standard=page.locator('[data-skin="default"]')
@@ -54,7 +54,29 @@ try{
    }
    assert.equal(requests.length,counts,'Switching back reuses the already loaded model.')
    assert.deepEqual(errors,[])
-   results[full?'original':'light']={...before,firstMs,warm,requests}
+   const measurement={...before,firstMs,warm,requests:[...requests]}
+   if(process.env.HUNT_SKIN_BATTLE){
+     const start=await page.evaluate(()=>performance.now())
+     await page.evaluate(()=>huntTestStart('greatsword'))
+     await page.waitForFunction(()=>document.body.dataset.screen==='battle')
+     const deployMs=await page.evaluate(()=>performance.now())-start
+     const cdp=await context.newCDPSession(page)
+     await cdp.send('HeapProfiler.collectGarbage')
+     measurement.battle=await page.evaluate(async deployMs=>{
+       const {battle,renderer}=huntTest,samples=[]
+       if(!battle.hunter.costume)throw Error('Costume missing in battle')
+       let last=await new Promise(requestAnimationFrame)
+       for(let i=0;i<40;i++){
+         const next=await new Promise(requestAnimationFrame)
+         samples.push(next-last);last=next
+       }
+       const frameMs=samples.reduce((a,b)=>a+b)/samples.length
+       return {quality:'high',deployMs,frameMs,p95FrameMs:samples.sort((a,b)=>a-b)[37],fps:1000/frameMs,
+         heapBytes:performance.memory.usedJSHeapSize,gpu:{...renderer.info.memory},drawCalls:renderer.info.render.calls,
+         triangles:renderer.info.render.triangles}
+     },deployMs)
+   }
+   results[full?'original':'light']=measurement
    await context.close()
  }
  assert.equal(results.light.requests.length,1)

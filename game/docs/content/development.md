@@ -25,6 +25,14 @@ npm run build
 `prebuild` が既存索引の再現性、ID、ゲーム上の参照、負のダメージ・クールタイム、スキンの定義を検査する。ブラウザ検証は Playwright と Chromium を使う。任意のインストール先は `HUNT_PLAYWRIGHT` と `HUNT_CHROMIUM` で指定できる。
 
 ```sh
+npm run verify:expansion -- /path/to/baseline/game
+
+# 個別に確認する場合
+node tools/check-asset-origin.mjs
+node tools/check-field-ability-scale.mjs
+HUNT_SKIN_BATTLE=1 node tools/check-light-skin.mjs
+node tools/check-story-relays.mjs
+node tools/check-cosmetic-combat.mjs
 node tools/check-content-templates.mjs
 node tools/check-save-and-skins.mjs
 node tools/check-investigation-sequential.mjs
@@ -80,3 +88,5 @@ out=$(mktemp -d /tmp/megane-scale-XXXXXX)
 node tools/scale-build.mjs "$out" 100000 0 0
 python tools/scale-browser.py "$out" 100000 0
 ```
+
+指定の12段階を一括で再計測する場合は、Python の Playwright も導入して `python tools/scale-matrix.py /tmp/megane-results` を実行する。全件所持時の保存量は `node tools/check-skin-save-scale.mjs` で別途測定できる。

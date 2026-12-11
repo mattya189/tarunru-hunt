@@ -9,6 +9,7 @@
     "preview": "vite preview",
     "inspect": "node tools/inspect-model.mjs",
     "validate:content": "node tools/export-catalog.mjs && node tools/validate-content.mjs && node tools/check-content-runtime.mjs",
+    "verify:expansion": "node tools/verify-expansion.mjs",
     "prebuild": "npm run validate:content"
   },
   "dependencies": {
