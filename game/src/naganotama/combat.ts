@@ -1,5 +1,5 @@
 import { greatsword } from '../config'
-export const naganotamaWeapon={...greatsword,name:'長野玉'}
+export const naganotamaWeapon={...greatsword,name:'玉'}
 export const naganotama={
   hold:.70, duration:5, radius:6, finalRadius:2, blastRadius:4, warning:1,
   tick:.50, poisonDamage:36, blastDamage:142, cooldown:11, fatigue:1, fieldCost:22,

@@ -46,9 +46,9 @@ export class NaganotamaModel {
   private readonly rims:MeshStandardMaterial[]=[]
   private time=0
   budget=11
-  constructor() {
+  constructor(onTextureReady?:()=>void) {
     this.body.add(this.motes,this.core);this.core.visible=false
-    const texture=new TextureLoader().load(import.meta.env.BASE_URL+'hunters/naganotama.jpg')
+    const texture=new TextureLoader().load(import.meta.env.BASE_URL+'hunters/naganotama.jpg',onTextureReady)
     texture.colorSpace=SRGBColorSpace
     const geo=new SphereGeometry(1,56,40)
     const points=geo.attributes.position

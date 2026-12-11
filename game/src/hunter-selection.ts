@@ -34,7 +34,7 @@ const hunters = {
     controls:'「速射」で牽制。「見極めショット」は長押しして射撃、次はタップで装填。構え中は移動・ガード・回避不可。3秒で最大。「仕切り直し」は溜め中の威力の半分（上限300）で撃って退避し、溜めを70ポイント消費。残りは徐々に減る。再使用15秒。「弱点解析」で狙った1体の命中率を上げる。速射後に解析を押すと観測弾、回避後は回避観測。',
   },
   naganotama: {
-    name:'長野玉', difficulty:'上級者向け',
+    name:'玉', difficulty:'上級者向け',
     trait:'縮む毒の輪を連れて敵を追い、最後に爆発を当てる。',
     controls:'「劇毒フィールド」長押し中は毒の輪が追従。離すとその場に固定。追従中は回避が1回だけ「毒噴きステップ」になり、爆発後は1秒間行動不可。「眼鏡光線」は長押しして離す。',
   },
@@ -75,7 +75,6 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
   const profile=hunters[hunter]
   const lock=hunterUnlockHint(hunter,progress)
   const skins=hunterSkins.filter(skin=>skin.hunterId===hunter)
-  const base=import.meta.env.BASE_URL+'hunters/'
   const currentSkin=equippedSkin??'default'
   const skinOption=(id:string,name:string,available:boolean,questId?:string|null)=>{
     const equipped=id===currentSkin
@@ -94,7 +93,10 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
           const locked=!!hunterUnlockHint(id,progress)
           const skin=hunterSkins.find(item=>item.hunterId===id && item.id===equippedSkin)
           return `<button class="hunter-card" data-hunter="${id}" aria-pressed="${id===hunter}" data-locked="${locked}">
-            <img src="${base+(skin?.id??id)}.${id==='naganotama'?'jpg':id==='sniper'?'svg':'webp'}" alt="" width="384" height="384" loading="lazy" decoding="async">
+            <div class="hunter-model" aria-hidden="true">
+              <canvas width="192" height="192" data-model-skin="${skin?.id??'default'}"></canvas>
+              <i>3D読込失敗</i>
+            </div>
             ${locked?'<small>未解放</small>':''}
             <span>${hunters[id].name}</span></button>`
         }).join('')}

@@ -23,6 +23,7 @@ import { UtsumaniaBattle } from './utsumania/battle'
 import { bestClearTime } from './clear-times'
 import { darkFlareWon, hunterSkins, skinReward, skinUnlocked } from './hunter-skins'
 import { hunterSelection } from './hunter-selection'
+import { HunterPreviews } from './hunter-previews'
 import { mountControlsGuide } from './controls-guide'
 import { mountFirstQuestControls } from './first-quest-controls'
 import { darkFlareExtraQuest, darkFlareOnslaughtQuest, difficultyInfo, isRankedQuest, onslaughtQuests, onslaughtUnlocked, quests, questIcons } from './quests'
@@ -36,7 +37,7 @@ import { qualityLabels, type Quality } from './quality'
 export type { Quality } from './quality'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={basicControlsBeforeDeparture?:boolean;guideHunter?:HunterId;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
-const hunterLabels: Record<HunterId,string> = {tachi:'太刀',greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
+const hunterLabels: Record<HunterId,string> = {tachi:'太刀',greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const clock = (seconds: number) => {
   seconds=Math.floor(seconds)
@@ -59,6 +60,7 @@ export class Interface {
   private readonly curseFill=document.getElementById('curse-fill')!
   private menu=select('menu')
   private panel=select('panel')
+  private readonly hunterPreviews=new HunterPreviews()
   private hud=select('hud')
   private touch=select('touch')
   private hp=select('hp')
@@ -189,6 +191,7 @@ export class Interface {
     const oldGuildList=this.current==='guild'?this.panel.querySelector<HTMLElement>('.guild-list'):null
     if(oldGuildList?.dataset.scrollKey) this.guildScroll.set(oldGuildList.dataset.scrollKey,oldGuildList.scrollTop)
     const refreshingHunters=this.current==='hunters' && screen==='hunters'
+    if(this.current==='hunters' && screen!=='hunters') this.hunterPreviews.close()
     this.closeControlsGuide?.()
     this.closeControlsGuide=undefined
     this.closeRanking?.()
@@ -450,7 +453,9 @@ export class Interface {
         hunter:preview,progress:storyProgress(state.guildStory,progress),questName:state.guildQuest?.title??selected.name,
         equippedSkin:state.equippedSkin,changingSkin:state.changingSkin,skinMessage:state.skinMessage,
       })
-      this.panel.querySelector('.hunter-roster')!.scrollTop=rosterScroll
+      const roster=this.panel.querySelector<HTMLElement>('.hunter-roster')!
+      roster.scrollTop=rosterScroll
+      this.hunterPreviews.show(roster)
       if(sameHunter) this.panel.querySelector('.hunter-detail')!.scrollTop=detailScroll
       if(focus) this.panel.querySelector<HTMLElement>(focus)?.focus({preventScroll:true})
       if(!refreshingHunters) this.panel.querySelector<HTMLElement>('h2')?.focus({preventScroll:true})
