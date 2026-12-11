@@ -13,7 +13,7 @@ import {choose,echoAlternative} from './ai'
 import {AutumnVisuals,crimson,ember,ivory,safe,wine} from './visuals'
 import {momimomiVoices,momimomiVoiceLength,type MomimomiVoice} from './voice'
 type Plan={id:Move,fields:LeafField[],pairs:ReturnType<typeof linePlan>,paths:ReturnType<typeof surround>,tempo:number}
-type Cast={echoOrigin?:Vector3,echoQuiet?:boolean,plan:Plan,t:number,seen:Set<number>,hit:Set<number>,aim:Vector3[],origins:Vector3[],travel:Vector3,arrival:number,serial:number}
+type Cast={altered?:boolean;echoOrigin?:Vector3,echoQuiet?:boolean,plan:Plan,t:number,seen:Set<number>,hit:Set<number>,aim:Vector3[],origins:Vector3[],travel:Vector3,arrival:number,serial:number}
 type Actor={slot:number,model:MonsterModel,p:Vector3,yaw:number,hp:number,field?:LeafField,expires:number,fade:number,hidden:boolean,cast?:Cast,head:Object3D,thorax:Object3D,track:number,hit:number,lean:number}
 type Copy={to:number,at:number,plan:Plan,avoid?:Move}
 type EchoReplay={to:1|2,at:number,id:AttackMove}
@@ -21,7 +21,7 @@ const echoDelays={1:2,2:4} as const
 const isAttack=(id:Move):id is AttackMove=>(ordinary as readonly Move[]).includes(id)
 const echoLife:Partial<Record<AttackMove,number>>={beam:1.72,links:2.68,hands:2.05,hunt:2.22,hide:2.02,autumn:2.55}
 
-type LinkHazard=LeafLink&{owner:Actor,expires:number,hit:boolean}
+type LinkHazard=LeafLink&{lastContact?:number;gapUntil?:number;gap?:Vector3;owner:Actor,expires:number,hit:boolean}
 type Missile={actor:Actor,p:Vector3,dir:Vector3,life:number,big:boolean,quiet?:boolean}
 type Wave={actor:Actor,p:Vector3,start:number,hit:boolean}
 const armNames=['UpperArmR4','UpperArmL4','LowerArmR4','LowerArmL4']
@@ -53,6 +53,8 @@ export class MomimomiBattle extends Battle{
   private velocity=v()
   private previous=v()
   private scratch=v()
+  private gapStart=v()
+  private gapEnd=v()
   private endpoint=v()
   private wrist=v()
   private elbow=v()
@@ -235,9 +237,30 @@ export class MomimomiBattle extends Battle{
     if(id==='hunt')c.aim=[offset(4.3,0),offset(6,2.6),offset(6,-2.6)]
     if(id==='cutter')c.aim=[target]
   }
+  private openRoute(from:Vector3,to:Vector3,refugeRadius:number){
+    const length=flatDistance(from,to), walk=Math.max(0,length-refugeRadius+.5)
+    for(let d=0;d<walk+.4;d+=.4){
+      const t=Math.min(walk,d)/Math.max(.01,length)
+      if(this.arena.blocksGround(from.x+(to.x-from.x)*t,from.z+(to.z-from.z)*t,.48))return false
+    }
+    return true
+  }
   private start(a:Actor,plan:Plan,copy?:Copy){
     const {id,fields}=plan
     const c:Cast={plan,t:0,serial:++this.serial,seen:new Set(),hit:new Set(),aim:[],origins:[],travel:v(),arrival:-1}
+    if(!a.slot && this.specific?.cue===id){
+      const opening=plan.pairs[plan.pairs.length-1]
+      const eligible=id==='links'?this.leafLinks.length===0 && plan.pairs.length>1 &&
+        this.openRoute(this.p,this.endpoint.lerpVectors(opening.a.p,opening.b.p,.5),1.65):
+        id==='hide'?fields.length>0 && this.openRoute(this.p,fields[0].p,tuning.safeRadius):true
+      c.altered=this.specific?.begin(id,eligible)
+      if(c.altered && id==='links')plan.pairs=[...plan.pairs].reverse()
+      if(c.altered && id==='beam'){
+        const extra=this.available.find(f=>!fields.includes(f)&&!f.echo)
+        if(extra)fields.push(extra)
+        else if(fields.length)fields.push(fields[0])
+      }
+    }
     a.cast=c;a.model.root.userData.autumn.order.value=id==='hide'?3:0
     for(const f of fields)f.reserved.add(c.serial)
     if(!a.slot){this.last=id;this.callout=moves[id][0];this.cooldown.set(id,this.elapsed+moves[id][2]);this.setBoss(id==='rage'?'rage':'windup')}
@@ -313,12 +336,20 @@ export class MomimomiBattle extends Battle{
     a.track+=(clamp(wrap(yawTo(a.p,this.p)-a.yaw),-.58,.58)-a.track)*damp(this.rage?8:3,dt)
     a.head.rotateY(a.track*.8);a.hit=Math.max(0,a.hit-dt)
     if(a.hit){a.thorax.rotateZ(a.lean*.24*Math.sin(Math.PI*a.hit/.3));a.thorax.rotateX(-.14*a.hit/.3)}
+    const cast=a.cast
+    if(cast?.altered){
+      const t=cast.t
+      if(motion==='links'){const sweep=Math.sin(t*5)*Math.sin(Math.PI*clamp(t/3,0,1));a.head.rotateY(.38*sweep);a.thorax.rotateZ(-.13*sweep)}
+      if(motion==='beam'){const recoil=Math.exp(-8*((t+0.9)%1.05));a.thorax.rotateX(-.31*recoil);a.head.rotateX(.18*recoil)}
+      if(motion==='hide'){const fold=Math.min(1,t/.6)*Math.min(1,Math.max(0,(cast.arrival+6-t)));a.thorax.rotateZ(.24*fold);a.head.rotateY(-.39*fold)}
+    }
     a.model.root.updateMatrixWorld(true)
     for(const part of a.model.parts)part.center.copy(part.local).applyMatrix4(part.bone.matrixWorld)
   }
   protected override updateBoss(dt:number){
     if(this.outcome)return
     const main=this.actors[0];main.hp=this.bossHp
+    this.specific?.tick(this.elapsed,!!main.cast?.altered)
     this.visuals.begin()
     if(!this.openingSpoken&&this.next===0&&!this.formed&&!main.cast){
       this.openingSpoken=true;this.speak('intro',9);this.next=this.elapsed+momimomiVoiceLength.intro+.11
@@ -489,7 +520,7 @@ export class MomimomiBattle extends Battle{
       if(local){this.localReplayStep(a,c,dt,local);return}
     }
     let end:number=moves[id][1],clipT=t
-    const extraShot=id==='beam'&&fields.length===4?1.05:0
+    const extraShot=id==='beam'?Math.max(0,fields.length-3)*1.05:0
     if(extraShot&&t>=3.55)clipT=t-extraShot
     end+=extraShot
     if(id==='hide'){end=c.arrival<0?Infinity:c.arrival+7;clipT=c.arrival<0?Math.min(.95,t):1+Math.max(0,t-c.arrival)}
@@ -510,9 +541,20 @@ export class MomimomiBattle extends Battle{
         if(t>=2.2&&t<3.6)for(const f of fields)fx.stream(this.chest,this.endpoint.copy(this.chest).lerp(f.p,clamp((t-2.2)/.8,0,1)),t,.048,ember,18)
         this.formed=smooth((t-3)/.6);break
       case 'beam':{
+        if(c.altered)fields.forEach((f,i)=>{
+          for(let n=0;n<=i;n++)fx.ring(f.p,1.15+n*.38,ivory)
+          if(i+1<fields.length)fx.line(f.p,fields[i+1].p,.065,ember,.18)
+        })
         for(let i=0;i<fields.length;i++){
           const fire=1.2+i*1.05,start=i===0?0:1.45+(i-1)*1.05,warp=start+(i===0?.54:.29)
           const f=fields[i]
+          if(c.altered && i>0 && c.origins[i-1] && c.aim[i-1] && t>=start && t<=fire+.18){
+            const old=c.origins[i-1],tip=c.aim[i-1],width=this.specific!.pattern.echoWidth
+            fx.line(old,tip,t<fire?.06:width/2,t<fire?ivory:ember,0)
+            if(t>=fire&&!c.hit.has(70+i) && pointSegmentSquared(this.p,this.elbow.copy(old).setY(0),this.endpoint.copy(tip).setY(0))<=(width/2)**2){
+              c.hit.add(70+i);this.hurt(a,22,old)
+            }
+          }
           if(t<start||t>fire+.30)continue
           const destination=!a.slot||!f.echo&&this.echoSeparation(a,f.p)>=0?f.p:a.p
           if(t<warp){if(destination===f.p)f.flare=1;fx.ring(destination,2.3+Math.sin(t*22)*.25,ivory);reveal.value=1-smooth((t-start)/(warp-start));fx.vortex(a.p,t,2.8,6,30,crimson)}
@@ -538,6 +580,21 @@ export class MomimomiBattle extends Battle{
           }
         }break}
       case 'links':
+        if(c.altered){
+          const first=c.plan.pairs[0]
+          const gap=this.scratch.lerpVectors(first.a.p,first.b.p,.5)
+          const remaining=this.specific!.pattern.crossingSeconds-t/tempo
+          if(remaining>0)fx.ring(gap,1.65,remaining<1?ember:safe)
+          c.plan.pairs.forEach((pair,i)=>{
+            const fire=1.55+i*(.34-.06*this.specific!.strength)
+            if(t<fire){
+              fx.line(pair.a.p,pair.b.p,.045,ivory,.15)
+              for(let n=0;n<=i;n++)fx.ring(pair.a.p,.85+n*.26,ivory)
+            }
+            if(this.once(c,110+i,fire))this.leafLinks.push({...pair,owner:a,expires:this.elapsed+tuning.linkLifetime+2,hit:false,gap:gap.clone(),gapUntil:this.elapsed+this.specific!.pattern.crossingSeconds-fire/tempo,lastContact:-Infinity})
+          })
+          break
+        }
         if(t>=1.4&&t<2.1)for(const {a:f,b:g} of c.plan.pairs)if(!f.echo&&!g.echo)fx.stream(f.p,g.p,t,.043,crimson,5)
         if(this.once(c,0,2.1)){
           for(const link of c.plan.pairs)this.leafLinks.push({...link,owner:a,expires:this.elapsed+tuning.linkLifetime,hit:false})
@@ -560,7 +617,15 @@ export class MomimomiBattle extends Battle{
           }
         }a.model.setFlightOffset(moving&&this.fields.some(f=>f.flare>.7&&flatDistance(f.p,a.p)<f.r)?.23:0);break}
       case 'hide':{
-        const f=fields[0];if(t<.8){reveal.value=1-smooth((t-.4)/.4);break}
+        const f=fields[0];
+        if(c.altered && (c.arrival<0||t<c.arrival+5)){
+          for(let i=0;i<8;i++){
+            const p=this.scratch.lerpVectors(this.p,f.p,((i/8+t*.35)%1))
+            fx.leaf(p.x,p.y+.42,p.z,.42,t*2+i,.7,ivory)
+          }
+          if(this.once(c,111,.4))this.fx.sound('maple-rustle',f.p)
+        }
+        if(t<.8){reveal.value=1-smooth((t-.4)/.4);break}
         if(c.arrival<0){
           if(!a.hidden&&this.selectedLockTarget===a.model)this.clearLockTarget()
           a.hidden=true;const d=flatDistance(a.p,f.p),step=dt*12.6
@@ -571,6 +636,12 @@ export class MomimomiBattle extends Battle{
         if(c.arrival>=0){const wait=t-c.arrival
           if(wait<5){f.flare=.72;fx.ring(f.p,tuning.safeRadius,safe);fx.vortex(f.p,t,tuning.safeRadius,wait>3.5?3.2:1.4,45,ivory);if(wait>=4.5){a.model.root.visible=true;reveal.value=(wait-4.5)*1.4}}
           if(this.once(c,90,c.arrival+5)){a.hidden=false;reveal.value=1;this.fx.sound('maple-impact',a.p);if(flatDistance(a.p,this.p)>tuning.safeRadius)this.hurt(a,75,a.p,'absolute')}
+          const core=c.altered?this.specific!.pattern.refugeCore:0
+          if(c.altered && wait>=4.3 && wait<6.25){fx.ring(a.p,core,crimson);fx.disc(a.p,core,ember)}
+          if(c.altered && this.once(c,112,c.arrival+6.25)){
+            this.fx.ring(a.p,.3,core,.45,crimson);this.fx.sound('maple-impact',a.p)
+            if(flatDistance(a.p,this.p)<=core)this.hurt(a,28,a.p,'wave')
+          }
           if(wait>=5&&wait<6)this.storm(a.p,t,tuning.safeRadius)
         }break}
       case 'cutter':
@@ -629,7 +700,7 @@ export class MomimomiBattle extends Battle{
       if(!a.slot){
         this.fleeing=(id==='combo'||id==='hands'||id==='stagger')&&flatDistance(this.p,a.p)<6
         const gap=id==='summon'?.65:this.isMr4?1.62:this.fleeing?tuning.retreatGap:tuning.recoveryGap
-        this.next=this.elapsed+gap;this.setBoss('recovery');this.callout='反撃の好機'
+        this.next=this.elapsed+(c.altered?Math.max(gap,this.specific!.opening):gap);this.setBoss('recovery');this.callout='反撃の好機'
       }else if(this.isMr4&&!this.echoReplayTrial)this.next=Math.max(this.next,this.elapsed+1.62)
     }
   }
@@ -646,11 +717,29 @@ export class MomimomiBattle extends Battle{
         continue
       }
       const from=link.a.p,to=link.b.p
-      this.visuals.stream(from,to,this.elapsed,.24,wine,18)
-      this.visuals.line(from,to,.067,crimson,.16)
-      if(!link.hit&&this.elapsed>=this.nextLinkHit&&pointSegmentSquared(this.p,from,to)<.76**2){
+      if(link.gap && this.elapsed<link.gapUntil!){
+        const center=link.gap
+        const axis=this.unit.subVectors(to,from).setY(0)
+        const length=axis.length()
+        axis.multiplyScalar(1/Math.max(length,.001))
+        const projection=this.scratch.subVectors(center,from).dot(axis)
+        const nearest=this.endpoint.copy(from).addScaledVector(axis,projection)
+        const chord=Math.sqrt(Math.max(0,1.65**2-flatDistance(nearest,center)**2))
+        this.gapStart.copy(from).addScaledVector(axis,clamp(projection-chord,0,length))
+        this.gapEnd.copy(from).addScaledVector(axis,clamp(projection+chord,0,length))
+        this.visuals.ring(center,1.65,link.gapUntil!-this.elapsed<1?ember:safe)
+        this.visuals.stream(from,this.gapStart,this.elapsed,.24,wine,9)
+        this.visuals.stream(this.gapEnd,to,this.elapsed,.24,wine,9)
+        if(flatDistance(this.p,center)<1.65)continue
+      }else{
+        this.visuals.stream(from,to,this.elapsed,.24,wine,18)
+        this.visuals.line(from,to,.067,crimson,.16)
+      }
+      const armed=link.lastContact===undefined?!link.hit:this.elapsed>=link.lastContact+1.8
+      if(armed&&this.elapsed>=this.nextLinkHit&&pointSegmentSquared(this.p,from,to)<.76**2){
         this.nextLinkHit=this.elapsed+tuning.linkHitGap
         link.hit=true
+        if(link.lastContact!==undefined)link.lastContact=this.elapsed
         this.hurt(link.owner,26,from,'line')
       }
     }

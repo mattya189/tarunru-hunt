@@ -1,7 +1,7 @@
 import { sounds } from './sounds'
 export { ghostCues } from './sounds'
 import { Vector3 } from 'three'
-import { Battle } from '../battle'
+import { Battle, type SecondaryStrike } from '../battle'
 import type { MonsterModel } from '../monster-model'
 import { clamp, flatDistance, wrap, yawTo } from '../math'
 import { distance, facing, insideLane, turn } from '../wraith/geometry'
@@ -15,7 +15,7 @@ const purple=0xac70ff,white=0xffdaff,red=0xff5652,gold=0xffd260
 const ghostCamera={pitch:.28,distance:{portrait:9,landscape:8.3,victory:6.6},focusHeight:{portrait:1.9,landscape:1.78,victory:1.35},targetTracking:{fraction:.23,distance:1.9}}
 const up=new Vector3(0,1,0)
 type Part=MonsterModel['parts'][number]
-type Cast={id:Move;t:number;prev:number;end:number;scale:number;emp:boolean;target:Vector3;dir:Vector3;origin:Vector3;reach:number;contacts:Set<number>}
+type Cast={altered?:boolean;id:Move;t:number;prev:number;end:number;scale:number;emp:boolean;target:Vector3;dir:Vector3;origin:Vector3;reach:number;contacts:Set<number>}
 const direction=(yaw:number)=>new Vector3(Math.sin(yaw),0,Math.cos(yaw))
 const openingVoice:Partial<Record<Move,SoundCue>>={
   head:voice.head,hands:voice.normal,shot:voice.normal,warp:voice.normal,
@@ -68,6 +68,10 @@ export class MascuteBattle extends Battle {
     if(this.fistWindow)return this.fistCracked?'弱体化 · あと '+(this.fistThreshold-this.interruptDamage)+' で阻止':'120で弱体化 · 220で阻止'
     return this.fistCracked?'崩れた拳 · 5mの円外へ':'霊王の拳 · 波に合わせて回避'
   }
+  private get interruptThreshold(){
+    if(this.active?.altered)return this.fistWindow?240:210
+    return this.fistWindow?this.fistThreshold:150
+  }
   get absorbWindow(){const c=this.active;return c?.id==='absorb'&&c.t<2.2}
   override get cameraProfile(){return ghostCamera}
   override get cameraFlightHeight(){
@@ -104,7 +108,7 @@ export class MascuteBattle extends Battle {
     if(this.fistWindow){
       const cracked=this.fistCracked
       this.interruptDamage+=d
-      if(this.interruptDamage>=this.fistThreshold)this.start('break')
+      if(this.interruptDamage>=this.interruptThreshold)this.start('break')
       else if(!cracked&&this.fistCracked){
         this.fx.sound('shield-break',this.m,.76)
         this.visuals.burst(this.monster.parts[0].center,gold,31)
@@ -118,7 +122,7 @@ export class MascuteBattle extends Battle {
     if(options.length&&!this.reserved)this.reserved=options[Math.floor(Math.random()*options.length)]
     if(this.absorbWindow){
       this.interruptDamage+=d
-      if(this.interruptDamage>=150)this.start('stagger')
+      if(this.interruptDamage>=this.interruptThreshold)this.start('stagger')
     }else if(c?.id==='counter'&&c.t>=.35&&c.t<1.75&&(this.armor||this.armorImpact)){
       if(this.armor)this.consume(this.monster.parts[0].center,false)
       this.start('beam')
@@ -156,7 +160,7 @@ export class MascuteBattle extends Battle {
   }
   dispose(){this.visuals.dispose();this.monster.dispose()}
   private pose(id:Pose,t:number,build:number,reach:number,steer=0){
-    this.monster.poseGhost(id,t,this.elapsed,this.rage,build,reach,this.elapsed-this.hurtAt,steer)
+    this.monster.poseGhost(id,t,this.elapsed,this.rage,build,reach,this.elapsed-this.hurtAt,steer,this.active?.altered)
     this.visuals.pivot.position.copy(this.m);this.visuals.pivot.rotation.y=this.bossYaw
     this.visuals.pivot.updateWorldMatrix(true,true)
   }
@@ -179,6 +183,10 @@ export class MascuteBattle extends Battle {
     if(this.fistTrial&&id==='break')end=fist.breakTime
     if(id==='break')this.interruptedAt=this.active?.t??.65
     this.active={id,t:0,prev:0,end,scale,emp,target,dir,origin:this.m.clone(),contacts:new Set(),reach:distance(this.m,target)}
+    this.active.altered=this.specific?.begin(id,(id!=='shot'||emp)&&(id!=='absorb'||this.armor<=1) &&
+      (id!=='fist'||(this.reserved!=='gun'&&this.reserved!=='sword')))
+    if(this.active.altered && id==='shot')this.active.end=Math.max(end,this.specific!.pattern.pincerDelay+.25)
+    if(this.active.altered && id==='fist')this.active.end=Math.max(this.active.end,5.5)
     if(emp){
       // Reserve the charge now; fly the reserved wisp into the limb on the anticipation beat.
       const delay=id==='head'?.45:id==='warp'?.23:.30
@@ -202,6 +210,7 @@ export class MascuteBattle extends Battle {
     }else this.nextAction=this.elapsed+(c.id==='rage'?.62:.68)
     if(c.id==='sword'||c.id==='gun')this.gain(1)
     if(c.id==='rage')this.gain(2)
+    if(c.altered)this.nextAction=Math.max(this.nextAction,this.elapsed+this.specific!.opening)
     this.active=undefined;this.callout='';this.visuals.forms.pose(undefined,0,0)
   }
   private decide(dt:number){
@@ -246,6 +255,7 @@ export class MascuteBattle extends Battle {
     this.clock+=dt
     const interval=this.rage?5:8
     if(this.clock>=interval){this.clock-=interval;this.gain(1)}
+    this.specific?.tick(this.elapsed,!!this.active?.altered)
     if(this.active)this.advance(this.active,dt)
     else this.decide(dt)
     if(!this.outcome)this.updateHazards(dt)
@@ -262,9 +272,9 @@ export class MascuteBattle extends Battle {
     this.resolvePlayerDamage({damage,knockdown:mode==='fist',soloImpact:contact==='burn'?'chip':mode==='fist'?'heavy':exact?'light':undefined,unblockable:mode==='gun'||mode==='fist',
       lightReaction:{stun:mode==='sword'?.14:.21,immunity:tuned!==undefined&&contact!=='burn'?.52:mode==='gun'?.22:.29}},source,incoming,1,exact?'status-expiry':undefined,label)
   }
-  private projectile(kind:Shot['kind'],from:Vector3,to:Vector3,dir:Vector3,emp=false){
+  private projectile(kind:Shot['kind'],from:Vector3,to:Vector3,dir:Vector3,emp=false,remainingM?:number){
     const life=kind==='shell'?clamp(.48+distance(from,to)/22,.6,1.20):kind==='ring'?1.65:kind==='wave'?1.46:2.7
-    this.shots.push({kind,p:from.clone(),from:from.clone(),to:to.clone(),dir:dir.clone(),age:0,life,emp,hit:false,angle:Math.atan2(dir.x,dir.z),radius:0})
+    this.shots.push({kind,remainingM,p:from.clone(),from:from.clone(),to:to.clone(),dir:dir.clone(),age:0,life,emp,hit:false,angle:Math.atan2(dir.x,dir.z),radius:0})
   }
   private updateHazards(dt:number){
     for(let i=this.shots.length-1;i>=0;i--){
@@ -290,8 +300,10 @@ export class MascuteBattle extends Battle {
           }
           const speed=wave?18:s.emp&&s.age>=.71?13:8.5
           const previous=this.scratch.copy(s.p)
-          s.p.addScaledVector(s.dir,dt*speed)
-          if(!s.hit&&insideLane(this.p,previous,s.dir,dt*speed+(wave?.73:.46),wave?4.3:1.12)){
+          const step=Math.min(dt*speed,s.remainingM??Infinity)
+          s.p.addScaledVector(s.dir,step)
+          if(s.remainingM!==undefined){s.remainingM-=step;if(s.remainingM<=0)s.age=s.life}
+          if(!s.hit&&insideLane(this.p,previous,s.dir,step+(wave?.73:.46),wave?4.3:1.12)){
             s.hit=true;this.hit(wave?28:12,s.from,wave?'sword':'normal',wave?'雷鳴波':'霊魂散弾',wave?'wave':'scatter')
             if(!wave)s.age=s.life
           }
@@ -326,6 +338,12 @@ export class MascuteBattle extends Battle {
     this.pose(id,t,build,c.reach)
     if(royal(id)||id==='break')v.transform(id==='break'?'fist':id,id==='break'?this.interruptedAt+t*.20:t,build,id==='break',id==='fist'&&this.fistCracked)
     else v.forms.pose(undefined,t,0)
+    if(c.altered && id==='fist'){
+      const fist=v.forms.models.fist, expose=envelope(t,.18,.65,3.92,4.32)
+      fist.rotateZ(-.39*expose)
+      fist.position.z+=.55*expose
+      fist.updateWorldMatrix(true,false)
+    }
     const center=this.monster.parts[0].center,range=distance(this.p,this.m)
     if(id==='head'){
       if(at(.80)&&insideLane(this.p,this.m,c.dir,2.25,2.85))this.hit(22,this.m,'normal',this.callout,'head')
@@ -347,7 +365,21 @@ export class MascuteBattle extends Battle {
     if(id==='shot'){
       const seed=this.scratch.copy(center).addScaledVector(c.dir,.86)
       if(t<1)v.mark(seed,.09+.23*ease(t,0,.80),purple)
-      if(at(1))for(let i=-2;i<=2;i++)this.projectile('pellet',seed,c.target,turn(c.dir,i*.21),c.emp)
+      if(c.altered){
+        const second=this.specific!.pattern.pincerDelay
+        if(at(1))for(let i=-2;i<=2;i++)this.projectile('pellet',seed,c.target,turn(c.dir,i*.21),true)
+        if(t>=1 && c.prev<second){
+          const side=turn(c.dir,Math.PI/2)
+          for(const sign of [-1,1]){
+            const origin=c.target.clone().addScaledVector(side,sign*4)
+            this.arena.resolve(origin,.3);origin.y=this.arena.height(origin.x,origin.z)+.9
+            const target=c.target.clone().setY(origin.y), axis=facing(origin,target)
+            v.mark(origin,.28,gold);v.line(origin,target,.06,white)
+            if(at(second))this.projectile('pellet',origin,target,axis,false,8)
+          }
+          if(at(second))this.fx.sound('beam-release',seed,.65)
+        }
+      }else if(at(1))for(let i=-2;i<=2;i++)this.projectile('pellet',seed,c.target,turn(c.dir,i*.21),c.emp)
     }
     if(id==='warp'){
       if(t>.50&&t<1.55)v.circle(c.target,c.emp?5:2.45,red)
@@ -357,13 +389,27 @@ export class MascuteBattle extends Battle {
       }
       if(c.emp&&t>=1.55)for(let i=0;i<5;i++)v.crack(c.target,i*1.257,4.55,purple)
     }
+    if(c.altered && (this.absorbWindow||this.fistWindow)){
+      const point=this.exposedPoint()!
+      v.line(center,point,.08,white);v.circle(point,.68,gold);v.mark(point,.22+.07*Math.sin(t*10),white)
+      if(id==='fist')for(const angle of [-55,55])v.line(this.m,this.m.clone().addScaledVector(turn(c.dir,angle*Math.PI/180),5.5),.07,gold)
+    }
     if(id==='absorb'){
       if(t<2.2&&t>.32)for(let i=0;i<9;i++){
         const a=i*2.4+t*4,k=1-((t*.61+i/9)%1)
         const p=this.scratch.set(this.m.x+Math.cos(a)*2.7*k,this.m.y+.1+2*(1-k),this.m.z+Math.sin(a)*2.7*k)
         v.mark(p,.085,purple)
       }
-      if(at(2.2))this.gain(2)
+      if(c.altered && t<2.2){
+        const sweep=this.specific!.pattern.feedArc
+        const dir=turn(c.dir,-sweep+2*sweep*phase(t,.85,2.18))
+        const end=this.m.clone().addScaledVector(dir,6)
+        v.line(this.m,end,t<.85?.055:.21,t<.85?gold:red)
+        if(t>=.85&&!c.contacts.has(81)&&insideLane(this.p,this.m,dir,6,1.15)){
+          c.contacts.add(81);this.hit(18,this.m,'normal','給魂路の薙ぎ払い','hands')
+        }
+      }
+      if(at(2.2))this.gain(c.altered?4:2)
     }
     if(id==='hands'){const headTurn=clamp(wrap(yawTo(this.m,this.p)-this.bossYaw),-.7,.7);this.monster.trackGhostHead(headTurn)}
     if(id==='counter'&&t>.35&&t<1.75)this.visuals.circle(this.m,1.37,white)
@@ -412,6 +458,16 @@ export class MascuteBattle extends Battle {
       if(t>2.9&&t<3.3&&this.elapsed>=this.fxAt){this.fxAt=this.elapsed+.075;v.burst(center,0x542956,3)}
     }
     if(id==='fist'){
+      if(c.altered && this.fistWindow){
+        // Mark the hunter's last position once. Stepping away preserves the interrupt window.
+        if(at(.85))c.target.copy(this.p)
+        const fire=.85+this.specific!.pattern.fistWindup
+        if(t>=.85&&t<fire)v.circle(c.target,2.2,gold)
+        if(at(fire)){
+          this.fx.ring(c.target,.1,2.2,.35,purple)
+          if(distance(this.p,c.target)<=2.2)this.hit(22,c.target,'normal','霊王の掌印','hands')
+        }
+      }
       if(this.fistTrial)this.advanceFist(c,center,at)
       else {
         if(at(3.98))this.fx.sound(voice.fistHit,this.m)
@@ -421,6 +477,14 @@ export class MascuteBattle extends Battle {
           if(k>.82)v.circle(this.m,this.arena.data.radius*(1-k)/.18+.2,red)
         }
         if(at(4.2)){this.hit(55,this.m,'fist',this.callout,'fist');this.fx.ring(this.m,.4,this.arena.data.radius*2.1,.62,white);v.burst(center,white,38);this.fx.shake=.52;this.fx.sound('emperor-impact',this.m)}
+      }
+      if(c.altered && t>=4.2 && t<5.05)for(const angle of [-55,55])v.line(this.m,this.m.clone().addScaledVector(turn(c.dir,angle*Math.PI/180),5.5),.08,gold)
+      if(c.altered && at(5.05)){
+        const halfAngle=55*Math.PI/180
+        const angle=wrap(yawTo(this.m,this.p)-Math.atan2(c.dir.x,c.dir.z))
+        if(range<=5.5 && Math.abs(angle)<=halfAngle)this.hit(24,this.m,'normal','拳圧の追撃','hands')
+        for(const k of [-1,-.5,0,.5,1])v.line(this.m,this.m.clone().addScaledVector(turn(c.dir,k*halfAngle),5.5),.18,gold)
+        v.burst(center,white,38);this.fx.shake=.52;this.fx.sound('emperor-impact',this.m)
       }
     }
     if(id==='break'&&at(.32)){v.burst(center,white,48);this.fx.sound('crystal-burst',center);this.fx.shake=.31}
@@ -468,6 +532,50 @@ export class MascuteBattle extends Battle {
     const damage=weak?(this.rage?31:28):mr4GhostDamage.fist+(this.rage?3:0)
     this.resolvePlayerDamage({damage,knockdown:!weak,unblockable:true,foresight:false,soloImpact:weak?'light':'heavy',
       lightReaction:weak?{stun:.20,immunity:.52}:undefined},o,1,1,undefined,weak?'崩れた霊王の拳':'霊王の拳・衝撃波')
+  }
+  private exposedPoint(){
+    const c=this.active
+    if(!c?.altered||(!this.fistWindow&&!this.absorbWindow))return
+    return this.m.clone().addScaledVector(turn(c.dir,this.absorbWindow?1.05:0),this.absorbWindow?5:2.2).add(new Vector3(0,.95,0))
+  }
+  private touchesWeakPoint(endpoint:Vector3, hit:(point:Vector3)=>boolean){
+    if(hit(endpoint))return true
+    if(!this.absorbWindow)return false
+    // Overlapping contact spheres cover the illuminated supply line to the body.
+    const center=this.monster.parts[0].center
+    for(let i=1;i<=10;i++){
+      if(hit(this.weakProbe.lerpVectors(endpoint,center,i/10)))return true
+    }
+    return false
+  }
+  private readonly weakProbe=new Vector3()
+  private interruptAtPoint(damage:number){
+    const dealt=Math.max(1,Math.round(this.investigationPlayerHit(damage,'霊装妨害')))
+    const fist=this.fistWindow
+    this.interruptDamage+=dealt
+    if(this.interruptDamage>=this.interruptThreshold)this.start(fist?'break':'stagger')
+    return dealt
+  }
+  protected override get extraAttackTarget(){return this.exposedPoint()}
+  protected override strikeSecondary(damage:number,volume?:import('../flare/combat').HitVolume,area=false,targets?:Set<object>,_label?:string,context?:SecondaryStrike){
+    const p=this.exposedPoint(),cast=this.active
+    // A single area hit that also reaches the body uses its native interrupt accounting.
+    if(!p)return super.strikeSecondary(damage,volume,area,targets,_label,context)
+    if(context?.periodic || (area&&volume&&this.findStrike(this.monster,volume)))return 0
+    if(!cast||targets?.has(cast))return 0
+    if(!this.touchesWeakPoint(p,point=>(volume?volume(point,.825):this.strikeDistanceSquared(point)/.825**2)<=1))return 0
+    targets?.add(cast)
+    return this.interruptAtPoint(damage)
+  }
+  protected override strikeRangedObstacle(a:Vector3,b:Vector3,d:number){
+    const p=this.exposedPoint()
+    if(!p)return super.strikeRangedObstacle(a,b,d)
+    const delta=b.clone().sub(a), length=Math.max(.001,delta.lengthSq()), nearest=new Vector3()
+    const contact=this.touchesWeakPoint(p,point=>{
+      const t=clamp(nearest.subVectors(point,a).dot(delta)/length,0,1)
+      return nearest.copy(a).addScaledVector(delta,t).distanceToSquared(point)<=.825**2
+    })
+    return contact && !!this.interruptAtPoint(d)
   }
   private swordContact(a:Vector3,b:Vector3){
     // Sweep across three heights of the hunter's capsule; the blade can safely pass overhead.

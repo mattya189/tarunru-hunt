@@ -4,7 +4,7 @@ import type { HitVolume } from '../flare/combat'
 import type { MonsterModel } from '../monster-model'
 import { clamp, pointSegmentSquared, wrap, yawTo } from '../math'
 import { distance, facing, insideLane, insideSector } from '../wraith/geometry'
-import { ice, white, gold, violet, MakuaVisuals } from './visuals'
+import { ice, white, gold, red, violet, MakuaVisuals } from './visuals'
 import { kit, matchupDamage, makuaTuning as tuning, mergeResult, mr4Makua, mr4MakuaDamage, mr4MakuaMatchup, prideDelta, type Form, type Move, type Result, verdictWall } from './config'
 import { makuaVoice } from './voice'
 import type { MakuaPose } from './rig'
@@ -17,8 +17,8 @@ const yaw=(v:Vector3)=>Math.atan2(v.x,v.z)
 const standard=['peck','beam','snow','flash','tide','slide','taunt'] as const
 const evil=['spikes','verdict','dragon','mirror','shatter','claws'] as const
 const formLabel:Record<Form,string>={penguin:'ペンギン',hubris:'過信',turning:'反転中',demon:'悪魔',frenzy:'暴走',returning:'変身解除',fatigue:'疲労'}
-type IceObstacle={position:Vector3;wall:boolean;hp:number;max:number;born:number;end:number;solid:{x:number;z:number;radius:number;height:number}}
-type Cast={id:Move;t:number;last:number;end:number;scale:number;origin:Vector3;direction:Vector3;target:Vector3;points:Vector3[];
+type IceObstacle={key?:boolean;position:Vector3;wall:boolean;hp:number;max:number;born:number;end:number;solid:{x:number;z:number;radius:number;height:number}}
+type Cast={altered?:boolean;coreHit?:boolean;coreDamage?:number;id:Move;t:number;last:number;end:number;scale:number;origin:Vector3;direction:Vector3;target:Vector3;points:Vector3[];
   result:Result;done:Set<number>;contact:Set<number>;phase:number;phaseAt:number;counterAt?:number;wall?:IceObstacle;hitCount:number;waveStarted:boolean;flashFollowup:boolean}
 type WallRise={pos:Vector3;radius:number;angle:number}
 type Front={center:Vector3;at:number;speed:number;max:number;water:boolean;cast:Cast;contact:boolean;walls:WallRise[]}
@@ -91,9 +91,18 @@ export class MakuaBattle extends Battle {
     const normal=super.sniperQuestDistanceScale(distance)
     return this.monster.data.id===mr4Makua.id && distance<6 ? Math.max(.47,normal) : normal
   }
+  private get coreClosesAt(){return 3.1-.35*(this.specific?.strength??0)}
   protected override acceptBossDamage(){return this.monster.root.visible}
-  protected override onBossHit(_magic:boolean,damage:number){
+  protected override onBossHit(_magic:boolean,damage:number,_part:MonsterModel['parts'][number],periodic=false){
     this.hitAt=this.elapsed
+    const fatigue=this.active
+    if(!periodic && fatigue?.id==='fatigue' && fatigue.altered && !fatigue.coreHit && fatigue.t>=.9 && fatigue.t<=this.coreClosesAt) {
+      fatigue.coreDamage=(fatigue.coreDamage??0)+damage
+      if(fatigue.coreDamage>=120+Math.round(40*this.specific!.strength)){
+        fatigue.coreHit=true
+        this.fx.sound('shield-break',this.m)
+      }
+    }
     if(this.active?.id==='taunt'&&this.active.t>=.7&&this.active.t<2.2&&this.active.counterAt===undefined){
       this.active.counterAt=this.active.t
       this.active.end=this.active.t+.52
@@ -175,7 +184,7 @@ export class MakuaBattle extends Battle {
     if(target){remove(target);this.hazards=this.hazards.filter(o=>o!==target)}
     else{this.hazards.forEach(remove);this.hazards=[]}
   }
-  private makeIce(pos:Vector3,wall:boolean){
+  private makeIce(pos:Vector3,wall:boolean,key=false){
     const r=wall?.88:.54
     let p=pos.clone()
     if(wall&&!this.valid(p,r+.32))p=this.location(p,1.85,Math.atan2(-p.x,-p.z))
@@ -189,12 +198,12 @@ export class MakuaBattle extends Battle {
       const spikes=this.hazards.filter(o=>!o.wall)
       if(spikes.length>=tuning.spikeLimit)this.removeIce(spikes[0])
     }
-    this.placeIce(p,wall,r)
+    this.placeIce(p,wall,r,key)
   }
-  private placeIce(p:Vector3,wall:boolean,r:number){
+  private placeIce(p:Vector3,wall:boolean,r:number,key=false){
     const max=wall?verdictWall.hp:60, solid={x:p.x,z:p.z,radius:r,height:wall?verdictWall.height:1.45}
     this.arena.obstacles.push(solid)
-    this.hazards.push({position:this.floor(p),wall,hp:max,max,born:this.elapsed,end:this.elapsed+(wall?verdictWall.lifetime:8),solid})
+    this.hazards.push({key,position:this.floor(p),wall,hp:max,max,born:this.elapsed,end:this.elapsed+(wall?verdictWall.lifetime:8),solid})
   }
   private raiseVerdictWall(w:WallRise){
     // Fixed segments may touch their neighbours. Do not use valid() to place
@@ -242,6 +251,7 @@ export class MakuaBattle extends Battle {
     return total
   }
   protected override updateBoss(dt:number){
+    this.specific?.tick(this.elapsed,!!this.active?.altered)
     this.visuals.root.visible=true;this.visuals.beginFrame()
     const delta=this.delta.subVectors(this.p,this.before).setY(0)
     this.movement.lerp(delta.multiplyScalar(1/dt),Math.min(1,dt*9))
@@ -280,6 +290,10 @@ export class MakuaBattle extends Battle {
     }
     if(this.freezeSeconds)this.visuals.encased(this.p,this.elapsed,this.freezeCount/tuning.freezePresses)
     if(this.flashSeconds>4.68)this.visuals.dazzle(this.p,tuning.flashSeconds-this.flashSeconds)
+    for(const h of this.hazards)if(h.key){
+      this.emission.copy(h.position).y+=1.45
+      this.visuals.sphere(this.emission,.22+.055*Math.sin(this.elapsed*7),this.elapsed,gold)
+    }
     this.visuals.solidMeshes(this.hazards,this.elapsed)
     this.visuals.update(dt,this.elapsed)
   }
@@ -355,6 +369,14 @@ export class MakuaBattle extends Battle {
     const data=kit[id], scale=this.form==='hubris'&&['peck','beam','snow','slide'].includes(id)?tuning.hubrisTempo:1
     const c:Cast={id,t:0,last:-1,end:data.time,scale,origin:this.m.clone(),target:this.p.clone(),direction:facing(this.m,this.p),
       points:[],result:'miss',done:new Set(),contact:new Set(),phase:0,phaseAt:0,hitCount:0,waveStarted:false,flashFollowup}
+    const key=id==='spikes'
+    if(key && this.specific?.cue===id){
+      const side=dir(yaw(c.direction)+Math.PI/2)
+      c.points=[0,1,-1].map((n)=>this.floor(c.target.clone().addScaledVector(c.direction,2.5).addScaledVector(side,n*1.72)))
+    }
+    c.altered=this.specific?.begin(id,!this.flashSeconds && !this.freezeSeconds && !flashFollowup && (id!=='spikes' || (this.demon && !this.hazards.some(h=>h.wall) && c.points.every(p=>this.valid(p,1.15)) && [0,1,2,3,4].every(step=>this.valid(c.target.clone().addScaledVector(c.direction,-step),.75)))))
+    if(!c.altered && key)c.points=[]
+    if(c.altered && id==='beam')c.end=2.2+1.3*c.scale
     this.active=c
     const startVoice=id==='verdict'?'rise':id==='dragon'||id==='mirror'||id==='shatter'?'claws':id
     this.fx.sound(makuaVoice[startVoice],this.m)
@@ -389,16 +411,16 @@ export class MakuaBattle extends Battle {
   private pose(motion:MakuaPose['motion'],t:number,lift=this.flight,phase?:number,turn=0,heading=0){
     this.flight=lift
     const age=motion==='run'||motion==='walk'?this.speedAge:this.elapsed*(this.form==='hubris'?1.36:1)
-    this.monster.poseMakua({motion,t,age,demon:this.shape,lift,phase,turn,heading})
+    this.monster.poseMakua({motion,t,age,demon:this.shape,lift,phase,turn,heading,altered:this.active?.altered})
   }
-  private hit(c:Cast,id:number,source:Vector3,test:boolean){
+  private hit(c:Cast,id:number,source:Vector3,test:boolean,overrideDamage?:number){
     if(!test||c.contact.has(id))return
     c.contact.add(id)
     const flashFollowup=c.flashFollowup&&c.id==='tide'&&id===0
     if(!flashFollowup&&(this.flashSeconds||this.freezeSeconds))return
     const {guards}=kit[c.id]
     const damage=(this.monster.data.id===mr4Makua.id?mr4MakuaDamage[c.id]:undefined)??kit[c.id].damage
-    const raw=damage[id]??damage[0]??0, guard=guards[id]??guards[0]??false
+    const raw=overrideDamage??damage[id]??damage[0]??0, guard=guards[id]??guards[0]??false
     const precise=this.preciseGuardReady&&!this.playerCollisionImmune
     if(!flashFollowup&&this.playerHitImmune&&!this.playerCollisionImmune)return
     const result=this.resolvePlayerDamage({damage:raw,foresight:!['beam','verdict','flash'].includes(c.id),knockdown:false,unblockable:!guard,
@@ -436,10 +458,11 @@ export class MakuaBattle extends Battle {
     const id=c.id
     this.active=undefined
     this.flight=0;this.monster.root.visible=true
-    this.gapUntil=this.elapsed+(this.demon?.56:.48)
+    this.gapUntil=this.elapsed+(c.altered?this.specific!.opening:this.demon?.56:.48)
     if(id==='flip'){this.fx.sound(makuaVoice.demon,this.m);this.form='demon';this.rage=true;this.shape=1;this.demonAt=this.elapsed;this.damageWindows=0;this.gapUntil=this.elapsed+.55}
     if(id==='frenzy')return this.start('shrink')
     if(id==='shrink'){this.rage=false;this.shape=0;return this.start('fatigue')}
+    if(id==='fatigue'&&c.altered&&!c.coreHit)return this.start('flip')
     if(id==='fatigue'){this.prideStage=0;this.form='penguin';this.pride=0;this.callout='';this.lastLarge=this.elapsed;return}
     if(id==='taunt'&&c.counterAt===undefined)this.emotion(15)
     else if((standard as readonly Move[]).includes(id))this.emotion(prideDelta[c.result])
@@ -471,7 +494,19 @@ export class MakuaBattle extends Battle {
         this.once(c,92,2.25,()=>{this.fx.ring(this.m,.2,1.45,.4,ice);this.fx.sound('earth-slam',this.m,.65)})
         break
       }
-      case 'fatigue': this.pose(id,t);break
+      case 'fatigue': this.pose(id,t);if(c.altered && t>=.9 && t<=this.coreClosesAt){
+        this.monster.emitter('InversionPivot',this.emission);this.emission.y+=.45
+        this.visuals.sphere(this.emission,.28+.09*Math.sin(t*8),this.elapsed,c.coreHit?gold:white)
+      }
+        if(c.altered && !c.coreHit && t>=1.75){
+          const radius=Math.max(0,t-2.55)*this.specific!.pattern.coreWaveSpeed
+          if(t<2.55)this.visuals.warningsCircle(this.m,1.35,part(t,1.75,2.55))
+          else {
+            this.visuals.waveRing(this.m,radius)
+            this.hit(c,7,this.m,Math.abs(distance(this.p,this.m)-radius)<=.65,22)
+          }
+        }
+        break
       case 'hubris':{
         this.pose(id,t)
         this.once(c,91,.93,()=>{this.visuals.spray(this.m,zero,33,this.elapsed,gold,5,1.7);this.fx.ring(this.m,.32,3.25,.60,gold)})
@@ -489,19 +524,31 @@ export class MakuaBattle extends Battle {
         break
       }
       case 'beam':{
+        const area=c.altered?this.specific!.definition.damage.area:undefined
+        const reach=area?.shape==='lane'?area.lengthM:range
+        const followTime=(t-2.2)/c.scale
         if(t<2.19)this.track(c,dt,t<.80?3.0:.66)
         this.pose(id,t)
         this.monster.emitter('InversionPivot',this.emission).addScaledVector(c.direction,.48).y+=.36
         if(t<.88){
-          this.visuals.warningsLane(this.m,c.direction,range,2.0,part(t,0,.88))
+          this.visuals.warningsLane(this.m,c.direction,reach,2.0,part(t,0,.88))
           this.visuals.sphere(this.emission,.11+.52*smooth(t/.88),this.elapsed,ice)
+        }else if(c.altered && t>=2.20 && followTime<.98){
+          const width=this.specific!.pattern.beamSideWidth
+          const side=dir(yaw(c.direction)+Math.PI/2)
+          for(const sign of [-1,1]){
+            const origin=this.throwPoint.copy(this.m).addScaledVector(side,sign*2.65)
+            this.visuals.warningsLane(origin,c.direction,reach,width,followTime<.8?part(followTime,0,.8):1,followTime<.8?red:gold)
+            if(followTime>=.8&&followTime<.98)this.hit(c,3,origin,insideLane(this.p,origin,c.direction,reach,width))
+          }
         }else if(t<2.37){
-          const end=this.emission.clone().addScaledVector(c.direction,range)
+          const end=this.emission.clone().addScaledVector(c.direction,reach)
           this.visuals.jet(this.emission,end,(.73+.03*Math.sin(t*14))*(1-.83*part(t,2.18,2.37)),this.elapsed)
           if(Math.floor(t*39)!==Math.floor(c.last*39))this.visuals.spray(this.emission,c.direction,2,this.elapsed,ice,13,4)
         }
         this.once(c,91,.89,()=>this.fx.sound('beam-release',this.m))
-        kit.beam.hits.forEach((h,i)=>this.once(c,i,h,()=>this.hit(c,i,this.m,insideLane(this.p,this.m,c.direction,range,2.0))))
+        kit.beam.hits.forEach((h,i)=>this.once(c,i,h,()=>this.hit(c,i,this.m,insideLane(this.p,this.m,c.direction,reach,2.0))))
+        if(c.altered)this.once(c,93,2.2+.8*c.scale,()=>this.fx.sound('beam-release',this.m))
         break
       }
       case 'snow':{
@@ -547,21 +594,30 @@ export class MakuaBattle extends Battle {
         break
       }
       case 'spikes':{
-        if(t<.8)this.track(c,dt,3)
+        if(!c.altered&&t<.8)this.track(c,dt,3)
         this.pose(id,t)
+        if(c.altered) {
+          this.visuals.warningsLane(c.target,dir(yaw(c.direction)+Math.PI),4,1.5,1,white)
+          this.visuals.sphere(c.points[0],.36+.06*Math.sin(t*8),this.elapsed,gold)
+          if(t<1.25)for(const gate of c.points.slice(0,3))this.visuals.warningsCircle(gate,.7,part(t,0,1.25))
+          this.once(c,88,1.25,()=>c.points.slice(0,3).forEach((gate,i)=>this.makeIce(gate,false,i===0)))
+
+        }
+        const area=c.altered?this.specific!.definition.damage.area:undefined
+        const radius=area?.shape==='circle'?this.specific!.pattern.spikeRadius:1.65
         kit.spikes.hits.forEach((h,i)=>{
           this.once(c,60+i,h-.65,()=>{
             const p=this.p.clone().addScaledVector(this.movement,Math.min(.46,1.8/Math.max(.01,this.movement.length())))
-            this.arena.resolve(p,1.44);c.points[i]=this.floor(p);this.fx.sound('crystal',p,.80)
+            this.arena.resolve(p,1.44);c.points[i+(c.altered?3:0)]=this.floor(p);this.fx.sound('crystal',p,.80)
           })
-          const p=c.points[i]
+          const p=c.points[i+(c.altered?3:0)]
           if(!p)return
           if(t<h){
-            this.visuals.warningsCircle(p,1.65,part(t,h-.65,h))
+            this.visuals.warningsCircle(p,radius,part(t,h-.65,h))
             if(t>h-.24)this.visuals.dropSpike(i,p,part(t,h-.24,h))
           }
           this.once(c,i,h,()=>{
-            this.hit(c,i,p,distance(this.p,p)<=1.65)
+            this.hit(c,i,p,distance(this.p,p)<=radius)
             this.makeIce(p,false);this.visuals.spray(p,zero,19,this.elapsed,ice,7)
             this.fx.ring(p,.22,2,.32,white);this.fx.sound('crystal-burst',p)
           })

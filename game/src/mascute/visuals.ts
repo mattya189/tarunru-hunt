@@ -10,7 +10,7 @@ const dummy=new Object3D(),color=new Color(),v=new Vector3(),w=new Vector3()
 const flat=(alpha=1)=>new MeshBasicMaterial({transparent:true,opacity:alpha,depthWrite:false,side:DoubleSide,toneMapped:false})
 type Soul={p:Vector3;from:Vector3;to:Vector3;age:number;state:'orbit'|'rise'|'block'|'spend'|'off';}
 const soul=():Soul=>({p:new Vector3(),from:new Vector3(),to:new Vector3(),age:0,state:'off'})
-export type Shot={kind:'pellet'|'shell'|'wave'|'ring';p:Vector3;from:Vector3;to:Vector3;dir:Vector3;age:number;life:number;emp:boolean;hit:boolean;angle:number;radius:number}
+export type Shot={remainingM?:number;kind:'pellet'|'shell'|'wave'|'ring';p:Vector3;from:Vector3;to:Vector3;dir:Vector3;age:number;life:number;emp:boolean;hit:boolean;angle:number;radius:number}
 export type Fire={p:Vector3;age:number}
 type Chip={p:Vector3;v:Vector3;life:number;max:number;hex:number}
 export class MascuteVisuals{

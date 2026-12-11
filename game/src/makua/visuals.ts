@@ -30,10 +30,15 @@ const ray=(a:Vector3,b:Vector3,m:Mesh,r:number)=>{
   m.scale.set(r,d.length(),r)
   m.visible=true
 }
+const ringVertices=Array.from({length:48*6},(_,i)=>{
+  const corner=i%6
+  const angle=(Math.floor(i/6)+(corner===2||corner>=4?1:0))*Math.PI/24
+  return {x:Math.sin(angle),z:Math.cos(angle),outer:corner===1||corner===2||corner===4}
+})
 export class MakuaVisuals {
   readonly root=new Group()
   private warnings:Warning[]=Array.from({length:nWarning},()=>{
-    const g=new BufferGeometry(), data=new Float32Array(72*9)
+    const g=new BufferGeometry(), data=new Float32Array(48*6*3)
     g.setAttribute('position',new BufferAttribute(data,3));g.setDrawRange(0,0)
     const mesh=new Mesh(g,basic(red,.39));mesh.frustumCulled=false;mesh.renderOrder=3
     this.root.add(mesh);return {mesh,data}
@@ -146,6 +151,16 @@ export class MakuaVisuals {
     this.snow.visible=this.solids.visible=this.walls.visible=false
     for(const p of this.chips)p.end=0
   }
+  waveRing(center:Vector3,radius:number){
+    const w=this.warnings[this.warningsUsed++];if(!w)return
+    let idx=0
+    const inner=Math.max(0,radius-.65),outer=radius+.65
+    for(const vertex of ringVertices){
+      const r=vertex.outer?outer:inner
+      w.data[idx++]=center.x+vertex.x*r;w.data[idx++]=center.y+.07;w.data[idx++]=center.z+vertex.z*r
+    }
+    this.warn(w,idx,1,gold)
+  }
   warningsCircle(center:Vector3,r:number,pulse:number,half=Math.PI,yaw=0){
     const w=this.warnings[this.warningsUsed++];if(!w)return
     let idx=0
@@ -157,16 +172,17 @@ export class MakuaVisuals {
     }
     this.warn(w,idx,pulse)
   }
-  warningsLane(origin:Vector3,dir:Vector3,length:number,width:number,pulse:number){
+  warningsLane(origin:Vector3,dir:Vector3,length:number,width:number,pulse:number,tint=red){
     const w=this.warnings[this.warningsUsed++];if(!w)return
     let idx=0
     for(const [s,a] of [[-1,0],[1,0],[1,1],[-1,0],[1,1],[-1,1]]){
       w.data[idx++]=origin.x+dir.x*length*a+dir.z*width*.5*s;w.data[idx++]=origin.y+.055
       w.data[idx++]=origin.z+dir.z*length*a-dir.x*width*.5*s
     }
-    this.warn(w,idx,pulse)
+    this.warn(w,idx,pulse,tint)
   }
-  private warn(w:Warning,idx:number,pulse:number){
+  private warn(w:Warning,idx:number,pulse:number,tint=red){
+    w.mesh.material.color.setHex(tint)
     w.mesh.geometry.setDrawRange(0,idx/3);w.mesh.geometry.attributes.position.needsUpdate=true
     w.mesh.material.opacity=.29+.26*pulse;w.mesh.visible=true
   }

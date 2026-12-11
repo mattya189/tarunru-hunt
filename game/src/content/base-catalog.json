@@ -23,7 +23,11 @@
         "shore-thorns",
         "cactus-revenge"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-sabottenanbon-open-thorn",
+        "specific-sabottenanbon-scorch-pocket",
+        "specific-sabottenanbon-thorn-fuse"
+      ],
       "assets": [
         "models/sabottenanbon/model_animated.glb"
       ],
@@ -52,7 +56,11 @@
         "shore-overgrowth",
         "emperor-mr4-shore-trio"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-sabottenanbon-open-thorn",
+        "specific-sabottenanbon-scorch-pocket",
+        "specific-sabottenanbon-thorn-fuse"
+      ],
       "assets": [
         "models/sabottenanbon/model_animated.glb"
       ],
@@ -81,7 +89,11 @@
         "shore-brute",
         "emperor-mr4-shore-trio"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-kogobon-split-roar",
+        "specific-kogobon-bait-mark",
+        "specific-kogobon-cracked-fist"
+      ],
       "assets": [
         "models/kogobon/kogobon.glb"
       ],
@@ -109,7 +121,11 @@
       "quests": [
         "kogobon-emperor"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-kogobon-split-roar",
+        "specific-kogobon-bait-mark",
+        "specific-kogobon-cracked-fist"
+      ],
       "assets": [
         "models/kogobon/kogobon.glb"
       ],
@@ -138,7 +154,11 @@
         "shore-emergency",
         "earth_invasion_001"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-tarunru-curved-charge",
+        "specific-tarunru-spinner-gap",
+        "specific-tarunru-split-seam"
+      ],
       "assets": [
         "models/monster001_v4.glb"
       ],
@@ -166,7 +186,11 @@
       "quests": [
         "tarunru-emperor"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-tarunru-curved-charge",
+        "specific-tarunru-spinner-gap",
+        "specific-tarunru-split-seam"
+      ],
       "assets": [
         "models/monster001_v4.glb"
       ],
@@ -197,7 +221,11 @@
         "tarunru-variant",
         "earth_invasion_005"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-tarunru-curved-charge",
+        "specific-tarunru-spinner-gap",
+        "specific-tarunru-split-seam"
+      ],
       "assets": [
         "models/monster001_v4.glb",
         "movies/premiere/tarunru-variant.mp4"
@@ -226,7 +254,11 @@
       "quests": [
         "shore-embers"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-kouencho-split-shot",
+        "specific-kouencho-landing-lee",
+        "specific-kouencho-breath-backdraft"
+      ],
       "assets": [
         "models/kouencho/kouencho.glb"
       ],
@@ -256,7 +288,11 @@
       "quests": [
         "emperor-mr4-enen"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-kouencho-split-shot",
+        "specific-kouencho-landing-lee",
+        "specific-kouencho-breath-backdraft"
+      ],
       "assets": [
         "models/kouencho/kouencho.glb"
       ],
@@ -285,7 +321,11 @@
         "temple-hammer",
         "earth_invasion_004"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-ganmel-return-track",
+        "specific-ganmel-second-slam",
+        "specific-ganmel-exposed-weight"
+      ],
       "assets": [
         "models/ganmel/ganmel.glb"
       ],
@@ -315,7 +355,11 @@
         "earth_invasion_006",
         "onslaught/summit-trio"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-kabamagia-mud-channel",
+        "specific-kabamagia-mud-bank",
+        "specific-kabamagia-drowned-focus"
+      ],
       "assets": [
         "models/kabamagia/kabamagia.glb"
       ],
@@ -344,7 +388,11 @@
         "wind-track",
         "emperor-mr4-heian-duo"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-revotenshi-wing-gap",
+        "specific-revotenshi-turn-pocket",
+        "specific-revotenshi-reverse-current"
+      ],
       "assets": [
         "models/revotenshi/revotenshi_animated.glb"
       ],
@@ -372,7 +420,11 @@
       "quests": [
         "onslaught/revotenshi-veteran"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-revotenshi-wing-gap",
+        "specific-revotenshi-turn-pocket",
+        "specific-revotenshi-reverse-current"
+      ],
       "assets": [
         "models/revotenshi/revotenshi_animated.glb"
       ],
@@ -401,7 +453,11 @@
         "temple-variant",
         "emperor-mr4-jungle-wings"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-revotenshi-wing-gap",
+        "specific-revotenshi-turn-pocket",
+        "specific-revotenshi-reverse-current"
+      ],
       "assets": [
         "models/revotenshi/revotenshi_animated.glb"
       ],
@@ -430,7 +486,11 @@
         "terracular-raven",
         "kouper-raven-duo"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-raven-crossed-eyes",
+        "specific-raven-empty-mark",
+        "specific-raven-brake-plate"
+      ],
       "assets": [
         "models/raven/raven.glb",
         "movies/premiere/raven.mp4"
@@ -461,7 +521,11 @@
       "quests": [
         "emperor-mr4-raven"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-raven-crossed-eyes",
+        "specific-raven-empty-mark",
+        "specific-raven-brake-plate"
+      ],
       "assets": [
         "models/raven/raven.glb"
       ],
@@ -491,7 +555,11 @@
         "emperor-mr4-shore-duo",
         "onslaught/summit-trio"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-shikouki-beam-twin-rail",
+        "specific-shikouki-relay-crystal",
+        "specific-shikouki-dive-grounded"
+      ],
       "assets": [
         "models/shikouki/model.glb"
       ],
@@ -520,7 +588,11 @@
         "kouper-toiper",
         "kouper-raven-duo"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-kouper-skipped-paper",
+        "specific-kouper-inside-fold",
+        "specific-kouper-ground-seal"
+      ],
       "assets": [
         "models/kouper/kouper.glb"
       ],
@@ -548,7 +620,11 @@
       "quests": [
         "manbunwaldo"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-manbunwaldo-split-tail-wake",
+        "specific-manbunwaldo-frozen-seam",
+        "specific-manbunwaldo-anchored-tail"
+      ],
       "assets": [
         "models/manbunwaldo/ember-wyvern.glb"
       ],
@@ -569,7 +645,11 @@
         "wanda-butterfly-king",
         "onslaught/summit-trio"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-wanda-open-cross",
+        "specific-wanda-light-bridge",
+        "specific-wanda-royal-landing"
+      ],
       "assets": [
         "models/wanda/monarch.glb"
       ],
@@ -597,7 +677,11 @@
         "dos-pou",
         "earth_invasion_002"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-dos-pou-receiver-slip",
+        "specific-dos-pou-open-shield",
+        "specific-dos-pou-called-pass"
+      ],
       "assets": [
         "models/dos-pou/model.glb",
         "movies/premiere/dos-pou.mp4"
@@ -630,7 +714,11 @@
         "emperor-mr4-shore-trio",
         "earth_invasion_007"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-utsumania-slack-thread",
+        "specific-utsumania-doll-shadow",
+        "specific-utsumania-surge-quiet"
+      ],
       "assets": [
         "models/utsumania/utsumania.gltf",
         "movies/premiere/utsumania.mp4"
@@ -663,7 +751,11 @@
         "emperor-mr4-shore-duo",
         "earth_invasion_003"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-wraith-visible-claw",
+        "specific-wraith-anchored-mist",
+        "specific-wraith-three-seams"
+      ],
       "assets": [
         "models/wraith/wraith-face.glb",
         "movies/premiere/ochimegane.mp4"
@@ -696,7 +788,11 @@
         "emperor-mr4-heian-duo",
         "earth_invasion_008"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-galdhand-offset-claws",
+        "specific-galdhand-curse-offset",
+        "specific-galdhand-crystal-drop"
+      ],
       "assets": [
         "models/galdhand/galdhand.glb",
         "movies/premiere/galdhand.mp4"
@@ -717,7 +813,11 @@
       "quests": [
         "extra/earth-dark-flare"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-dark-flare-forked-bolt",
+        "specific-dark-flare-ember-refuge",
+        "specific-dark-flare-barrier-fault"
+      ],
       "assets": [],
       "thumbnail": "icons/dark-flare.webp"
     },
@@ -745,7 +845,11 @@
       "quests": [
         "emperor-mr4-makua"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-makua-penguin-pride-salvo",
+        "specific-makua-penguin-icicle-key",
+        "specific-makua-penguin-pride-break"
+      ],
       "assets": [
         "models/makua/inversion-demon.glb",
         "movies/premiere/makua-penguin.mp4"
@@ -776,7 +880,11 @@
       "quests": [
         "emperor-mr4-mascute"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-mascute-orbit-shot",
+        "specific-mascute-split-feed",
+        "specific-mascute-royal-knuckle"
+      ],
       "assets": [
         "models/mascute/ghost.glb",
         "movies/premiere/mascute.mp4"
@@ -807,7 +915,11 @@
       "quests": [
         "emperor-mr4-dokudoku"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-dokudoku-kokko-dust-shelter",
+        "specific-dokudoku-kokko-poison-exchange",
+        "specific-dokudoku-kokko-broken-magnet"
+      ],
       "assets": [
         "models/dokudoku/dokudoku.glb",
         "movies/premiere/dokudoku-kokko.mp4"
@@ -833,7 +945,11 @@
       "quests": [
         "emperor-mr4-emergency-momimomi"
       ],
-      "anomalies": [],
+      "anomalies": [
+        "specific-momimomi-g-leaf-order",
+        "specific-momimomi-g-marked-waypoints",
+        "specific-momimomi-g-true-rustle"
+      ],
       "assets": [
         "models/momimomi/autumn.glb",
         "movies/premiere/momimomi-g.mp4"

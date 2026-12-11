@@ -4,6 +4,9 @@ import { createGenerator, type Quest } from './generator'
 import { previousQuests } from './archive'
 import type { Registry } from './anomalies'
 
+import { candidates } from '../specific/encounter'
+import { liveGenerator,previousLiveGenerator } from './live'
+
 const boardKey = 'quest-board-v2'
 const legacyGenerator = createGenerator()
 export interface Slot { quest: Quest; used: number; ticket: string }
@@ -17,7 +20,9 @@ export const remaining = (slot: Slot) => slot.quest.maxAttempts - slot.used
 export function rewardQuest(q: Quest): InvestigationQuest {
   const points = (kind: string, cost=false) => Math.min(10,q.anomalies.filter(a=>a.kind===kind)
     .reduce((n,a)=>n+(cost?a.cost:a.danger*a.strength),0))
-  return { level:q.level, targets:q.targetIds.map((monsterId,i)=>({monsterId,stars:q.xpInputs.stars[i] as 1|2|3|4})),
+  const personal=q.anomalies.filter(a=>a.kind==='monster').map(p=>candidates.find(a=>a.id===p.id && a.revision===p.revision))
+  const factor=personal.length && personal.every(a=>!!a) ? personal.reduce((n,a)=>n*a!.xpMultiplier,1) : undefined
+  return {specificXpFactor:factor, level:q.level, targets:q.targetIds.map((monsterId,i)=>({monsterId,stars:q.xpInputs.stars[i] as 1|2|3|4})),
     commonDanger:points('common'),commonCost:points('common',true),monsterAnomaly:points('monster'),
     fieldAnomaly:Math.min(10,points('fieldCommon')+points('fieldSpecific')),
     timePressure:q.condition==='extreme'||q.condition==='tense'?2:q.condition==='rapid'?1:0,timeLimitMs:q.limitSeconds*1000 }
@@ -72,7 +77,7 @@ async function complete(board: Board, tx: IDBTransaction, runId: string, outcome
  * releases the lock even if pagehide never fires. The next owner settles the journal. */
 export function openQuestBoard(registry?:Registry,previous:readonly Registry[]=[]) {
   const generator=registry?createGenerator({registry}):legacyGenerator
-  const prior=new Map([[legacyGenerator.versions.catalog,legacyGenerator],...previous.map(r=>[r.version,createGenerator({registry:r})] as const)])
+  const prior=new Map([[previousLiveGenerator.versions.catalog,previousLiveGenerator],[liveGenerator.versions.catalog,liveGenerator],[legacyGenerator.versions.catalog,legacyGenerator],...previous.map(r=>[r.version,createGenerator({registry:r})] as const)])
   const update=<T>(fn:Update<T>)=>change(generator,prior,fn)
   let closed = false
   let release!: () => void

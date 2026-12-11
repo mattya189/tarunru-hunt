@@ -19,6 +19,7 @@ export interface Attack {
 // Root pitch, yaw, roll and lift, followed by left arm, right arm and leg swing.
 export type MonsterPose = readonly [number, number, number, number, number, number, number]
 export interface MonsterData {
+  investigation?:import('./investigation/balance').InvestigationBalance
   id: string
   name: string
   fieldId?: FieldId

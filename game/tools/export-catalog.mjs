@@ -25,6 +25,8 @@ try{
   'kogobon':['kogobon','kogobon-emperor'],'terracular-raven':['terracular-raven','terracular-raven-emperor'],
  }
  const alternate={ 'dos-pou':'earth-dos-pou',wraith:'earth-wraith',galdhand:'earth-galdhand',utsumania:'earth-utsumania','tarunru-variant':'earth-tarunru-variant'}
+ const {anomalyDefinitions}=await load('investigation/extensions/registry')
+ const {SPECIFIC_ANOMALIES}=await server.ssrLoadModule('/src/investigation/data/anomalies/monster-specific/index.ts')
  const cards=targets.map(t=>{
    const data=investigationMonster(t.id),args=[t.id,t.battleId,alternate[t.id]].filter(Boolean)
    const family=Object.entries(families).find(([,ids])=>ids.includes(t.id))?.[0]??t.id
@@ -37,11 +39,11 @@ try{
    }
    return {id:t.id,kind:'monster',name:data.name,aliases:args.filter(id=>id!==t.id),family,variant,difficulty:String(t.stars),
     fields:invest.fields.filter(f=>invest.fits([t],f)).map(f=>f.id),quests:[...new Set(args.flatMap(id=>[...(references.get(id)??[])]))],
-    anomalies:[],assets:[...assets],thumbnail:existsSync('public/'+icon)?icon:undefined}
+    anomalies:[...SPECIFIC_ANOMALIES,...anomalyDefinitions].filter(a=>a.kind==='monster'&&a.monsters?.includes(t.id)).map(a=>a.id),assets:[...assets],thumbnail:existsSync('public/'+icon)?icon:undefined}
  })
  for(const [id,p] of Object.entries(hunters.hunterProfiles)){
-   const thumbnail='hunters/'+id+({sniper:'.svg',naganotama:'.jpg'}[id]??'.webp')
-   cards.push({id,kind:'hunter',name:p.name,aliases:[],family:id,variant:'通常',difficulty:p.difficulty,fields:[...fields.registeredFieldIds],quests:[...links.keys()],anomalies:[],assets:[],thumbnail})
+   const thumbnail=p.thumbnail??'hunters/'+id+({sniper:'.svg',naganotama:'.jpg'}[id]??'.webp')
+   cards.push({id,kind:'hunter',name:p.name,aliases:p.aliases??[],family:p.family??id,variant:'通常',difficulty:p.difficulty,fields:[...fields.registeredFieldIds],quests:[...links.keys()],anomalies:[],assets:p.assets??[],thumbnail})
  }
  const target='src/content/base-catalog.json'
  const bytes=JSON.stringify({cards,quests:[...links.values()]},null,2)+'\n'

@@ -33,6 +33,7 @@ import { qualityLabels, type Quality } from './quality'
 export type { Quality } from './quality'
 export type ClearResult = { time: number; previousBest?: number }
 type MenuState={addedQuest?:(typeof quests)[number];investigation?:boolean;basicControlsBeforeDeparture?:boolean;guideHunter?:HunterId;equippedSkin?:string;changingSkin?:boolean;skinMessage?:string;guildProgress?:GuildProgress;guildRank?:number;guildStory?:GuildStory;storyIndex?:number;guildQuest?:GuildQuest;previewHunter?:HunterId;guildResult?:string;extraOffered?:'veteran'|'dark-flare';extraHunt?:'veteran'|'dark-flare';extraWon?:boolean}
+import { hunterProfiles } from './hunters/registry'
 const hunterLabels: Record<HunterId,string> = {tachi:'太刀',greatsword:'大剣',flare:'魔法使い',reaper:'死神',prankster:'スケベなガキ',mimic:'ミミック',sniper:'スナイパー',naganotama:'長野玉'}
 const playerCountFormat = new Intl.NumberFormat('ja-JP')
 const clock = (seconds: number) => {
@@ -332,7 +333,7 @@ export class Interface {
         naganotama:'毒のフィールドに敵を誘い込んでダメージを稼ごう。',
         tachi:'太刀は通常攻撃で剣気をためて、断月斬につなげよう。',
       }
-      const hints=[tips[hunter],'回復薬は5回まで。敵の大技が終わった直後が飲みどき。','回避に使うスタミナを残して攻めよう。']
+      const hints=[tips[hunter]??hunterProfiles[hunter]?.controls,'回復薬は5回まで。敵の大技が終わった直後が飲みどき。','回避に使うスタミナを残して攻めよう。']
       this.panel.innerHTML=`<div class="hunt-loading-glasses" aria-hidden="true"><i></i><i></i></div><h2 role="status">狩場を準備中…</h2><p>${hints[Math.floor(Math.random()*hints.length)]}</p>`
     }
     if (screen==='title') this.panel.innerHTML=`
@@ -600,7 +601,7 @@ export class Interface {
         difference<0?`自己ベスト更新 · −${rankingTime(-difference)}`:`自己ベストとの差 +${rankingTime(difference)}`
       this.panel.innerHTML=`
         <div class="result-heading"><h2>${victory?'討伐成功':'討伐失敗'}</h2>
-        <p class="result-target">${selected.name} · ${hunterLabels[hunter]}</p></div>
+        <p class="result-target">${selected.name} · ${hunterLabels[hunter]??hunterProfiles[hunter]?.name}</p></div>
         ${event && !clear?(victory && reward?`<div class="result-summary"><p class="result-record">クリア報酬 · ${reward.name}</p><p class="result-record">出撃前のキャラクター選択で装備できる。</p></div>`:''):
         `<div class="result-summary"><p class="result-time" aria-label="${victory?'討伐タイム':'経過時間'}">${victory && clear?rankingTime(clear.time):clock(battle?.elapsed??0)}</p>
         ${victory && clear?`<p class="result-record">${record}</p>`:''}</div>`}

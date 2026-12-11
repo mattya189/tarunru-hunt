@@ -8,6 +8,8 @@ export const isHunterId=(value:string):value is HunterId=>Object.hasOwn(hunters,
 
 export function hunterUnlockHint(id:HunterId, progress:StoryProgress) {
   if(import.meta.env.MODE==='combo-trial')return
+  const custom=hunters[id]?.unlock?.(progress)
+  if(custom)return custom
   if(id==='sniper' && !storyEmergencyAppeared(guildStories[1],progress.earth)) return '地球侵略編の緊急クエスト出現で解放'
   if(id==='naganotama' && import.meta.env.MODE!=='tama-test' && !storyEmergencyAppeared(guildStories[0],progress.emperor)) return '皇帝支配編の緊急クエスト出現で解放'
   if(id==='prankster' && import.meta.env.MODE!=='prankster-test') {
@@ -30,6 +32,7 @@ type Selection = {
 }
 
 export function hunterSelection({hunter,progress,questName,equippedSkin,changingSkin,skinMessage}:Selection) {
+  const index=hunterIds.indexOf(hunter),first=Math.floor(index/8)*8
   const profile=hunters[hunter]
   const lock=hunterUnlockHint(hunter,progress)
   const skins=hunterSkins.filter(skin=>skin.hunterId===hunter)
@@ -44,15 +47,19 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
   return `
     <header class="hunter-header">
       <h2 tabindex="-1">キャラクター選択</h2>
-      <p>${questName}</p><button class="secondary" data-directory>キャラクター検索</button>
+      <p>${questName}</p>
+      ${hunterIds.length>8?`<div><button data-hunter="${hunterIds[first-8]??hunter}" ${first===0?'disabled':''} aria-label="キャラクターの前ページ">‹</button>
+      <span>${first/8+1} / ${Math.ceil(hunterIds.length/8)}</span>
+      <button data-hunter="${hunterIds[first+8]??hunter}" ${first+8>=hunterIds.length?'disabled':''} aria-label="キャラクターの次ページ">›</button></div>`:''}
+      <button class="secondary" data-directory>キャラクター検索</button>
     </header>
     <div class="hunter-board">
       <div class="hunter-roster" role="group" aria-label="キャラクター一覧">
-        ${hunterIds.slice(Math.floor(hunterIds.indexOf(hunter)/8)*8,Math.floor(hunterIds.indexOf(hunter)/8)*8+8).map(id=>{
+        ${hunterIds.slice(first,first+8).map(id=>{
           const locked=!!hunterUnlockHint(id,progress)
           const skin=hunterSkins.find(item=>item.hunterId===id && item.id===equippedSkin)
           return `<button class="hunter-card" data-hunter="${id}" aria-pressed="${id===hunter}" data-locked="${locked}">
-            <img src="${base+(skin?.id??id)}.${id==='naganotama'?'jpg':id==='sniper'?'svg':'webp'}" alt="" width="384" height="384" loading="lazy" decoding="async">
+            <img src="${!skin&&hunters[id].thumbnail?assetBase+hunters[id].thumbnail:base+(skin?.id??id)+'.'+(id==='naganotama'?'jpg':id==='sniper'?'svg':'webp')}" alt="" width="384" height="384" loading="lazy" decoding="async">
             ${locked?'<small>未解放</small>':''}
             <span>${hunters[id].name}</span></button>`
         }).join('')}
@@ -72,7 +79,7 @@ export function hunterSelection({hunter,progress,questName,equippedSkin,changing
             ${skinOption('default','標準',true)}
             ${skins.map(skin=>skinOption(skin.id,skin.name,skinUnlocked(skin),skin.unlock.questId)).join('')}
           </div>
-          ${changingSkin || skinMessage?`<p class="hunter-skin-status" role="status">${changingSkin?'読み込み中…':skinMessage}</p>`:''}`:'<p>標準のみ</p>'}
+          ${changingSkin || skinMessage?`<p class="hunter-skin-status" role="status">${changingSkin?'読み込み中…':skinMessage}</p>`:''}`:''}
         </fieldset>
       </section>
     </div>

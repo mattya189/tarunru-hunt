@@ -1,0 +1,14 @@
+{
+  "id": "sample-shore-form",
+  "kind": "monster",
+  "name": "石浜の試験個体",
+  "aliases": ["試験個体"],
+  "difficulty": "2",
+  "family": "monster001",
+  "variant": "亜種",
+  "fields": ["FIELD_001"],
+  "quests": ["sample-hunt"],
+  "anomalies": [],
+  "assets": ["models/monster001_v4.glb"],
+  "thumbnail": "icons/ganmel.webp"
+}

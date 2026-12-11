@@ -150,7 +150,7 @@ try{
         a.resolvePlayerDamage({damage:40,knockdown:false,lightReaction:{stun:0,immunity:0}},a.m,1)
         actual.push(hp-b().hp)
       }
-      assert(actual.length===count&&actual.every(x=>x===Math.round(40*boosted*b().opponentThreatScale)),'moon double-scaling in group: '+actual)
+      assert(actual.length===count&&actual.every((x,i)=>x===Math.round(40*boosted*b().opponentThreatScale(opponents[i]))),'moon double-scaling in group: '+actual)
       groupDamage[count]=actual
       b().clearWeather()
     }

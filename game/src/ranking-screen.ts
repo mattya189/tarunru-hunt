@@ -302,9 +302,9 @@ export function mountRankingScreen(
       render(0,1)
       list.replaceChildren(table)
       scorePage=paginate(controls,scores.length,()=>{
-        const rowHeight=body.rows[0]?.offsetHeight||1
-        const headerHeight=table.tHead?.offsetHeight??0
-        return Math.floor((list.clientHeight-headerHeight)/rowHeight)
+        const rowHeight=body.rows[0]?.getBoundingClientRect().height||1
+        const headerHeight=table.tHead?.getBoundingClientRect().height??0
+        return Math.floor((list.getBoundingClientRect().height-headerHeight)/rowHeight)
       },render,'位')
     }
     function load() {

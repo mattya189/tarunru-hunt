@@ -1,3 +1,4 @@
+import {extensionRegistries} from '../extensions/registry'
 import { openQuestBoard } from '../quest-generation/board'
 import { investigationMonster } from '../quest-generation/catalog'
 import { QuestTimer } from '../quest-generation/timer'
@@ -14,7 +15,13 @@ import { terrainRegistry } from '../terrain/stage5'
 import {woodRegistry,spaceRegistry} from '../space/stage5'
 
 export async function investigationMode(volume:()=>number) {
-  const session=await openQuestBoard(woodRegistry,[spaceRegistry,terrainRegistry,weatherRegistry,previousWeatherRegistry])
+  const {playableRegistry}=await import('../quest-generation/live')
+  const personal=playableRegistry.questRegistry()
+  const verified=personal.definitions.filter(a=>personal.implemented.has(a.id+'@'+a.revision))
+  const versions=extensionRegistries({...woodRegistry,version:woodRegistry.version+'-personal-1',
+    definitions:[...woodRegistry.definitions,...verified.map(a=>({...a,exclusiveWithKinds:['common','fieldCommon','fieldSpecific'] as const}))],
+    implemented:new Set([...woodRegistry.implemented,...personal.implemented])})
+  const session=await openQuestBoard(versions.current,[...versions.previous,woodRegistry,spaceRegistry,terrainRegistry,weatherRegistry,previousWeatherRegistry])
   window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()})
   const [board,profile]=await Promise.all([session.view(),getInvestigationProfile()])
   const hud=investigationHud(volume)

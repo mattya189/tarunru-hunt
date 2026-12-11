@@ -13,7 +13,7 @@ export interface FieldCamera {
 
 import type { InvestigationFieldOptions } from './investigation/space/fields'
 
-interface FieldData {
+export interface FieldData {
   investigation?: InvestigationFieldOptions
   name: string
   radius: number
@@ -163,15 +163,22 @@ const fields = {
   },
 } as const satisfies Record<string, FieldData>
 
-export type FieldId = keyof typeof fields
+export type FieldId = keyof typeof fields | `FIELD_${number}`
+const catalog=new Map<string,FieldData>(Object.entries(fields))
+const additions=import.meta.glob<FieldData>('./content/fields/*/field.ts',{eager:true,import:'default'})
+for(const [path,field] of Object.entries(additions)){
+  const id=path.split('/').at(-2)!
+  if(!/^FIELD_[0-9]+$/.test(id)||catalog.has(id)||!field.name||!(field.radius>0))throw Error('Invalid field '+id)
+  catalog.set(id,field)
+}
 export type RegisteredField = FieldData & { id: FieldId }
 
 export function fieldFor(id: FieldId = defaultFieldId): RegisteredField {
-  const resolved = Object.hasOwn(fields,id) ? id : defaultFieldId
-  return { id: resolved, ...fields[resolved] }
+  const resolved=catalog.has(id)?id:defaultFieldId
+  return {id:resolved,...catalog.get(resolved)!}
 }
 
-export const registeredFieldIds=Object.freeze(Object.keys(fields) as FieldId[])
+export const registeredFieldIds=Object.freeze([...catalog.keys()] as FieldId[])
 // Historical seed order is an immutable save contract; new maps never join this list.
 export const historicalInvestigationFields=Object.freeze(['FIELD_001','FIELD_002','FIELD_003','FIELD_004','FIELD_005','FIELD_006','FIELD_007','FIELD_008','FIELD_009'] as const satisfies readonly FieldId[])
 export function investigationFieldVerified(field:RegisteredField) {

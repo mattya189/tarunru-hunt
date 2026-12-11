@@ -96,6 +96,7 @@ export interface InvestigationQuest {
   // Aggregate integer points across the generated quest, each on a 0..10 scale.
   commonDanger: number
   commonCost: number
+  specificXpFactor?: number
   monsterAnomaly: number
   fieldAnomaly: number
   timePressure: 0 | 1 | 2
@@ -127,12 +128,14 @@ export function evaluateReward(quest: InvestigationQuest, playerLevel: Integer, 
   const result: Outcome = outcome === 'clear' && elapsedMs >= quest.timeLimitMs ? 'timeout' : outcome
   const fraction = (quest.timeLimitMs - elapsedMs) / quest.timeLimitMs
   const rating = result === 'clear' ? rules.grades.find(row => fraction >= row.remaining) : undefined
+  if(quest.specificXpFactor!==undefined && (!Number.isFinite(quest.specificXpFactor)||quest.specificXpFactor<1||quest.specificXpFactor>2))throw Error('Invalid specific XP multiplier')
+  const monsterPoints=integerIn(quest.monsterAnomaly,0,10)
   const factors = {
     stars: starSum / quest.targets.length,
     targets: 1 + rules.extraTarget * (quest.targets.length - 1),
     commonDanger: 1 + rules.commonDanger * integerIn(quest.commonDanger, 0, 10),
     commonCost: 1 + rules.commonCost * integerIn(quest.commonCost, 0, 10),
-    monsterAnomaly: 1 + rules.monsterAnomaly * integerIn(quest.monsterAnomaly, 0, 10),
+    monsterAnomaly: quest.specificXpFactor ?? (1 + rules.monsterAnomaly * monsterPoints),
     fieldAnomaly: 1 + rules.fieldAnomaly * integerIn(quest.fieldAnomaly, 0, 10),
     timePressure: rules.timePressure[integerIn(quest.timePressure, 0, 2)],
     grade: rating?.factor ?? 0,

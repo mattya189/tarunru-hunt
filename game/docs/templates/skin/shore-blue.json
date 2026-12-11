@@ -1,0 +1,14 @@
+{
+  "id": "sample-shore-blue",
+  "owner": "hunter/sample-swordsman",
+  "name": "石浜の青",
+  "description": "標準の剣を深青色に染める。",
+  "rarity": "normal",
+  "category": "palette",
+  "thumbnail": "hunters/greatsword.webp",
+  "unlock": {"type": "default"},
+  "releaseDate": "2026-12-11",
+  "order": 20,
+  "limited": false,
+  "appearance": {"layers": [{"slot": "palette", "target": "weapon", "color": "#174864"}]}
+}

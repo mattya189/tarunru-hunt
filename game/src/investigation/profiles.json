@@ -1,0 +1,482 @@
+{
+  "MON_001": {
+    "targetSeconds": 50,
+    "referenceHp": 1000,
+    "baseHp": 3925,
+    "hunter": {
+      "greatsword": 0.7,
+      "flare": 1.486,
+      "reaper": 0.951,
+      "mimic": 1.384,
+      "prankster": 0.751,
+      "sniper": 1.358,
+      "naganotama": 1.213,
+      "tachi": 1.0
+    },
+    "attackPressure": 1.0
+  },
+  "kogobon": {
+    "targetSeconds": 50,
+    "referenceHp": 784,
+    "baseHp": 3405,
+    "hunter": {
+      "greatsword": 0.922,
+      "flare": 1.427,
+      "reaper": 0.96,
+      "mimic": 0.946,
+      "prankster": 1.088,
+      "sniper": 0.948,
+      "naganotama": 0.931,
+      "tachi": 1.148
+    },
+    "attackPressure": 1.0
+  },
+  "kouencho": {
+    "targetSeconds": 50,
+    "referenceHp": 2500,
+    "baseHp": 3490,
+    "hunter": {
+      "greatsword": 0.952,
+      "flare": 1.284,
+      "reaper": 0.961,
+      "mimic": 0.89,
+      "prankster": 0.927,
+      "sniper": 1.378,
+      "naganotama": 0.873,
+      "tachi": 0.985
+    },
+    "attackPressure": 1.0
+  },
+  "ganmel": {
+    "targetSeconds": 50,
+    "referenceHp": 1200,
+    "baseHp": 2825,
+    "hunter": {
+      "greatsword": 1.006,
+      "flare": 1.123,
+      "reaper": 1.008,
+      "mimic": 0.88,
+      "prankster": 0.988,
+      "sniper": 1.513,
+      "naganotama": 0.76,
+      "tachi": 0.898
+    },
+    "attackPressure": 1.0
+  },
+  "kabamagia": {
+    "targetSeconds": 55,
+    "referenceHp": 1450,
+    "baseHp": 3230,
+    "hunter": {
+      "greatsword": 1.0,
+      "flare": 1.416,
+      "reaper": 1.08,
+      "mimic": 0.796,
+      "prankster": 0.86,
+      "sniper": 1.284,
+      "naganotama": 1.012,
+      "tachi": 0.899
+    },
+    "attackPressure": 1.0
+  },
+  "monster001": {
+    "targetSeconds": 55,
+    "referenceHp": 1160,
+    "baseHp": 2990,
+    "hunter": {
+      "greatsword": 0.894,
+      "flare": 0.949,
+      "reaper": 0.603,
+      "mimic": 1.109,
+      "prankster": 0.633,
+      "sniper": 1.632,
+      "naganotama": 0.86,
+      "tachi": 0.769
+    },
+    "attackPressure": 0.516
+  },
+  "revotenshi-variant": {
+    "targetSeconds": 55,
+    "referenceHp": 1220,
+    "baseHp": 3390,
+    "hunter": {
+      "greatsword": 0.96,
+      "flare": 0.989,
+      "reaper": 1.011,
+      "mimic": 0.766,
+      "prankster": 1.471,
+      "sniper": 2.112,
+      "naganotama": 0.894,
+      "tachi": 0.925
+    },
+    "attackPressure": 1.0
+  },
+  "revotenshi": {
+    "targetSeconds": 55,
+    "referenceHp": 1500,
+    "baseHp": 4095,
+    "hunter": {
+      "greatsword": 0.802,
+      "flare": 1.261,
+      "reaper": 0.828,
+      "mimic": 0.815,
+      "prankster": 1.282,
+      "sniper": 1.559,
+      "naganotama": 1.152,
+      "tachi": 0.893
+    },
+    "attackPressure": 1.0
+  },
+  "MON_001_OVERGROWTH": {
+    "targetSeconds": 55,
+    "referenceHp": 1800,
+    "baseHp": 2895,
+    "hunter": {
+      "greatsword": 0.863,
+      "flare": 1.31,
+      "reaper": 1.033,
+      "mimic": 0.746,
+      "prankster": 1.008,
+      "sniper": 0.693,
+      "naganotama": 1.137,
+      "tachi": 0.913
+    },
+    "attackPressure": 1.0
+  },
+  "terracular-raven": {
+    "targetSeconds": 55,
+    "referenceHp": 2400,
+    "baseHp": 3285,
+    "hunter": {
+      "greatsword": 1.077,
+      "flare": 1.063,
+      "reaper": 1.136,
+      "mimic": 0.784,
+      "prankster": 1.106,
+      "sniper": 1.374,
+      "naganotama": 1.054,
+      "tachi": 0.782
+    },
+    "attackPressure": 1.0
+  },
+  "shikouki": {
+    "targetSeconds": 60,
+    "referenceHp": 5000,
+    "baseHp": 2820,
+    "hunter": {
+      "greatsword": 0.802,
+      "flare": 0.819,
+      "reaper": 0.785,
+      "mimic": 1.066,
+      "prankster": 1.512,
+      "sniper": 1.321,
+      "naganotama": 0.784,
+      "tachi": 0.832
+    },
+    "attackPressure": 0.502
+  },
+  "kouper-toiper": {
+    "targetSeconds": 60,
+    "referenceHp": 3120,
+    "baseHp": 2795,
+    "hunter": {
+      "greatsword": 0.99,
+      "flare": 0.868,
+      "reaper": 0.85,
+      "mimic": 0.807,
+      "prankster": 1.05,
+      "sniper": 1.223,
+      "naganotama": 1.012,
+      "tachi": 0.803
+    },
+    "attackPressure": 1.0
+  },
+  "manbunwaldo": {
+    "targetSeconds": 60,
+    "referenceHp": 3950,
+    "baseHp": 3075,
+    "hunter": {
+      "greatsword": 1.002,
+      "flare": 1.394,
+      "reaper": 1.326,
+      "mimic": 0.798,
+      "prankster": 0.827,
+      "sniper": 1.1,
+      "naganotama": 1.135,
+      "tachi": 0.864
+    },
+    "attackPressure": 0.81
+  },
+  "wanda-butterfly-king": {
+    "targetSeconds": 70,
+    "referenceHp": 3200,
+    "baseHp": 3565,
+    "hunter": {
+      "greatsword": 0.859,
+      "flare": 1.285,
+      "reaper": 0.869,
+      "mimic": 0.548,
+      "prankster": 1.696,
+      "sniper": 1.491,
+      "naganotama": 1.052,
+      "tachi": 0.699
+    },
+    "attackPressure": 0.45
+  },
+  "dos-pou": {
+    "targetSeconds": 50,
+    "referenceHp": 1560,
+    "baseHp": 4135,
+    "hunter": {
+      "greatsword": 0.886,
+      "flare": 1.428,
+      "reaper": 0.825,
+      "mimic": 1.336,
+      "prankster": 0.788,
+      "sniper": 2.858,
+      "naganotama": 0.946,
+      "tachi": 0.972
+    },
+    "attackPressure": 1.0
+  },
+  "utsumania": {
+    "targetSeconds": 55,
+    "referenceHp": 1500,
+    "baseHp": 1860,
+    "hunter": {
+      "greatsword": 0.855,
+      "flare": 1.136,
+      "reaper": 0.969,
+      "mimic": 0.925,
+      "prankster": 0.778,
+      "sniper": 1.087,
+      "naganotama": 0.841,
+      "tachi": 0.873
+    },
+    "attackPressure": 0.77
+  },
+  "wraith": {
+    "targetSeconds": 55,
+    "referenceHp": 1800,
+    "baseHp": 3000,
+    "hunter": {
+      "greatsword": 1.186,
+      "flare": 1.271,
+      "reaper": 1.223,
+      "mimic": 0.748,
+      "prankster": 1.176,
+      "sniper": 1.156,
+      "naganotama": 1.017,
+      "tachi": 0.971
+    },
+    "attackPressure": 0.81
+  },
+  "galdhand": {
+    "targetSeconds": 55,
+    "referenceHp": 1120,
+    "baseHp": 2775,
+    "hunter": {
+      "greatsword": 1.163,
+      "flare": 1.218,
+      "reaper": 0.914,
+      "mimic": 0.742,
+      "prankster": 0.996,
+      "sniper": 3.989,
+      "naganotama": 0.936,
+      "tachi": 0.51
+    },
+    "attackPressure": 0.45
+  },
+  "tarunru-variant": {
+    "targetSeconds": 60,
+    "referenceHp": 3550,
+    "baseHp": 2975,
+    "hunter": {
+      "greatsword": 1.024,
+      "flare": 0.809,
+      "reaper": 0.859,
+      "mimic": 0.724,
+      "prankster": 0.888,
+      "sniper": 1.649,
+      "naganotama": 0.851,
+      "tachi": 0.735
+    },
+    "attackPressure": 0.45
+  },
+  "kogobon-emperor": {
+    "targetSeconds": 80,
+    "referenceHp": 2450,
+    "baseHp": 4410,
+    "hunter": {
+      "greatsword": 0.752,
+      "flare": 1.285,
+      "reaper": 0.958,
+      "mimic": 0.711,
+      "prankster": 0.864,
+      "sniper": 1.527,
+      "naganotama": 0.899,
+      "tachi": 0.919
+    },
+    "attackPressure": 0.656
+  },
+  "tarunru-emperor": {
+    "targetSeconds": 80,
+    "referenceHp": 1450,
+    "baseHp": 4115,
+    "hunter": {
+      "greatsword": 1.229,
+      "flare": 1.044,
+      "reaper": 0.871,
+      "mimic": 0.944,
+      "prankster": 0.872,
+      "sniper": 2.188,
+      "naganotama": 1.112,
+      "tachi": 1.064
+    },
+    "attackPressure": 0.45
+  },
+  "revotenshi-veteran": {
+    "targetSeconds": 70,
+    "referenceHp": 2400,
+    "baseHp": 3350,
+    "hunter": {
+      "greatsword": 1.148,
+      "flare": 1.144,
+      "reaper": 1.076,
+      "mimic": 0.83,
+      "prankster": 1.82,
+      "sniper": 1.576,
+      "naganotama": 0.892,
+      "tachi": 0.858
+    },
+    "attackPressure": 0.64
+  },
+  "emperor-mr4-makua": {
+    "targetSeconds": 60,
+    "referenceHp": 2200,
+    "baseHp": 2360,
+    "hunter": {
+      "greatsword": 1.023,
+      "flare": 0.99,
+      "reaper": 0.627,
+      "mimic": 0.825,
+      "prankster": 0.903,
+      "sniper": 0.647,
+      "naganotama": 1.436,
+      "tachi": 0.944
+    },
+    "attackPressure": 0.81
+  },
+  "emperor-mr4-mascute": {
+    "targetSeconds": 60,
+    "referenceHp": 3450,
+    "baseHp": 2095,
+    "hunter": {
+      "greatsword": 0.774,
+      "flare": 0.96,
+      "reaper": 0.962,
+      "mimic": 0.803,
+      "prankster": 0.966,
+      "sniper": 1.378,
+      "naganotama": 0.952,
+      "tachi": 0.708
+    },
+    "attackPressure": 0.81
+  },
+  "emperor-mr4-enen": {
+    "targetSeconds": 70,
+    "referenceHp": 3550,
+    "baseHp": 5055,
+    "hunter": {
+      "greatsword": 1.037,
+      "flare": 1.115,
+      "reaper": 0.636,
+      "mimic": 0.867,
+      "prankster": 0.974,
+      "sniper": 1.116,
+      "naganotama": 1.223,
+      "tachi": 1.027
+    },
+    "attackPressure": 1.0
+  },
+  "emperor-mr4-raven": {
+    "targetSeconds": 80,
+    "referenceHp": 3850,
+    "baseHp": 4710,
+    "hunter": {
+      "greatsword": 1.135,
+      "flare": 0.937,
+      "reaper": 0.836,
+      "mimic": 0.632,
+      "prankster": 1.024,
+      "sniper": 1.182,
+      "naganotama": 1.599,
+      "tachi": 1.06
+    },
+    "attackPressure": 0.81
+  },
+  "emperor-mr4-dokudoku": {
+    "targetSeconds": 60,
+    "referenceHp": 2900,
+    "baseHp": 2955,
+    "hunter": {
+      "greatsword": 1.036,
+      "flare": 1.08,
+      "reaper": 0.984,
+      "mimic": 0.755,
+      "prankster": 1.668,
+      "sniper": 0.927,
+      "naganotama": 1.176,
+      "tachi": 1.37
+    },
+    "attackPressure": 1.0
+  },
+  "emperor-mr4-momimomi": {
+    "targetSeconds": 70,
+    "referenceHp": 4200,
+    "baseHp": 2350,
+    "hunter": {
+      "greatsword": 0.975,
+      "flare": 1.008,
+      "reaper": 0.793,
+      "mimic": 1.103,
+      "prankster": 1.764,
+      "sniper": 1.109,
+      "naganotama": 0.613,
+      "tachi": 1.059
+    },
+    "attackPressure": 0.64
+  },
+  "earth-dark-flare": {
+    "targetSeconds": 70,
+    "referenceHp": 3200,
+    "baseHp": 1820,
+    "hunter": {
+      "greatsword": 1.475,
+      "flare": 0.947,
+      "reaper": 1.63,
+      "mimic": 0.573,
+      "prankster": 1.955,
+      "sniper": 0.718,
+      "naganotama": 0.799,
+      "tachi": 0.993
+    },
+    "attackPressure": 0.466
+  },
+  "pou-minion": {
+    "targetSeconds": 50,
+    "referenceHp": 280,
+    "baseHp": 1970,
+    "hunter": {
+      "greatsword": 1.762,
+      "flare": 0.793,
+      "reaper": 2.232,
+      "mimic": 0.655,
+      "prankster": 0.879,
+      "sniper": 1.349,
+      "naganotama": 0.688,
+      "tachi": 0.943
+    },
+    "attackPressure": 1.0
+  }
+}

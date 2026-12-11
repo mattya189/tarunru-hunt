@@ -56,7 +56,7 @@ export class GhostRig{
     origin.set(0,0,0).applyMatrix4(this.asset.matrixWorld);vec.set(x,y,z).applyMatrix4(this.asset.matrixWorld)
     parent.worldToLocal(origin);parent.worldToLocal(vec);o.position.add(vec.sub(origin))
   }
-  pose(id:Pose,t:number,age:number,rage:boolean,build:number,reach:number,hurt:number,steer:number){
+  pose(id:Pose,t:number,age:number,rage:boolean,build:number,reach:number,hurt:number,steer:number,altered=false){
     for(const {obj,p,q,s} of this.rest){obj.position.copy(p);obj.quaternion.copy(q);obj.scale.copy(s)}
     const defeat=id==='defeat',move=id==='forward'||id==='back',hit=env(hurt,0,.055,.15,.62)
     this.idle.setEffectiveWeight(1);this.surge.setEffectiveWeight(move?.34:id==='head'?.45*env(t,.15,.45,.87,1.24):0)
@@ -107,6 +107,18 @@ export class GhostRig{
       if(id==='break'||id==='stagger'){x+=.66*collapse;y-=.46*collapse}
       if(move){z+=id==='back'?.41:-.52;y-=.09}
       if(defeat){y-=.53*ease(t,.78,1.39);twist+=side*.6*ease(t,.8,1.4)}
+      if(altered && id==='shot'){
+        const launch=env(t-(left?0:.52),.36,.86,1,1.48)
+        z+=.65*launch;twist+=side*.48*launch;fold-=.4*launch
+      }
+      if(altered && id==='absorb' && left){
+        const feed=env(t,0,.45,1.95,2.2)
+        x+=.7*feed;y-=.32*feed;fold+=.24*feed*Math.sin(t*9)
+      }
+      if(altered && id==='fist'){
+        const coil=env(t,.22,.65,3.76,4.35)
+        fold+=.95*coil;twist+=side*.55*coil;j.Mantle.rotateY(side===1?.22*coil:0)
+      }
       this.shift(n,side*x,y+(rage?.016*Math.sin(age*47+side):0),z)
       j[n].rotateZ(twist);j[left?'Fingers_L':'Fingers_R'].rotateX(fold)
     }
@@ -126,6 +138,7 @@ export class GhostRig{
       s.cut.value=-.2+3.42*Math.max(build,warp)
       if(defeat)s.cut.value=s.glasses?-.2+3.43*ease(t,3.96,4.5):s.body||s.hair?-.2+3.39*ease(t,1.38,3.40):-.2+3.42*ease(t,1.37,2.30)
       s.m.color.copy(s.color);s.m.emissive.copy(s.emission)
+      if(altered)s.m.emissive.lerp(light,s.glasses?.82:.15+.08*Math.sin(t*7))
       if(rage||id==='rage'){s.m.color.lerp(purple,s.glasses?.12:.39);s.m.emissive.lerp(s.glasses?light:purple,s.glasses?.80:.14)}
     }
   }

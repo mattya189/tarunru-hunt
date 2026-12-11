@@ -4,7 +4,7 @@ import type { Move } from './config'
 type Joint = 'root'|'face'|'leftWing'|'rightWing'|'body'|'pelvis'|'spine'|'tail'|'leftHip'|'rightHip'|'leftKnee'|'rightKnee'|'leftFoot'|'rightFoot'|'leftShoulder'|'rightShoulder'|'leftElbow'|'rightElbow'|'leftWrist'|'rightWrist'
 type Transform = {p:Vector3;q:Quaternion;s:Vector3}
 type Motion = Move|'idle'|'walk'|'run'|'turn'|'hit'|'stagger'|'defeat'
-export type MakuaPose = {motion:Motion;t:number;age:number;demon:number;lift:number;heading?:number;phase?:number;turn?:number}
+export type MakuaPose = {altered?:boolean;motion:Motion;t:number;age:number;demon:number;lift:number;heading?:number;phase?:number;turn?:number}
 const names:Record<Joint,string>={root:'InversionDemon',face:'InversionPivot',leftWing:'FlipperL',rightWing:'FlipperR',body:'DemonBody',
   pelvis:'GrowPelvis',spine:'GrowSpine',tail:'Tail',leftHip:'HipL',rightHip:'HipR',leftKnee:'KneeL',rightKnee:'KneeR',
   leftFoot:'AnkleL',rightFoot:'AnkleR',leftShoulder:'ShoulderL',rightShoulder:'ShoulderR',leftElbow:'ElbowL',rightElbow:'ElbowR',leftWrist:'WristL',rightWrist:'WristR'}
@@ -132,6 +132,14 @@ export class MakuaRig {
         case 'turn':twist=(p.turn??0)*.18;roll=.085*wind;break
         default:roll=.041*wind;pitch=.035*Math.sin(age*2.64);stretch=1+.012*wind
       }
+      if(p.altered && motion==='beam'){
+        const feint=key(t,[0,0],[2.12,0],[2.64,1],[2.98,.64],[3.26,0])
+        twist+=.38*feint;head-=.41*feint;wing+=.57*feint
+      }
+      if(p.altered && motion==='fatigue'){
+        const expose=key(t,[0,0],[.9,1],[2.85,1],[3.25,0])
+        pitch-=.29*expose;wing+=.78*expose;roll+=.13*expose
+      }
       this.rotate('root',pitch,twist,roll);this.joints.root.position.y+=bob
       this.rotate('face',head,0,-roll*.45)
       this.joints.face.scale.multiply(v.set(1+(stretch-1)*.6,stretch,stretch))
@@ -182,6 +190,10 @@ export class MakuaRig {
       case 'hit':pitch=.12+key(t,[0,0],[.07,-.24],[.15,-.07],[.3,0]);L=.28*Math.sin(t*16);R=.29*Math.sin((t-.035)*16);fold=-.27;break
       case 'stagger':crouch=-.44*Math.sin(Math.PI*clamp(t/1.15,0,1));pitch=.38*Math.sin(Math.PI*clamp(t/1.15,0,1));hipL=crouch*1.9;hipR=crouch*.56;kneeL=-crouch*2.55;kneeR=-crouch*1.9;R=-1.2*Math.sin(Math.PI*clamp(t/1.15,0,1));fold=-.75;break
       case 'defeat':pitch=key(t,[0,.15],[.30,-.12],[.7,.81],[1.19,1.33],[1.65,1.37]);crouch=key(t,[0,0],[.58,-.46],[1.25,-.88]);hipL=-.49;hipR=-.20;kneeL=.58;kneeR=.16;L=-.63;R=-.32;wide=.78;bank=.28*smooth(t/1.2);break
+    }
+    if(p.altered && motion==='spikes'){
+      const point=key(t,[0,0],[.62,1],[1.3,.66],[1.8,-.45],[2.3,.3],[2.5,0])
+      twist+=.5*point;R-=.74*point;fold-=.24*point;bank+=.14*point
     }
     this.rotate('root',0,p.heading??0,bank*.4)
     this.legs(hipL,hipR,kneeL,kneeR,crouch)

@@ -4,7 +4,11 @@ import type { HunterId } from '../rankings'
 import type { FlareModel } from '../flare/model'
 import type { ReaperModel } from '../reaper/model'
 
-type Profile={name:string;difficulty:string;trait:string;controls:string}
+export type Profile={
+  name:string;difficulty:string;trait:string;controls:string
+  family?:string;aliases?:string[];thumbnail?:string;assets?:string[]
+  unlock?:(progress:import('../guild').StoryProgress)=>string|undefined
+}
 type HunterContext={hunter:HunterModel;flare():Promise<FlareModel>;reaper():Promise<ReaperModel>}
 export type PrepareHunter=(context:HunterContext)=>Promise<(battle:Battle)=>void>
 const profiles=import.meta.glob<Profile>('./*/profile.ts',{eager:true,import:'default'})

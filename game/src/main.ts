@@ -61,7 +61,7 @@ import { hunterUnlockHint, isHunterId } from './hunter-selection'
 import { clearEvent, darkFlareWon, hunterSkins, savedSkin, saveSkin, skinUnlocked } from './hunter-skins'
 import { Controls } from './input'
 import { MonsterModel } from './monster-model'
-import { beginRun, finishRun, offlineHunt, type HunterId, type RankingRun } from './rankings'
+import { rankedHunters, beginRun, finishRun, offlineHunt, type HunterId, type RankingRun } from './rankings'
 import { bestClearTime, recordClearTime } from './clear-times'
 import { maxTargetSlots, TargetControls } from './target-controls'
 import { hasEnteredFirstQuest, rememberFirstQuest } from './first-quest-controls'
@@ -522,7 +522,9 @@ document.querySelector('#panel')!.addEventListener('click',async event=>{
       if(link.route==='guild'){
         const story=guildStories.find(s=>s.id===link.story)!
         const quest=story.quests.find(q=>q.id===link.id)!
-        guildStory=story;guildProgress=readGuildProgress(story);guildRank=quest.rank;guildQuest=quest
+        const progress=readGuildProgress(story)
+        if(!guildQuestAvailable(quest,progress,story))return
+        guildStory=story;guildProgress=progress;guildRank=quest.rank;guildQuest=quest
         switchTo('guild')
       }else if(link.route==='extension'){
         try{const quest=await extensionQuest(link.id);if(screen!==at)return
@@ -683,7 +685,12 @@ function prepareQuestAudio(data:MonsterData,hunterId:HunterId,fireballIntro=fals
 async function attachInvestigationEffects(field:Arena) {
   if(!investigation)return
   const {applyQuestWeather}=await import('./investigation/weather/stage5')
-  const q=investigation.selected()
+  const selected=investigation.selected()
+  const {applyPersonal}=await import('./investigation/specific/adapter')
+  applyPersonal(selected,battle,sequential?.index??0)
+  const {attachExtensions,builtinQuest}=await import('./investigation/extensions/registry')
+  await attachExtensions(battle,selected.anomalies,sequential?.index??0)
+  const q=builtinQuest(selected)
   applyQuestWeather(q,{arena:field,battle,scene,
     sound:(kind,at)=>{
       fx.sound(kind==='meteors'?'earth-slam':kind==='thunder'||kind==='rain'?'beam-release':kind==='frost'?'crystal':'air-pressure',at,.48)
@@ -705,8 +712,11 @@ async function advanceSequentialStage(run:SequentialHunt) {
   switchTo('loading')
   previous.clearWeather()
   try{
+    const q=run.investigation?investigation?.selected():undefined
+    const stage=q?(await import('./investigation/specific/adapter')).prepareTarget(q,data,index):data
+    const instance=stage.investigation?'/investigation/'+q!.id+'/'+index:stageInstance(run.quest.id,index,run.investigation)
     const [next]=await Promise.all([
-      loadBattle(data,field,field.prepare(),stageInstance(run.quest.id,index,run.investigation)),
+      loadBattle(stage,field,field.prepare(),instance),
       prepareQuestAudio(data,selectedHunter),
     ])
     if(sequential!==run||!isLoading())return
@@ -783,8 +793,11 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
       ? investigation!.monsters().map(investigationSequentialMember)
       : sequentialMembers(selectedMonster)
     appearance?.dispose();appearance=undefined
+    const first=members?.[0]??selectedMonster
+    const prepared=investigated?(await import('./investigation/specific/adapter')).prepareTarget(investigated,first,0):first
+    const instance=prepared.investigation?'/investigation/'+investigated!.id:members?stageInstance(selectedMonster.id,0,!!investigated):''
     const [next,configure,fieldLoaded,shot,skinSpec]=await Promise.all([
-      loadBattle(members?.[0]??selectedMonster,field,fieldReady,members?stageInstance(selectedMonster.id,0,!!investigated):''),
+      loadBattle(prepared,field,fieldReady,instance),
       prepareHunter(hunterId,{
         hunter,
         async flare(){
@@ -845,7 +858,7 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
 
     rankingRun=undefined
-    const request=addedQuest || investigation || testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : beginRun(huntQuestId(),selectedHunter).catch(()=>undefined)
+    const request=!rankedHunters.some(id=>id===selectedHunter) || addedQuest || investigation || testMode || swordTest || templeTrial || flarePrototype || offlineHunt || privateTrial || sniperTrial || import.meta.env.VITE_TACHI_TRIAL==='1' || selectedEvent() || extraHunt ? undefined : beginRun(huntQuestId(),selectedHunter).catch(()=>undefined)
     if(!isLoading()) return
     rankingRequest=request
     void request?.then(run=>{
@@ -1372,7 +1385,7 @@ async function openBalanceHarness() {
   input.enabled=true
   Object.assign(window,{huntBalance:{
     catalog:[...encounters.values()].map(({monster,quest,difficulty})=>({id:monster.id,name:monster.name,quest,difficulty,hp:monster.hp,model:monster.model,solo:!!monster.soloImpactTuned})),
-    async load(id:string){
+    async load(id:string,level?:string,_solo=false,modifiers?:import('./investigation/balance').InvestigationModifiers){
       const data=id===fixedId?{...tidebeast,id:fixedId,hp:1e7}:encounters.get(id)?.monster
       if(!data)throw new Error('Unknown balance scenario '+id)
       const field=arenaFor(data.fieldId)
@@ -1381,7 +1394,8 @@ async function openBalanceHarness() {
         battle.selectHunter()
         for(const m of battle.sceneModels)m.root.removeFromParent()
       }
-      battle=await loadBattle(data,field,ready)
+      const profile=level?new (await import('./investigation/balance')).InvestigationBalance(data.id,level,modifiers):undefined
+      battle=await loadBattle(profile?{...profile.prepare(data),soloImpactTuned:undefined}:data,field,ready,profile?'/investigation/'+level+'/'+JSON.stringify(modifiers):'')
       const scope=battleRenderRoots.get(battle)
       if(scope)scope.visible=true
       await ready

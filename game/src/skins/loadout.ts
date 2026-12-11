@@ -17,8 +17,8 @@ export function prepareAppearance(hunter:string,low:boolean){
   const paths=[...(stock[hunter]??[])]
   if(legacy?.model.endsWith('.glb'))paths.push(legacy.compactModel??legacy.model)
   warmQuestModels(paths,'hunter')
-  if(!id || hunterSkins.some(s=>s.id===id))return Promise.resolve<Appearance>({legacy:legacy?.id,layers:[]})
-  const spec=readAppearance('hunter/'+hunter,id,controller.signal).then(value=>{
+  const standard=!id || hunterSkins.some(s=>s.id===id)
+  const spec=standard?Promise.resolve<Appearance>({legacy:legacy?.id,layers:[]}):readAppearance('hunter/'+hunter,id,controller.signal).then(value=>{
     if(!controller.signal.aborted){
       for(const layer of value.layers)if(layer.path?.endsWith('.glb'))paths.push(layer.path)
       warmQuestModels(paths,'hunter')

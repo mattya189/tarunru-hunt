@@ -83,12 +83,24 @@ export interface Battle {
   readonly curseHud?:Pick<import('./utsumania/battle').UtsumaniaBattle,'pollution'|'stacks'|'illness'>
 }
 export interface HunterBehavior{
+  weapon?:WeaponData
   /** Return true when the custom actor handled its player step. The world and AI still advance. */
   step?(battle:Battle,delta:number,controls:BattleInput,yaw:number):boolean
   reset?(battle:Battle):void
   dispose?():void
 }
 export class Battle {
+  specific?:import('./investigation/specific/encounter').SpecificEncounter
+  private get investigationHunter(){
+    return this.flare?'flare':this.reaper?'reaper':this.mimic?'mimic':this.prankster?'prankster':this.sniper?'sniper':this.naganotama?'naganotama':this.tachi?'tachi':'greatsword'
+  }
+  protected investigationPlayerHit(damage:number,part:string){
+    return this.monster.data.investigation?.playerHit(damage,(this.playerHost??this).investigationHunter,part)??damage
+  }
+  private anomalyEffects?:import('./investigation/extensions/registry').AnomalyEffect[]
+  addAnomalyEffects(effects:import('./investigation/extensions/registry').AnomalyEffect[]){
+    if(effects.length)(this.anomalyEffects??=[]).push(...effects)
+  }
   private behavior?:HunterBehavior
   installHunterBehavior(behavior?:HunterBehavior){
     this.behavior?.dispose?.()
@@ -111,6 +123,10 @@ export class Battle {
   }
   weatherQuality(low:boolean) { this.weather?.quality(low) }
   clearWeather() {
+    if(this.anomalyEffects){
+      for(const effect of this.anomalyEffects)effect.dispose()
+      this.anomalyEffects=undefined
+    }
     const previous=this.weather
     this.weather=undefined
     this.spaceMoveTempo=1
@@ -358,7 +374,7 @@ export class Battle {
     return !this.outcome && !this.tamaFatigue && !this.tamaFieldFollowing && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
   }
   get flare() { return this.flareModel ? this.magic : undefined }
-  get weapon() { return this.tachi ? tachiWeapon : this.naganotama ? naganotamaWeapon : this.sniper ? sniperWeapon : this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
+  get weapon() { if(this.behavior?.weapon)return this.behavior.weapon; return this.tachi ? tachiWeapon : this.naganotama ? naganotamaWeapon : this.sniper ? sniperWeapon : this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
   get mimicOpening():Opening|undefined {
     if(this.outcome || (this.playerState!=='free' && this.playerState!=='swing') || this.guard)return
     return this.mimic?.context(this.elapsed)
@@ -531,6 +547,7 @@ export class Battle {
 
   update(dt: number, input: BattleInput, viewYaw: number) {
     this.controls=input
+    if(this.anomalyEffects&&!this.outcome)for(const effect of this.anomalyEffects)effect.step?.(dt)
     if (this.outcome) {
       this.clearWeather()
       if(this.reaper && this.outcomeTime===0) {
@@ -2813,6 +2830,7 @@ export class Battle {
     const factor=riskHost.soloRiskEnabled&&name!=='分身討伐'&&name!=='結晶破壊'
       ? riskHost.soloOffenseFactor(name,ranged,shotCommitment) : 1
     damage=this.finalBossDamage(best,this.preserveBossHealth(Math.min(maxDamage,factor===1?stock:Math.round(stock*factor))))
+    if(this.monster.data.investigation)damage=this.investigationPlayerHit(damage,best.config.name)
     if(damage<=0) return 0
     const dealt=Math.min(this.bossHp,damage)
     this.bossHp=Math.max(0,this.bossHp-damage)
@@ -2822,7 +2840,7 @@ export class Battle {
     if(periodic) this.fx.damageTick(best.center,damage,name)
     else this.fx.hit(best.center,damage,name,color,damage>=88,false,
       staggerScale < 1 ? 'magic-hit' : this.monster.data.metallic ? 'hit-armor' : 'hit-flesh')
-    this.onBossHit(staggerScale<1,dealt,best)
+    this.onBossHit(staggerScale<1,dealt,best,periodic)
     if (this.bossHp===0) {
       this.controls?.clearCombatBuffer()
       this.setBoss('defeat'); this.outcome='victory'; this.callout='討伐完了'; return dealt
@@ -2846,7 +2864,7 @@ export class Battle {
   protected preserveBossHealth(damage:number) { return damage }
   protected magicBossDamage(damage:number) { return damage }
   protected bossPartDamage(_part:MonsterModel['parts'][number],damage:number) { return damage }
-  protected onBossHit(_magic:boolean,_damage:number,_part:MonsterModel['parts'][number]) {}
+  protected onBossHit(_magic:boolean,_damage:number,_part:MonsterModel['parts'][number],_periodic=false) {}
   protected strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,_context?:SecondaryStrike) {
     if(!this.weather?.strike)return 0
     return this.weather.strike(damage,volume??this.terrainMeleeVolume,hitTargets,area)
@@ -3178,9 +3196,12 @@ export class Battle {
     const tuned=attacker.monster.data.soloImpactTuned && !a.nonDamaging && !weatherMajor && (!statusExpiry||a.soloImpact)
       ? tuneSoloImpact(attacker.soloImpactTuningId,this.weapon.hp,a.damage,statusExpiry?a.damage:a.damage*multiplier*damageScale,vulnerability,a.soloImpact)
       : undefined
-    const impactDamage=tuned??Math.max(1,Math.round(a.damage*multiplier*vulnerability))*damageScale
-    const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
-    const damage=statusExpiry?tuned??a.damage:a.nonDamaging?0:precise?Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
+    const native=tuned??Math.max(1,Math.round(a.damage*multiplier*vulnerability))*damageScale
+    const investigation=attacker.monster.data.investigation,move=sourceLabel||(a as Attack).label||'contact'
+    const impactDamage=investigation&&!weatherMajor?investigation.resolveContact(statusExpiry?a.damage:native,move,attacker.monster.data.id):native
+    const fixedChip=investigation&&a.guardDamage!==undefined?Math.min(impactDamage,investigation.resolveContact(a.guardDamage,move,attacker.monster.data.id,true)):a.guardDamage
+    const chip=fixedChip??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
+    const damage=statusExpiry?(investigation?impactDamage:tuned??a.damage):a.nonDamaging?0:precise?Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     if(this.isGreatsword && !guarded && damage>0) {
       this.controls?.clearCombatBuffer()
       this.sword.origin=undefined

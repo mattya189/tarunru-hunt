@@ -10,6 +10,7 @@ export interface Anomaly {
   danger: number
   cost: number
   tier?: 1 | 2 | 3
+  singleTargetOnly?:boolean
   maxTargets?: 1 | 2 | 3
   exclusiveWithKinds?: readonly Anomaly['kind'][]
   dangerFollowsUnlock?: boolean
@@ -62,9 +63,10 @@ export function drawAnomalies(entries: readonly Anomaly[], team: readonly Target
   const owners = team.map((_,i) => i)
   const commonLimit = 1 + Math.floor(random() * d.maxCommon)
   for (const a of shuffled(entries,random)) {
+    if(a.singleTargetOnly&&team.length!==1)continue
     if (a.compatible&&!a.compatible(field.id,team.map(t=>t.id))) continue
     if (a.maxTargets && team.length>a.maxTargets) continue
-    if (a.minLevel > d.level || (!a.dangerFollowsUnlock && a.danger > d.maxDanger) || (a.fields && !a.fields.includes(field.id))) continue
+    if (a.minLevel > d.level || (!a.dangerFollowsUnlock && a.danger > (a.kind==='monster'?Math.max(d.maxDanger,d.unlocks.monsterTier):d.maxDanger)) || (a.fields && !a.fields.includes(field.id))) continue
     if (a.kind === 'monster' && (a.tier ?? 1) > d.unlocks.monsterTier) continue
     if (a.kind === 'fieldCommon' && !d.unlocks.fieldCommon) continue
     if (a.kind === 'fieldSpecific' && !d.unlocks.fieldSpecific) continue

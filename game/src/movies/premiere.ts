@@ -56,7 +56,7 @@ export class PremierePlayer {
   }
   waitForStart():Promise<boolean>{
     const video=this.video
-    if(video.error)return Promise.resolve(false)
+    let retried=false
     if(video.readyState>=HTMLMediaElement.HAVE_FUTURE_DATA)return Promise.resolve(true)
     return new Promise(resolve=>{
       const events=new AbortController()
@@ -73,7 +73,14 @@ export class PremierePlayer {
       const timeout=window.setTimeout(()=>done(false),3500)
       skip.addEventListener('click',()=>done(false),{signal:events.signal})
       video.addEventListener('canplay',()=>done(true),{signal:events.signal})
-      video.addEventListener('error',()=>done(false),{signal:events.signal})
+      const retry=()=>{
+        console.warn('Premiere preload',video.currentSrc,video.error?.code)
+        if(retried){done(false);return}
+        retried=true
+        video.load()
+      }
+      video.addEventListener('error',retry,{signal:events.signal})
+      if(video.error)retry()
     })
   }
   finish(){this.close?.()}

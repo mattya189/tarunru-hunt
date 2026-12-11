@@ -7,8 +7,10 @@ const slots=['outfit','model','weapon','material','texture','effect','motion','v
 export function compileSkins(records,hasAsset=()=>true){
   const owners=new Map(),seen=new Set(),files=new Map()
   for(const record of records){
+    const keys=['id','owner','name','description','rarity','category','thumbnail','unlock','releaseDate','order','limited','appearance']
+    if(Object.keys(record).some(key=>!keys.includes(key)))throw Error('Unexpected skin property '+record.id)
     const {id,owner,name,description='',rarity='standard',category='outfit',thumbnail,unlock,releaseDate,order=0,limited=false,appearance}=record
-    if(!idPattern.test(id)||id==='default'||seen.has(id)||!/^((hunter|monster)\/[A-Za-z0-9_-]+)$/.test(owner)||!name||!appearance)throw Error('Invalid skin '+id)
+    if(typeof id!=='string'||!idPattern.test(id)||id==='default'||seen.has(id)||!/^((hunter|monster)\/[A-Za-z0-9_-]+)$/.test(owner)||!name||!appearance)throw Error('Invalid skin '+id)
     seen.add(id)
     if(!Number.isFinite(order)||!Array.isArray(appearance.layers)||!unlock?.type)throw Error('Incomplete skin '+id)
     if(releaseDate && !Number.isFinite(Date.parse(releaseDate)))throw Error('Invalid releaseDate '+id)
@@ -51,7 +53,7 @@ export function skinCatalog(testRecords){
   let compiled,root
   function compile(){
     const legacy=JSON.parse(readFileSync(join(root,'src/hunter-skins.json'),'utf8')).map(s=>({
-      ...s,owner:'hunter/'+s.hunterId,thumbnail:'hunters/'+s.id+'.webp',category:s.model.startsWith('palette:')?'palette':'outfit',
+      id:s.id,name:s.name,unlock:s.unlock,owner:'hunter/'+s.hunterId,thumbnail:'hunters/'+s.id+'.webp',category:s.model.startsWith('palette:')?'palette':'outfit',
       appearance:{legacy:s.id,layers:[]},
     }))
     const dir=join(root,'content/skins')

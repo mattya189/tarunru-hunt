@@ -1,1 +1,22 @@
-{"name":"shiosai-hunt","version":"1.0.0","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc --noEmit && vite build","preview":"vite preview","inspect":"node tools/inspect-model.mjs"},"dependencies":{"three":"0.180.0"},"devDependencies":{"@types/three":"0.180.0","typescript":"5.9.3","vite":"6.4.1"}}
+{
+  "name": "shiosai-hunt",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "inspect": "node tools/inspect-model.mjs",
+    "validate:content": "node tools/export-catalog.mjs && node tools/validate-content.mjs && node tools/check-content-runtime.mjs",
+    "prebuild": "npm run validate:content"
+  },
+  "dependencies": {
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "@types/three": "0.180.0",
+    "typescript": "5.9.3",
+    "vite": "6.4.1"
+  }
+}

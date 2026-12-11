@@ -8,7 +8,8 @@ let player:string|undefined
 
 export const rankedHunters = ['greatsword','flare','reaper','mimic','prankster','sniper','naganotama','tachi'] as const
 export const playableHunters = rankedHunters
-export type HunterId = typeof playableHunters[number]
+export type RankedHunterId = typeof rankedHunters[number]
+export type HunterId = string
 
 export type RankingEra = 'current' | 'legacy'
 const rankingOperation=(operation:string,era:RankingEra='current') =>

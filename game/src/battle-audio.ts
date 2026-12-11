@@ -140,13 +140,23 @@ function clipFilename(cue:SoundCue) {
   return cue+(group==='makua'||group==='momimomi'?'.m4a':group?'.mp3':'.wav')
 }
 
+export const soundAssetList=()=>Object.keys(cues).map(id=>({id,path:'audio/sfx/'+clipFilename(id as SoundCue)}))
+
 async function loadClip(cue: SoundCue, timeoutMs=7000) {
   const controller = new AbortController()
   const timeout = setTimeout(() => controller.abort(), timeoutMs)
   try {
-    const response = await fetch(base + 'sfx/' + clipFilename(cue), { signal: controller.signal })
-    return response.ok ? await response.arrayBuffer() : undefined
-  } catch { return undefined }
+    for(let attempt=1;attempt<=2;attempt++){
+      try{
+        const response=await fetch(base+'sfx/'+clipFilename(cue),{signal:controller.signal})
+        if(!response.ok)throw Error('HTTP '+response.status)
+        return await response.arrayBuffer()
+      }catch(error){
+        console.warn('Audio request',cue,attempt,error)
+        if(controller.signal.aborted)return undefined
+      }
+    }
+  } catch(error){console.warn('Audio load',cue,error);return undefined}
   finally { clearTimeout(timeout) }
 }
 

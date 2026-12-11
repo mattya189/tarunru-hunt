@@ -1,3 +1,4 @@
+import {hunterProfiles} from './hunters/registry'
 import type { HunterId } from './rankings'
 import overviewUrl from './controls-overview.webp?url'
 
@@ -244,7 +245,8 @@ export function mountControlsGuide(panel:HTMLElement, initial?:HunterId, imageUr
 
   function open(id:CategoryId) {
     selected=id
-    const {name,tip:note,sections}=categories[id]
+    const profile=hunterProfiles[id]
+    const {name,tip:note,sections}=categories[id]??(profile?{name:profile.name,tip:profile.trait,sections:[basic([['基本操作',profile.controls,'',profile.trait]])]}:categories.general)
     title.textContent=name
     tip.textContent=note
     nav.hidden=credits.hidden=true
