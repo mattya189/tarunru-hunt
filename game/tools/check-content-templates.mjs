@@ -10,7 +10,7 @@ let server,browser
 try{
   for(const name of ['src','build','tools','package.json','vite.config.ts','tsconfig.json','index.html'])cpSync(join(src,name),join(root,name),{recursive:true})
   for(const name of ['node_modules','public'])symlinkSync(resolve(name),join(root,name),'dir')
-  for(const [name,path] of Object.entries({hunter:'src/hunters/sample-swordsman',monster:'src/encounters/sample-shore-form',quest:'src/content/quests/sample-hunt',field:'src/content/fields/FIELD_1001',skin:'content/skins'})){
+  for(const [name,path] of Object.entries({abilities:'src/content/abilities/sample',hunter:'src/hunters/sample-swordsman',monster:'src/encounters/sample-shore-form',quest:'src/content/quests/sample-hunt',field:'src/content/fields/FIELD_1001',skin:'content/skins'})){
     const dest=join(root,path);mkdirSync(dest,{recursive:true});cpSync(join(src,'docs/templates',name),dest,{recursive:true})
   }
   const run=(command,args)=>execFileSync(command,args,{cwd:root,stdio:'inherit'})
@@ -42,6 +42,14 @@ try{
     return {boss:b.questData.id,colors,skin:localStorage.getItem('megane-hunt-hunter-skin:sample-swordsman'),hp:b.weapon.hp}
   })
   assert.equal(state.boss,'sample-shore-form');assert.ok(state.colors.includes(0x174864));assert.equal(state.hp,130)
-  assert.equal(state.skin,'sample-shore-blue');assert.deepEqual(errors,[])
+  assert.equal(state.skin,'sample-shore-blue')
+  await page.evaluate(()=>{
+    const {battle,input}=huntTest,hit=battle.strikeAbility.bind(battle)
+    battle.strikeAbility=(volume,damage,name,area)=>{window.qaMove={damage,name};return hit(volume,damage,name,area)}
+    input.press('mark');input.release('mark')
+  })
+  await page.waitForFunction(()=>window.qaMove?.name==='試験波')
+  assert.equal(await page.evaluate(()=>qaMove.damage),35)
+  assert.deepEqual(errors,[])
   console.log('Template quest, actor, field registration, skin preview, equipment and combat OK')
 }finally{await browser?.close();await server?.close();rmSync(root,{recursive:true,force:true})}

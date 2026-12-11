@@ -34,5 +34,14 @@ try{
   assert.throws(()=>compileSkins([{...skin,hp:4}]))
   assert.throws(()=>compileSkins([{...skin,appearance:{layers:[{slot:'model',path:'bad.glb'}]}}],()=>false))
   assert.throws(()=>compileSkins([{...skin,appearance:{layers:[{slot:'palette',color:'#ABCDEF',damage:9}]}}]))
+  const {AbilityTimeline,indexAbilities}=await server.ssrLoadModule('/src/content/abilities.ts')
+  const trace=[],timeline=new AbilityTimeline(),actor={elapsed:0}
+  const move={id:'test',name:'test',damage:20,windup:.5,active:.1,recovery:.4,cooldown:2,hit:()=>trace.push('hit'),finish:(_,cancelled)=>trace.push(cancelled?'cancel':'end')}
+  assert.throws(()=>indexAbilities([move,move]));assert.throws(()=>indexAbilities([{...move,damage:-2}]))
+  assert.equal(timeline.start(actor,move),true);actor.elapsed=.49;timeline.step()
+  assert.deepEqual(trace,[]);actor.elapsed=.5;timeline.step();timeline.step()
+  actor.elapsed=1;timeline.step();assert.deepEqual(trace,['hit','end'])
+  assert.equal(timeline.start(actor,move),false);actor.elapsed=2;assert.ok(timeline.start(actor,move))
+  timeline.cancel();assert.deepEqual(trace,['hit','end','cancel'])
   console.log('Registry, skin schema, resource sharing, cancellation, priority and eviction OK')
 }finally{await server.close()}

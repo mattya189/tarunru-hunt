@@ -320,6 +320,7 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
     warmQuestModels([])
     if(next!=='intro')clearAppearanceWarm()
   }
+  if((screen==='skins'||screen==='hunters')&&next!=='skins'&&next!=='hunters')hunter?.releaseInactiveCostumes()
   if(next==='title' || next==='failure' || next==='victory')warmQuestModels([],'relay')
   if(next==='title' || next==='hunters' || next==='movie'){appearance?.dispose();appearance=undefined}
   if(next==='hunters' || next==='guild' && guildQuest) {
@@ -580,7 +581,7 @@ async function chooseSkin(id:string) {
   try {
     // Give the loading indicator a paint before the first asset decode.
     if(loading)await new Promise<void>(resolve=>requestAnimationFrame(()=>requestAnimationFrame(()=>resolve())))
-    await hunter.equipSkin(skin)
+    await hunter.equipSkin(skin,true)
     equippedSkin=skin
     saveSkin(skin)
     skinMessage=skin?`${skin.name}を装備した`:'標準の見た目に戻した'

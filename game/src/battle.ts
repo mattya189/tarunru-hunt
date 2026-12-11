@@ -374,7 +374,10 @@ export class Battle {
     return !this.outcome && !this.tamaFatigue && !this.tamaFieldFollowing && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
   }
   get flare() { return this.flareModel ? this.magic : undefined }
-  get weapon() { if(this.behavior?.weapon)return this.behavior.weapon; return this.tachi ? tachiWeapon : this.naganotama ? naganotamaWeapon : this.sniper ? sniperWeapon : this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
+  get weapon() {
+    if(this.behavior?.weapon)return this.behavior.weapon
+    return this.tachi ? tachiWeapon : this.naganotama ? naganotamaWeapon : this.sniper ? sniperWeapon : this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon
+  }
   get mimicOpening():Opening|undefined {
     if(this.outcome || (this.playerState!=='free' && this.playerState!=='swing') || this.guard)return
     return this.mimic?.context(this.elapsed)

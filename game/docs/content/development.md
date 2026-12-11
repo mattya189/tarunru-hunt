@@ -9,6 +9,7 @@
 |元ディレクトリ|コピー先|役割|
 |---|---|---|
 |monster/|src/encounters/sample-shore-form/|ids.json が戦闘ID、card.json が一覧情報、data.ts が既存個体から継承した数値・技・部位、factory.ts が戦闘オブジェクトを生成する|
+|abilities/|src/content/abilities/sample/|moves.ts が試験波の発生・判定・硬直・クールタイムを定義する|
 |quest/|src/content/quests/sample-hunt/|一覧の登録・討伐対象と、選択時に読むクエスト定義を結ぶ|
 |hunter/|src/hunters/sample-swordsman/|profile.ts は名前・操作説明・難易度・画像。actor.ts の prepare が選択した操作キャラを戦闘に接続する|
 |skin/|content/skins/|shore-blue.json が対応ハンターと表示部分の色だけを指定する|
@@ -39,7 +40,7 @@ node tools/check-combat-parity.mjs /path/to/baseline/game
 
 通常技・AI・形態変化・召喚を個体のディレクトリに置き、factory から読み込む。専用の Battle 派生クラスは既存の接触・ガード・回避・固定ステップを使える。追加エフェクトは専用 scene に所属させる。生成経路は既存の ganmel、複数体の生成は emperor-mr4-shore-trio が参考になる。onEncounterFrame、onEncounterQuality、onEncounterRelease で演出の更新・品質切替・終了処理を接続する。
 
-操作キャラの prepare はリグの準備後に設定関数を返す。設定関数は連戦の次戦でも呼ばれる。新しい操作方式は installHunterBehavior の weapon、step、reset、dispose で実装する。step が true を返すフレームは固有処理がプレイヤーの更新を担当し、敵AIとフィールドは通常どおり進む。既存の入力バッファ・技ボタンを使う。profile には任意で thumbnail、aliases、assets、family、解放ヒントを返す unlock 関数を定義できる。共通の世界ランキングで扱う競技IDは既存の許可リスト・サーバー側の定義と対応する。
+操作キャラの prepare はリグの準備後に設定関数を返す。設定関数は連戦の次戦でも呼ばれる。追加技は moves.json で「パックID/技ID」を列挙する。同じパックを複数の操作キャラ・モンスターから参照できる。選択されたキャラの prepare または factory が受け取る moves から必要な技を取得する。AbilityTimeline は発生、命中イベント、終了、キャンセル、クールタイムを既存の戦闘時計で進める。新しい操作方式は installHunterBehavior の weapon、step、reset、dispose で実装する。step が true を返すフレームは固有処理がプレイヤーの更新を担当し、敵AIとフィールドは通常どおり進む。既存の入力バッファ・技ボタンを使う。profile には任意で thumbnail、aliases、assets、family、解放ヒントを返す unlock 関数を定義できる。共通の世界ランキングで扱う競技IDは既存の許可リスト・サーバー側の定義と対応する。
 
 追加クエストの route は extension。キャラクター検索の「対応クエスト」から選んで出撃できる。既存のストーリーの昇格や緊急・エクストラ抽選に加える場合は、そのストーリーの解放条件と報酬経路も設定する。新規フィールドは FIELD_数字 で追加する。調査の旧シードを再現するフィールド順を変えず、新規フィールドの適性と歩行範囲は実際の地形で確認する。
 
@@ -61,6 +62,8 @@ src/investigation/extensions/各リビジョン/ に definition.json、effect.ts
 |voice / sound|元品質の音源の path と再生イベントを設定する。ボリュームは効果音設定に従い、標準キャラのボイス経路は独立している|
 
 layers の順番はモデル、表面の差分、アニメーションの順が基本。未指定部位はキャラクターの標準外見を使う。攻撃発生、無敵、当たり判定といった数値はスキンの入力に含まれない。イベント名は実際の戦闘状態（swing、charge、dodge など）、intro、victory。別リグのクリップはボーン名と階層の対応を確認する。追加演出は実際のカメラと敵の大技予兆を同時表示して確認する。
+
+キャラ独自の表示リグは src/hunters/キャラID/preview.ts の preparePreview に置く。表示後の解放処理を返せる。装備とプレビューで同じ色テクスチャを使用すると、最後の利用者が外した時に解放する。
 
 一覧は所有者ごとに128件ずつ配信し、検索時は4096件単位の索引を Worker が読み込む。画面には4枚と選択中の3Dプレビューだけを置く。スキンの版は一覧と外見定義の内容から算出する。モデルのパスを据え置いてバイナリを更新した場合は、アセット配信の版も更新する。
 

@@ -6,6 +6,7 @@ export function filterSkins(cards:readonly SkinCard[],filter:SkinFilter,flags:(c
   const rows=cards.filter(c=>{
     if(name&&!c.name.normalize('NFKC').toLocaleLowerCase('ja').includes(name))return false
     if(filter.rarity&&c.rarity!==filter.rarity||filter.limited&&!c.limited)return false
+    if(!filter.favorite&&!filter.ownership)return true
     const state=flags(c)
     return (!filter.favorite||state.favorite)&&(!filter.ownership||!!state.owned===(filter.ownership==='owned'))
   })

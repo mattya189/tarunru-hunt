@@ -1,6 +1,6 @@
 import { assetUrl } from '../content/asset-url'
 import { equippedId,eventCleared,clearedEvents } from '../hunter-skins'
-import { inventoryFor,favoriteSkin } from './inventory'
+import { inventoryPage,favoriteSkin } from './inventory'
 import { prefix,filterSkins,listSkinPages,readAppearance,readSkinPage,type SkinCard,type SkinFlags } from './catalog'
 import './browser.css'
 
@@ -30,8 +30,9 @@ export async function showSkinBrowser(hunter:string,equip:(card?:SkinCard)=>Prom
   const save=async(card?:SkinCard)=>{try{await equip(card);close()}catch(error){report(error)}}
   el('[data-default]').onclick=()=>void save()
   try{
-    const [index,stored]=await Promise.all([listSkinPages(owner,ownerLife.signal),inventoryFor(owner).catch(()=>new Map<string,SkinFlags>())])
-    const records:Map<string,SkinFlags>=stored
+    const index=await listSkinPages(owner,ownerLife.signal)
+    let records=new Map<string,SkinFlags>()
+    const pageFlags=(rows:SkinCard[])=>inventoryPage(owner,rows.map(c=>c.id)).catch(()=>new Map<string,SkinFlags>())
     const flags=(card:SkinCard):SkinFlags=>{
       const record=records.get(card.id)
       return {...record,owned:!!record?.owned||card.unlock.type==='default'||!!card.unlock.questId&&eventCleared(card.unlock.questId)}
@@ -51,6 +52,7 @@ export async function showSkinBrowser(hunter:string,equip:(card?:SkinCard)=>Prom
           const value=!flags(card).favorite
           await favoriteSkin(owner,card.id,value)
           records.set(card.id,{...records.get(card.id),favorite:value})
+          worker?.postMessage({changed:true})
           favorite.textContent=value?'★ お気に入り':'☆ お気に入り'
           if(new FormData(form).get('favorite'))await render()
         }catch(error){report(error)}finally{favorite.disabled=false}
@@ -84,11 +86,12 @@ export async function showSkinBrowser(hunter:string,equip:(card?:SkinCard)=>Prom
             const failed=(event:ErrorEvent)=>{finish();reject(Error(event.message));worker?.terminate();worker=undefined}
             control.signal.addEventListener('abort',cancel,{once:true})
             worker!.addEventListener('message',message);worker!.addEventListener('error',failed)
-            worker!.postMessage({id,filter,page,size:PAGE,records,clears:clearedEvents()})
+            worker!.postMessage({id,filter,page,size:PAGE,owner,clears:clearedEvents()})
           })
           rows=result.rows;total=result.total;page=result.page
         }else if(filtered){
           for(const path of index.pages)rows.push(...await readSkinPage(path,control.signal))
+          const values=await pageFlags(rows);control.signal.throwIfAborted();records=values
           rows=filterSkins(rows,filter,flags);total=rows.length
           page=Math.min(page,Math.max(0,Math.ceil(total/PAGE)-1))
           rows=rows.slice(page*PAGE,(page+1)*PAGE)
@@ -96,7 +99,8 @@ export async function showSkinBrowser(hunter:string,equip:(card?:SkinCard)=>Prom
           const first=page*PAGE
           rows=(await readSkinPage(index.pages[Math.floor(first/128)],control.signal)).slice(first%128,first%128+PAGE)
         }
-        control.signal.throwIfAborted()
+        const visible=await pageFlags(rows)
+        control.signal.throwIfAborted();records=visible
         preview?.abort();el('[data-preview]').replaceChildren()
         const cards=el('[data-cards]');cards.replaceChildren()
         for(const card of rows){

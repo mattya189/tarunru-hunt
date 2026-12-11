@@ -1,3 +1,4 @@
+import {inventoryFor} from './inventory'
 import type { SkinCard } from './catalog'
 import { filterSkins,type SkinFlags,type SkinFilter } from './filter'
 
@@ -11,16 +12,21 @@ async function readAll(){
   }
   return rows
 }
-type Query={id:number;filter:SkinFilter;page:number;size:number;records:Map<string,SkinFlags>;clears:string[]}
-self.onmessage=async({data}:MessageEvent<{urls:string[]}|Query>)=>{
+let flags:Promise<Map<string,SkinFlags>>|undefined
+type Query={owner:string;id:number;filter:SkinFilter;page:number;size:number;clears:string[]}
+self.onmessage=async({data}:MessageEvent<{urls:string[]}|{changed:true}|Query>)=>{
+  if('changed' in data){flags=undefined;return}
   if('urls' in data){urls=data.urls;catalogue=undefined;return}
   latest=data.id
   try{
     const rows=await (catalogue??=readAll().catch(error=>{catalogue=undefined;throw error}))
     if(latest!==data.id)return
+    const needFlags=data.filter.favorite||data.filter.ownership||data.filter.sort==='acquired'
+    const records=needFlags?await (flags??=inventoryFor(data.owner).catch(()=>new Map())):undefined
+    if(latest!==data.id)return
     const clears=new Set(data.clears)
     const hits=filterSkins(rows,data.filter,card=>{
-      const entry=data.records.get(card.id)
+      const entry=records?.get(card.id)
       return {...entry,owned:!!entry?.owned||card.unlock.type==='default'||!!card.unlock.questId&&clears.has(card.unlock.questId)}
     })
     const page=Math.min(data.page,Math.max(0,Math.ceil(hits.length/data.size)-1))

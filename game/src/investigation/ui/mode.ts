@@ -15,7 +15,7 @@ import { terrainRegistry } from '../terrain/stage5'
 import {woodRegistry,spaceRegistry} from '../space/stage5'
 
 export async function investigationMode(volume:()=>number) {
-  const {playableRegistry}=await import('../quest-generation/live')
+  const [{playableRegistry}]=await Promise.all([import('../quest-generation/live'),import('../specific/adapter')])
   const personal=playableRegistry.questRegistry()
   const verified=personal.definitions.filter(a=>personal.implemented.has(a.id+'@'+a.revision))
   const versions=extensionRegistries({...woodRegistry,version:woodRegistry.version+'-personal-1',

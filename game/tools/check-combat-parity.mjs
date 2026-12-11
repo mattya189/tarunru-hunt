@@ -38,13 +38,29 @@ async function collect(root){
           const {runBatch}=await import('/tools/balance-policy.mjs')
           const ids=scene==='balance-fixed'?['greatsword','flare','reaper','mimic','prankster','sniper','naganotama','tachi']:['greatsword']
           const rows=[]
-          for(const id of ids){
+          const {battle}=await huntBalance.equip('greatsword')
+          const step=battle.update
+          let previous,responded=false
+          // Test the active actors, including group controllers whose host has no boss moves of its own.
+          battle.update=function(...args){
+            const result=step.apply(this,args)
+            if(!responded){
+              const targets=this.opponents??this.activeOpponents??[this]
+              const snapshot=Array.from(targets,e=>[e.bossState,e.m.x.toFixed(2),e.m.z.toFixed(2),e.callout,e.attack?.id]).flat().join('|')
+              if(previous!==undefined&&previous!==snapshot)responded=true
+              previous=snapshot
+            }
+            return result
+          }
+          try{for(const id of ids){
             const batch=await runBatch({id,profile:'core',limit:30,seeds:scene==='emperor-mr4-shore-trio'?[1,2,3,4,5]:[2654435761]})
             for(const row of batch){
               if(!Number.isFinite(row.damage)||row.combatTime<=0)throw Error('Invalid simulation '+scene)
               rows.push(row)
             }
           }
+          }finally{battle.update=step}
+          if(scene!=='balance-fixed'&&!responded)throw Error('AI did not change state or position: '+scene)
           return rows
         },scene)
       }

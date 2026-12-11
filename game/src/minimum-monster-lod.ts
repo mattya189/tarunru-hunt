@@ -1,3 +1,4 @@
+import {fetchAsset} from './content/asset-url'
 import { BufferAttribute, Mesh, type BufferGeometry, type Object3D } from 'three'
 
 // These assets are bundled against the original glTF topology. Only draw indices
@@ -9,7 +10,7 @@ const tables=new Map<string,Promise<Map<string,Entry>|undefined>>()
 function load(path:string) {
   let pending=tables.get(path)
   if(!pending){
-    pending=fetch(import.meta.env.BASE_URL+path.replace(/\.glb$/,'.minimum.bin')).then(async response=>{
+    pending=fetchAsset(path.replace(/\.glb$/,'.minimum.bin')).then(async response=>{
       if(!response.ok)return
       const bytes=await response.arrayBuffer(),r=new DataView(bytes)
       if(r.getUint32(0)!==0x4c494458)return

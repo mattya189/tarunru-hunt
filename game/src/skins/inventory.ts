@@ -40,3 +40,18 @@ export const grantSkin=(owner:string,id:string,at=Date.now())=>edit(owner,id,ent
   if(!entry.owned){entry.owned=true;entry.acquired=at}
 })
 export const favoriteSkin=(owner:string,id:string,favorite:boolean)=>edit(owner,id,entry=>{entry.favorite=favorite})
+
+/** List pages only need flags for the visible IDs. A whole inventory is read by the filter worker when required. */
+export async function inventoryPage(owner:string,ids:readonly string[]){
+  const rows=new Map<string,Entry>()
+  if(!ids.length)return rows
+  const db=await open()
+  return new Promise<Map<string,Entry>>((resolve,reject)=>{
+    const tx=db.transaction('items'),store=tx.objectStore('items')
+    for(const id of new Set(ids)){
+      const request=store.get([owner,id])
+      request.onsuccess=()=>{if(request.result)rows.set(id,request.result)}
+    }
+    tx.oncomplete=()=>resolve(rows);tx.onabort=()=>reject(tx.error)
+  })
+}

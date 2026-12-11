@@ -1,8 +1,9 @@
-import { AnimationMixer, Color, LoopOnce, Mesh, MeshStandardMaterial, SRGBColorSpace, TextureLoader, type Object3D, type AnimationAction, type AnimationClip, type Texture, type SkinnedMesh } from 'three'
+import { AnimationMixer, Color, LoopOnce, Mesh, MeshStandardMaterial, type Object3D, type AnimationAction, type AnimationClip, type Texture, type SkinnedMesh } from 'three'
 import { clone as cloneRig } from 'three/addons/utils/SkeletonUtils.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
 import { loadGameModel } from '../battle-assets'
+import { acquireSkinTexture } from './texture'
 import { assetUrl } from '../content/asset-url'
 import { releaseRenderTrees } from '../release-render-tree'
 import type { Appearance } from './catalog'
@@ -35,9 +36,10 @@ export class SkinAppearance{
           const materialCopies=new Map<MeshStandardMaterial,MeshStandardMaterial>()
           let texture:Texture|undefined
           if(layer.slot==='texture'){
-            texture=await new TextureLoader().loadAsync(assetUrl(path!))
-            texture.colorSpace=SRGBColorSpace;texture.flipY=false
-            instance.cleanup.push(()=>texture!.dispose())
+            const lease=await acquireSkinTexture(path!)
+            texture=lease.texture
+            instance.cleanup.push(lease.release)
+            signal?.throwIfAborted()
           }
           mount.traverse(node=>{
             if(!(node instanceof Mesh))return
@@ -61,11 +63,17 @@ export class SkinAppearance{
           })
         }else if(layer.slot==='voice'||layer.slot==='sound'){
           const media=new Audio(assetUrl(path!));media.preload='auto'
+          let retried=false
+          const retry=()=>{
+            console.warn('Skin audio load',path,media.error?.code)
+            if(!retried){retried=true;media.load()}
+          }
+          media.addEventListener('error',retry)
           const event=layer.event??'swing'
           const callbacks=instance.events.get(event)??[]
           callbacks.push(volume=>{media.volume=volume;media.currentTime=0;void media.play().catch(error=>console.warn('Skin audio',path,error))})
           instance.events.set(event,callbacks)
-          instance.cleanup.push(()=>{media.pause();media.removeAttribute('src');media.load()})
+          instance.cleanup.push(()=>{media.removeEventListener('error',retry);media.pause();media.removeAttribute('src');media.load()})
         }else{
           const asset=await loadGameModel(path!,loader),root=asset.scene
           instance.cleanup.push(()=>releaseRenderTrees([root]))
@@ -102,6 +110,14 @@ export class SkinAppearance{
             })
             visuals.set(mount,root)
           }else{
+            // Draw decorative passes before gameplay warnings, without writing to their depth buffer.
+            root.traverse(node=>{
+              if(!(node instanceof Mesh))return
+              node.renderOrder=-1
+              for(const material of Array.isArray(node.material)?node.material:[node.material]){
+                material.transparent=true;material.depthWrite=false
+              }
+            })
             root.visible=false
             const event=layer.event??(layer.slot==='effect'?'swing':layer.slot)
             instance.effects.push({root,event})

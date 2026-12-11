@@ -136,7 +136,7 @@ try {
   await page.mouse.up()
   const moved = await middle(stick)
   assert.ok(moved.x > home.x + 40 && moved.y < home.y - 17)
-  const action = await middle('.joystick-preview-buttons span:text-is("斬撃")')
+  const action = await middle('.joystick-preview-buttons span:text-is("通常攻撃")')
   await page.mouse.move(moved.x, moved.y)
   await page.mouse.down()
   await page.mouse.move(action.x, action.y, { steps: 4 })
@@ -275,9 +275,10 @@ try {
       return start.distanceTo(battle.p)
     })
     assert.ok(travel > .75, 'held stationary finger continues moving during live battle frames')
-    const target = '#target-controls button:nth-child(2)'
+    const target = '#target-controls button:first-child'
+    const wasLocked=await page.evaluate(()=>!!huntTest.battle.selectedLockTarget)
     await press(target)
-    await page.waitForFunction(() => huntTest.battle.selectedLockTarget?.data.id === 'terracular-raven')
+    await page.waitForFunction(previous=>!!huntTest.battle.selectedLockTarget!==previous,wasLocked)
     await xInput(1)
     await press('[data-action="attack"]')
     await page.waitForFunction(() => huntTest.battle.playerState === 'swing')

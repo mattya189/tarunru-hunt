@@ -10,10 +10,20 @@ from playwright.sync_api import sync_playwright
 
 class QuietFiles(http.server.SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
+    def copyfile(self,source,destination):
+        try:
+            while block:=source.read(65536):
+                destination.write(block)
+                with self.server.counter_lock:
+                    self.server.body_bytes+=len(block)
+        except (BrokenPipeError,ConnectionResetError):
+            pass
 
-def run(directory,skin_count,actor_count,extra_ui=True):
+def run(directory,skin_count,actor_count,extra_ui=True,auto_intro=False):
     handler=functools.partial(QuietFiles,directory=directory)
     server=http.server.ThreadingHTTPServer(('127.0.0.1',0),handler)
+    server.body_bytes=0
+    server.counter_lock=threading.Lock()
     threading.Thread(target=server.serve_forever,daemon=True).start()
     with sync_playwright() as playwright:
         browser=playwright.chromium.launch(executable_path=os.environ.get('HUNT_CHROMIUM'),args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader','--enable-precise-memory-info','--autoplay-policy=no-user-gesture-required'])
@@ -74,6 +84,7 @@ def run(directory,skin_count,actor_count,extra_ui=True):
             m['fps']=1000/statistics.mean(intervals);m['meanFrameMs']=statistics.mean(intervals);m['p95FrameMs']=sorted(intervals)[37]
             cdp=page.context.new_cdp_session(page);cdp.send('HeapProfiler.collectGarbage')
             m['heapBytes']=page.evaluate('performance.memory.usedJSHeapSize');m['gpuObjects']=page.evaluate('gpu')
+            m['battleServedBodyBytes']=server.body_bytes
             m['battleTransferBytes']=page.evaluate("performance.getEntriesByType('resource').reduce((s,r)=>s+r.transferSize,0)")
             click('#pause');t=clock();click('[data-cmd=retry]');ready('body[data-screen=battle]');m['repeatBattleMs']=clock()-t
             click('#pause');click('[data-cmd=title]');click('[data-cmd=movies]');t=clock();click('[data-movie=galdhand]')
@@ -81,12 +92,20 @@ def run(directory,skin_count,actor_count,extra_ui=True):
                 page.wait_for_function("document.querySelector('#premiere-video').currentTime>0",arg=None,timeout=5000)
                 m['movieMs']=clock()-t
             except Exception as exc:m['movieError']=str(exc).splitlines()[0]
+            m['totalServedBodyBytes']=server.body_bytes
             m['totalTransferBytes']=page.evaluate("performance.getEntriesByType('resource').reduce((s,r)=>s+r.transferSize,0)")
             m['localStorageUtf8Bytes']=page.evaluate("new Blob([JSON.stringify(localStorage)]).size")
             m['indexedDBEstimateBytes']=page.evaluate("navigator.storage.estimate().then(s=>s.usageDetails?.indexedDB??0)")
+            if auto_intro:
+                page.goto(origin,wait_until='domcontentloaded')
+                for selector in ['[data-cmd=quest-menu]','[data-cmd=normal-entry]','[data-cmd=story-next]','[data-story=earth-invasion]','[data-guild-quest=earth_invasion_003]','[data-cmd=start]']:
+                    ready(selector);click(selector)
+                ready('[data-cmd=deploy]');t=clock();click('[data-cmd=deploy]')
+                page.wait_for_function("!document.querySelector('#premiere').hidden && document.querySelector('#premiere-video').currentTime>0",timeout=30000)
+                m['autoMovieDeployMs']=clock()-t
             m['errors']=errors
             return m
         finally:browser.close();server.shutdown();server.server_close()
 
 if __name__=='__main__':
-    print(json.dumps(run(sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),'--legacy' not in sys.argv),ensure_ascii=False))
+    print(json.dumps(run(sys.argv[1],int(sys.argv[2]),int(sys.argv[3]),'--legacy' not in sys.argv,'--auto-intro' in sys.argv),ensure_ascii=False))

@@ -11,7 +11,11 @@ try{
   const load=path=>server.ssrLoadModule('/src/'+path+'.ts')
   const [reg,registry,hunt,audio,movies,config,quest,guild,fields]=await Promise.all(['content/registry','encounters/registry','hunters/registry','battle-audio','movies/premiere','config','quests','guild','fields'].map(load))
   new reg.CharacterRegistry(base.cards,base.quests)
-  const sounds=audio.soundAssetList()
+  await (await load('content/abilities')).validateAbilityPacks()
+  const sounds=audio.soundAssetList(),soundIds=new Set(sounds.map(s=>s.id))
+  const {SPECIFIC_ANOMALIES}=await load('investigation/data/anomalies/monster-specific/index')
+  const {anomalyDefinitions}=await load('investigation/extensions/registry')
+  const anomalies=new Set([...SPECIFIC_ANOMALIES,...anomalyDefinitions].map(a=>a.id))
   for(const {path,id} of sounds)if(!available(path))errors.push('Sound '+id+' '+path)
   for(const movie of movies.premieres)if(!available('movies/premiere/'+movie.id+'.mp4'))errors.push('Movie '+movie.id)
   for(const fieldId of fields.registeredFieldIds){
@@ -41,10 +45,15 @@ try{
     }
   }
   new reg.CharacterRegistry([...base.cards,...byId.values()],[...base.quests,...(fs.existsSync(folder)?fs.readdirSync(folder).map(id=>JSON.parse(fs.readFileSync(folder+'/'+id+'/card.json'))):[])])
+  for(const card of [...base.cards,...byId.values()]){
+    if(card.fields.some(id=>!fields.registeredFieldIds.includes(id)))errors.push('Unknown field on '+card.id)
+    if(card.anomalies.some(id=>!anomalies.has(id)))errors.push('Unknown anomaly on '+card.id)
+  }
   for(const {monster:m} of views){
     if(!m.id||!m.name||!Number.isFinite(m.hp)||m.hp<=0||m.model&&!available(m.model))errors.push('Monster '+m.id)
     if(m.fieldId&&!fields.registeredFieldIds.includes(m.fieldId))errors.push('Field on '+m.id)
     if(m.attacks)for(const a of Object.values(m.attacks)){
+      if(a.voice&&!soundIds.has(a.voice))errors.push('Unknown attack voice '+m.id+' '+a.voice)
       for(const key of ['damage','cooldown','windup','active','recovery'])if(!Number.isFinite(a[key])||a[key]<0)errors.push(m.id+' '+a.id+' '+key)
     }
     for(const id of m.ai.enabledAttacks)if(!m.attacks?.[id])errors.push(m.id+' unknown attack '+id)

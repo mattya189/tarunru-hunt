@@ -198,20 +198,29 @@ export class HunterModel {
     return loaded
   }
 
-  async equipSkin(skin?:HunterSkin) {
+  async equipSkin(skin?:HunterSkin,keepPreviousPreview=false) {
     this.requestedCostume=skin?.id
     const costume=skin?await this.loadCostume(skin):undefined
     if(this.requestedCostume!==skin?.id){
       if(skin && costume && costume!==this.costume)this.releaseCostume(skin.id,costume)
       return
     }
-    if(this.costume===costume)return
+    if(this.costume===costume){
+      if(!keepPreviousPreview)this.releaseInactiveCostumes()
+      return
+    }
+    const previousPreview=keepPreviousPreview?this.costume:undefined
     this.costume?.detach()
     this.costume=costume
-    for(const [id,previous] of this.decodedCostumes)
-      if(previous!==costume)this.releaseCostume(id,previous)
+    this.releaseInactiveCostumes(previousPreview)
     costume?.attach(this.costumeRig)
     this.syncStandardMeshes()
+  }
+
+  // While comparing outfits, allow one detached rig. Drop it when the wardrobe closes.
+  releaseInactiveCostumes(keep?:HunterCostume){
+    for(const [id,previous] of this.decodedCostumes)
+      if(previous!==this.costume&&previous!==keep)this.releaseCostume(id,previous)
   }
 
   private releaseCostume(id:string,costume:HunterCostume){

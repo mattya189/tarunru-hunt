@@ -16,7 +16,7 @@ for name,n,m,h in cases:
     with tempfile.TemporaryDirectory(prefix='megane-scale-') as tmp:
         result={'case':name}
         for key,args in [('build',['node','tools/scale-build.mjs',tmp,str(n),str(m),str(h)]),
-                         ('browser',[sys.executable,'tools/scale-browser.py',tmp,str(n),str(m)])]:
+                         ('browser',[sys.executable,'tools/scale-browser.py',tmp,str(n),str(m),'--auto-intro'])]:
             run=subprocess.run(args,text=True,stdout=subprocess.PIPE,timeout=360,check=True)
             result[key]=json.loads(run.stdout.strip().splitlines()[-1])
         if result['browser'].get('errors') or 'movieError' in result['browser']:
