@@ -36,7 +36,13 @@ export function warmQuestModels(paths:readonly string[]) {
 }
 
 const pending = new Map<string,Promise<ArrayBuffer>>()
-export async function loadGameModel(path:string, loader=new GLTFLoader()) {
+export async function loadGameModel(path:string, loader=new GLTFLoader(), signal?:AbortSignal) {
+  // The selected movie field owns this request until it is adopted or cancelled.
+  if (signal) {
+    const bytes=await modelBytes(path,signal)
+    if (signal.aborted) throw new DOMException('Field selection changed','AbortError')
+    return loader.parseAsync(bytes,base+path.slice(0,path.lastIndexOf('/')+1))
+  }
   // Keep separate scenes, animation mixers and materials for every combat actor.
   let bytes = pending.get(path)
   if (!bytes) {

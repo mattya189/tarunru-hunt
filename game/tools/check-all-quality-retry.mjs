@@ -27,9 +27,9 @@ try{
     await page.addInitScript(preset=>{
       localStorage.setItem('shiosai-quality',preset)
       // Observe even an intro that disappears between Playwright polling frames.
-      const read=()=>{if(document.body?.dataset.screen==='intro')window.introTransitions=(window.introTransitions??0)+1}
-      const watch=new MutationObserver(records=>{if(records.some(x=>x.type==='attributes'&&x.attributeName==='data-screen'))read()})
-      watch.observe(document,{subtree:true,attributes:true,attributeFilter:['data-screen']})
+      const read=()=>{const shown=document.body?.dataset.screen==='intro'||document.querySelector('#premiere')?.hidden===false;if(shown&&!window.qaIntroVisible)window.introTransitions=(window.introTransitions??0)+1;window.qaIntroVisible=shown}
+      const watch=new MutationObserver(read)
+      watch.observe(document,{subtree:true,attributes:true,attributeFilter:['data-screen','hidden']})
     },preset)
     await page.goto(server.resolvedUrls.local[0]+'?test&retry-check')
     const button=cmd=>page.locator(`[data-cmd="${cmd}"]`).first()
@@ -39,8 +39,8 @@ try{
     }
     const prep=async(id)=>{
       await start(id)
-      await page.waitForFunction(()=>['intro','battle'].includes(document.body.dataset.screen),null,{timeout:55000})
-      return page.evaluate(()=>document.body.dataset.screen)
+      await page.waitForFunction(()=>document.querySelector('#premiere')?.hidden===false||['intro','battle'].includes(document.body.dataset.screen),null,{timeout:55000})
+      return page.evaluate(()=>document.querySelector('#premiere')?.hidden===false?'intro':document.body.dataset.screen)
     }
     const title=async()=>{await page.locator('#pause').tap();await button('title').tap();await screen('title')}
     const identical=()=>page.evaluate(()=>huntTest.battle===window.firstBattle && huntTest.battle.field===window.firstArena)

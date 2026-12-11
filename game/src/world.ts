@@ -83,7 +83,7 @@ export class Arena {
     this.root.add(new HemisphereLight(lighting.sky, lighting.ground, lighting.fill), this.sun)
   }
 
-  async prepare() {
+  async prepare(signal?:AbortSignal) {
     if (this.prepared) return false
     const landscape = this.data.landscape
     this.obstacles.push(...(this.data.obstacles ?? []))
@@ -93,7 +93,7 @@ export class Arena {
       else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
-        const { scene, animations } = await loadGameModel(landscape.path,loader)
+        const { scene, animations } = await loadGameModel(landscape.path,loader,signal)
         scene.scale.setScalar(landscape.scale)
         scene.position.y = landscape.floor
         this.scenery.add(scene)

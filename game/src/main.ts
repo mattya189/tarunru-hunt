@@ -345,11 +345,18 @@ function switchTo(next: Screen | null, keepCue?: Parameters<BattleAudio['play']>
   }
   if(next!=='hunters' && next!=='basic-controls' && next!=='loading') warmQuestModels([])
   if(next==='hunters' || next==='guild' && guildQuest) {
-    const id=(guildQuest?.hunt.monster??selectedMonster).id
+    const chosen=guildQuest?.hunt.monster??selectedMonster
+    const id=chosen.id
     const firstVisit=!testOpponent && !encounteredThisSession.has(id)
-    premierePlayer.prepare(firstVisit && quality!=='minimum'?premiereForBoss(id):undefined)
+    const movie=firstVisit && quality!=='minimum'?premiereForBoss(id):undefined
+    premierePlayer.prepare(movie)
+    warmMovieField(movie?chosen.fieldId:undefined)
+    if(movie && next==='guild'){
+      audio.unlock()
+      void prepareQuestAudio(sequentialMembers(chosen)?.[0]??chosen,selectedHunter)
+    }
     if(firstVisit && !premiereForBoss(id) && next==='hunters')void loadMonsterIntro(id)
-  } else if(next!=='basic-controls' && next!=='loading' && next!=='intro') premierePlayer.prepare()
+  } else if(next!=='basic-controls' && next!=='loading' && next!=='intro'){premierePlayer.prepare();warmMovieField()}
   screen=next
   battle?.flare?.cancelCombo()
   input.flareInput=battle?.flare?action=>battle.captureFlareInput(action,input.held('attack')):undefined
@@ -415,6 +422,26 @@ function arenaFor(id?:FieldId) {
     fields.set(config.id,field)
   }
   return field
+}
+
+// A speculative arena stays detached. Only departure can transfer it to the live cache.
+let movieField:{field:Arena;ready:Promise<boolean>;controller:AbortController}|undefined
+function warmMovieField(id?:FieldId){
+  if(movieField && movieField.field.data.id===id)return
+  const old=movieField
+  movieField=undefined
+  if(old){
+    old.controller.abort()
+    void old.ready.then(()=>old.field.dispose(),()=>old.field.dispose())
+  }
+  if(!id||fields.has(id))return
+  const config=fieldFor(id)
+  if(typeof config.landscape!=='object')return
+  const field=new Arena(config),controller=new AbortController()
+  const ready=field.prepare(controller.signal)
+  movieField={field,controller,ready}
+  // A failed speculative request can be retried normally on departure.
+  void ready.catch(()=>{if(movieField?.field===field)warmMovieField()})
 }
 
 function battleKey(monster:MonsterData, field:Arena) {
@@ -691,7 +718,7 @@ function openHunterSelection() {
   const config=fieldFor(templeTrial && quest.id==='kouencho'?'FIELD_002':quest.fieldId)
   const field=fields.get(config.id)
   const paths:string[]=[]
-  if(!field?.isPrepared && typeof config.landscape==='object') paths.push(config.landscape.path)
+  if(!field?.isPrepared && movieField?.field.data.id!==config.id && typeof config.landscape==='object') paths.push(config.landscape.path)
   const instance=members?stageInstance(quest.id,0):''
   if(first.model && (!field || !battles.has(battleKey(first,field)+instance)))
     paths.push(first.id===mr4Momimomi.id&&effectQuality(quality)==='low'?'models/momimomi/autumn-mobile.glb':first.model)
@@ -940,8 +967,12 @@ async function startHunt(mode: 'start' | 'retry' | 'extra' = 'start', confirmedC
   const soundtrack=trackFile && sfxVolume?new IntroSoundtrack(trackFile,sfxVolume):undefined
   try {
     if(premiere) premierePlayer.prime(premiere)
-    const field=arenaFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId)
-    const fieldReady=field.prepare()
+    const id=fieldFor(templeTrial && selectedMonster.id==='kouencho'?'FIELD_002':selectedMonster.fieldId).id
+    const warmed=movieField?.field.data.id===id?movieField:undefined
+    if(warmed){movieField=undefined;fields.set(id,warmed.field)}
+    else warmMovieField()
+    const field=warmed?.field??arenaFor(id)
+    const fieldReady=warmed?warmed.ready.catch(()=>field.prepare()):field.prepare()
     const members=sequentialMembers(selectedMonster)
     const [next,model,fieldLoaded,shot,reaper,meganeModels]=await Promise.all([
       loadBattle(members?.[0]??selectedMonster,field,fieldReady,members?stageInstance(selectedMonster.id,0):''),
