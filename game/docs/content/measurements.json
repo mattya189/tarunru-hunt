@@ -1,0 +1,1242 @@
+{
+  "expansionSuitesPassed": 14,
+  "fieldAndAbilityScale": {
+    "fields": 137,
+    "syntheticFields": 128,
+    "abilityPacks": 100,
+    "registeredAbilities": 10000
+  },
+  "pagesArtifact": {
+    "id": 16422942337,
+    "name": "github-pages",
+    "size_in_bytes": 578813100,
+    "created_at": "2026-12-10T15:41:31Z",
+    "expired": false,
+    "workflow_run": {
+      "id": 48583343253,
+      "repository_id": 1471466918,
+      "head_repository_id": 1471466918,
+      "head_branch": "main",
+      "head_sha": "345e8b9f71704291f3d8041e15d3e451ed2c02f2"
+    }
+  },
+  "assetOrigin": {
+    "skins": 1,
+    "skin": "moss_knight",
+    "rig": true,
+    "audioBytes": 29484,
+    "videoStatus": 206,
+    "videoBytes": 32
+  },
+  "baselineCommit": "345e8b9f71704291f3d8041e15d3e451ed2c02f2",
+  "units": "ms, bytes, WebGL object counts. Local HTTP; server body bytes include worker traffic.",
+  "physical": {
+    "buildSeconds": {
+      "before": 14.356,
+      "after": 21.21
+    },
+    "distBytes": {
+      "before": 376076730,
+      "after": 376432159
+    },
+    "trials": {
+      "before": [
+        {
+          "viewport": [
+            844,
+            390
+          ],
+          "quality": "high",
+          "browser": "158.0.8127.0",
+          "bootMs": 1465.6999999999534,
+          "initialJsBytes": 2073978,
+          "questScreenMs": 85.70000000018626,
+          "quest": "shore-brute",
+          "characterScreenMs": 110.5999999998603,
+          "realSkinEquipMs": 373.0,
+          "firstBattleMs": 10900.90000000014,
+          "fps": 5.195007597698612,
+          "meanFrameMs": 192.4925,
+          "p95FrameMs": 516.5999999999985,
+          "heapBytes": 24789350,
+          "gpuObjects": {
+            "Texture": 32,
+            "Framebuffer": 4,
+            "Buffer": 506,
+            "Renderbuffer": 1,
+            "Program": 26
+          },
+          "battleServedBodyBytes": 20252807,
+          "battleTransferBytes": 16945024,
+          "repeatBattleMs": 37.5999999998603,
+          "movieMs": 135.80000000004657,
+          "totalServedBodyBytes": 21437845,
+          "totalTransferBytes": 18133362,
+          "localStorageUtf8Bytes": 222,
+          "indexedDBEstimateBytes": 0,
+          "autoMovieDeployMs": 2432.4000000001397,
+          "errors": []
+        },
+        {
+          "viewport": [
+            844,
+            390
+          ],
+          "quality": "high",
+          "browser": "158.0.8127.0",
+          "bootMs": 511,
+          "initialJsBytes": 2073978,
+          "questScreenMs": 26.699999999953434,
+          "quest": "shore-brute",
+          "characterScreenMs": 78.60000000009313,
+          "realSkinEquipMs": 2441.4000000001397,
+          "firstBattleMs": 10707.800000000047,
+          "fps": 6.997288550686609,
+          "meanFrameMs": 142.9125,
+          "p95FrameMs": 333.40000000000146,
+          "heapBytes": 24790427,
+          "gpuObjects": {
+            "Texture": 32,
+            "Framebuffer": 4,
+            "Buffer": 506,
+            "Renderbuffer": 1,
+            "Program": 26
+          },
+          "battleServedBodyBytes": 20272181,
+          "battleTransferBytes": 16964698,
+          "repeatBattleMs": 41.800000000046566,
+          "movieMs": 86.0,
+          "totalServedBodyBytes": 21457219,
+          "totalTransferBytes": 18153036,
+          "localStorageUtf8Bytes": 222,
+          "indexedDBEstimateBytes": 0,
+          "autoMovieDeployMs": 3171.0,
+          "errors": []
+        },
+        {
+          "viewport": [
+            844,
+            390
+          ],
+          "quality": "high",
+          "browser": "158.0.8127.0",
+          "bootMs": 563.6000000000931,
+          "initialJsBytes": 2073978,
+          "questScreenMs": 42.0999999998603,
+          "quest": "shore-brute",
+          "characterScreenMs": 77.30000000004657,
+          "realSkinEquipMs": 2125.5999999998603,
+          "firstBattleMs": 10693.5,
+          "fps": 6.976906439684643,
+          "meanFrameMs": 143.33,
+          "p95FrameMs": 233.29999999999927,
+          "heapBytes": 24802246,
+          "gpuObjects": {
+            "Texture": 32,
+            "Framebuffer": 4,
+            "Buffer": 506,
+            "Renderbuffer": 1,
+            "Program": 26
+          },
+          "battleServedBodyBytes": 20272181,
+          "battleTransferBytes": 16964698,
+          "repeatBattleMs": 22.9000000001397,
+          "movieMs": 110.89999999990687,
+          "totalServedBodyBytes": 21457219,
+          "totalTransferBytes": 18153036,
+          "localStorageUtf8Bytes": 222,
+          "indexedDBEstimateBytes": 0,
+          "autoMovieDeployMs": 2886.5999999998603,
+          "errors": []
+        }
+      ],
+      "after": [
+        {
+          "viewport": [
+            844,
+            390
+          ],
+          "quality": "high",
+          "browser": "158.0.8127.0",
+          "bootMs": 544.8999999999069,
+          "initialJsBytes": 1405578,
+          "questScreenMs": 48.4000000001397,
+          "quest": "shore-brute",
+          "characterScreenMs": 68.80000000004657,
+          "realSkinEquipMs": 2112.399999999907,
+          "firstBattleMs": 10686.600000000093,
+          "fps": 5.839671810444254,
+          "meanFrameMs": 171.24249999999998,
+          "p95FrameMs": 450,
+          "heapBytes": 33569720,
+          "gpuObjects": {
+            "Texture": 32,
+            "Framebuffer": 4,
+            "Buffer": 506,
+            "Renderbuffer": 1,
+            "Program": 26
+          },
+          "battleServedBodyBytes": 19612155,
+          "battleTransferBytes": 16305872,
+          "repeatBattleMs": 25.5,
+          "movieMs": 139.80000000004657,
+          "totalServedBodyBytes": 20797193,
+          "totalTransferBytes": 17494210,
+          "localStorageUtf8Bytes": 222,
+          "indexedDBEstimateBytes": 0,
+          "autoMovieDeployMs": 1907.5,
+          "errors": []
+        },
+        {
+          "viewport": [
+            844,
+            390
+          ],
+          "quality": "high",
+          "browser": "158.0.8127.0",
+          "bootMs": 696.5999999998603,
+          "initialJsBytes": 1405578,
+          "questScreenMs": 47.800000000046566,
+          "quest": "shore-brute",
+          "characterScreenMs": 68.30000000004657,
+          "realSkinEquipMs": 2201.100000000093,
+          "firstBattleMs": 10631.600000000093,
+          "fps": 6.383148487991702,
+          "meanFrameMs": 156.6625,
+          "p95FrameMs": 433.3000000000011,
+          "heapBytes": 33528161,
+          "gpuObjects": {
+            "Texture": 32,
+            "Framebuffer": 4,
+            "Buffer": 506,
+            "Renderbuffer": 1,
+            "Program": 26
+          },
+          "battleServedBodyBytes": 19612155,
+          "battleTransferBytes": 16305872,
+          "repeatBattleMs": 15.300000000046566,
+          "movieMs": 127.5,
+          "totalServedBodyBytes": 20797193,
+          "totalTransferBytes": 17494210,
+          "localStorageUtf8Bytes": 222,
+          "indexedDBEstimateBytes": 0,
+          "autoMovieDeployMs": 2151.600000000093,
+          "errors": []
+        },
+        {
+          "viewport": [
+            844,
+            390
+          ],
+          "quality": "high",
+          "browser": "158.0.8127.0",
+          "bootMs": 538,
+          "initialJsBytes": 1405578,
+          "questScreenMs": 43.699999999953434,
+          "quest": "shore-brute",
+          "characterScreenMs": 74.30000000004657,
+          "realSkinEquipMs": 2114.8000000000466,
+          "firstBattleMs": 10580.100000000093,
+          "fps": 6.6302005635670485,
+          "meanFrameMs": 150.825,
+          "p95FrameMs": 416.6999999999989,
+          "heapBytes": 33543584,
+          "gpuObjects": {
+            "Texture": 32,
+            "Framebuffer": 4,
+            "Buffer": 506,
+            "Renderbuffer": 1,
+            "Program": 26
+          },
+          "battleServedBodyBytes": 19612155,
+          "battleTransferBytes": 16305872,
+          "repeatBattleMs": 15.899999999906868,
+          "movieMs": 132.39999999990687,
+          "totalServedBodyBytes": 20797193,
+          "totalTransferBytes": 17494210,
+          "localStorageUtf8Bytes": 222,
+          "indexedDBEstimateBytes": 0,
+          "autoMovieDeployMs": 1768.5,
+          "errors": []
+        }
+      ]
+    },
+    "costumeRigs": {
+      "light": {
+        "triangles": 123755,
+        "drawCalls": 45,
+        "bytes": 6308736,
+        "hasCostume": true,
+        "textures": 22,
+        "material": "Body",
+        "firstMs": 641,
+        "warm": [
+          49,
+          48,
+          49,
+          85
+        ],
+        "requests": [
+          "/models/hunter/moss_knight_mobile.glb"
+        ]
+      },
+      "original": {
+        "triangles": 283246,
+        "drawCalls": 45,
+        "bytes": 34766100,
+        "hasCostume": true,
+        "textures": 22,
+        "material": "Body",
+        "firstMs": 1132,
+        "warm": [
+          69,
+          65,
+          58,
+          58
+        ],
+        "requests": [
+          "/models/hunter/moss_knight_greatsword.glb",
+          "/models/hunter/moss_knight_greatsword_1.bin",
+          "/models/hunter/moss_knight_greatsword_2.bin",
+          "/models/hunter/moss_knight_greatsword_3.bin"
+        ]
+      }
+    },
+    "fullModelCombat": {
+      "light": {
+        "triangles": 123755,
+        "drawCalls": 45,
+        "bytes": 6308736,
+        "hasCostume": true,
+        "textures": 23,
+        "material": "Body",
+        "firstMs": 566,
+        "warm": [
+          60,
+          49,
+          71,
+          58
+        ],
+        "requests": [
+          "/models/hunter/moss_knight_mobile.glb"
+        ],
+        "battle": {
+          "quality": "high",
+          "deployMs": 302.79999999981374,
+          "frameMs": 208.7425,
+          "p95FrameMs": 600,
+          "fps": 4.790591278728577,
+          "heapBytes": 33370891,
+          "gpu": {
+            "geometries": 90,
+            "textures": 23
+          },
+          "drawCalls": 48,
+          "triangles": 159249
+        }
+      },
+      "original": {
+        "triangles": 283246,
+        "drawCalls": 45,
+        "bytes": 34766100,
+        "hasCostume": true,
+        "textures": 23,
+        "material": "Body",
+        "firstMs": 3323,
+        "warm": [
+          53,
+          55,
+          59,
+          74
+        ],
+        "requests": [
+          "/models/hunter/moss_knight_greatsword.glb",
+          "/models/hunter/moss_knight_greatsword_1.bin",
+          "/models/hunter/moss_knight_greatsword_2.bin",
+          "/models/hunter/moss_knight_greatsword_3.bin"
+        ],
+        "battle": {
+          "quality": "high",
+          "deployMs": 418,
+          "frameMs": 275.8225,
+          "p95FrameMs": 450,
+          "fps": 3.6255200355300965,
+          "heapBytes": 43400315,
+          "gpu": {
+            "geometries": 90,
+            "textures": 23
+          },
+          "drawCalls": 48,
+          "triangles": 318740
+        }
+      }
+    }
+  },
+  "catalogue": [
+    {
+      "case": "actors-100",
+      "build": {
+        "skins": 0,
+        "monsters": 100,
+        "hunters": 50,
+        "buildMs": 7929.187655,
+        "publishedBytes": 377675079,
+        "files": 629
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 545.9000000000233,
+        "initialJsBytes": 1414000,
+        "directoryMs": 62.09999999997672,
+        "questScreenMs": 31.599999999976717,
+        "quest": "shore-brute",
+        "characterScreenMs": 75.40000000002328,
+        "skinScreenMs": 110.30000000004657,
+        "realSkinEquipMs": 1850.0999999999767,
+        "firstBattleMs": 10712.400000000023,
+        "fps": 7.100885835507982,
+        "meanFrameMs": 140.82749999999996,
+        "p95FrameMs": 333.3000000000029,
+        "heapBytes": 39156680,
+        "gpuObjects": {
+          "Texture": 32,
+          "Framebuffer": 4,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 20898940,
+        "battleTransferBytes": 17594457,
+        "repeatBattleMs": 22.599999999976717,
+        "movieMs": 399.69999999995343,
+        "totalServedBodyBytes": 22083978,
+        "totalTransferBytes": 18782795,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 3090.79999999993,
+        "errors": []
+      }
+    },
+    {
+      "case": "actors-300",
+      "build": {
+        "skins": 0,
+        "monsters": 300,
+        "hunters": 100,
+        "buildMs": 7470.3012309999995,
+        "publishedBytes": 377755211,
+        "files": 629
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 521.4000000000233,
+        "initialJsBytes": 1426500,
+        "directoryMs": 75.69999999995343,
+        "questScreenMs": 28.5,
+        "quest": "shore-brute",
+        "characterScreenMs": 142.40000000002328,
+        "skinScreenMs": 86.09999999997672,
+        "realSkinEquipMs": 1754.7000000000698,
+        "firstBattleMs": 10666.29999999993,
+        "fps": 7.059155724975292,
+        "meanFrameMs": 141.66000000000003,
+        "p95FrameMs": 333.39999999999964,
+        "heapBytes": 39489736,
+        "gpuObjects": {
+          "Texture": 32,
+          "Framebuffer": 4,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 20979072,
+        "battleTransferBytes": 17674589,
+        "repeatBattleMs": 24.800000000046566,
+        "movieMs": 119.0,
+        "totalServedBodyBytes": 22164110,
+        "totalTransferBytes": 18862927,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2928.0999999999767,
+        "errors": []
+      }
+    },
+    {
+      "case": "actors-500",
+      "build": {
+        "skins": 0,
+        "monsters": 500,
+        "hunters": 300,
+        "buildMs": 7564.35724,
+        "publishedBytes": 377878633,
+        "files": 629
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 543.8999999999069,
+        "initialJsBytes": 1463900,
+        "directoryMs": 71.39999999990687,
+        "questScreenMs": 37.699999999953434,
+        "quest": "shore-brute",
+        "characterScreenMs": 60.699999999953434,
+        "skinScreenMs": 177.59999999997672,
+        "realSkinEquipMs": 297.89999999990687,
+        "firstBattleMs": 10497.100000000093,
+        "fps": 6.575486586007364,
+        "meanFrameMs": 152.08,
+        "p95FrameMs": 349.89999999999964,
+        "heapBytes": 40034873,
+        "gpuObjects": {
+          "Texture": 32,
+          "Framebuffer": 4,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 21102494,
+        "battleTransferBytes": 17798011,
+        "repeatBattleMs": 23.900000000023283,
+        "movieMs": 264.89999999990687,
+        "totalServedBodyBytes": 22287532,
+        "totalTransferBytes": 18986349,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2032.4000000000233,
+        "errors": []
+      }
+    },
+    {
+      "case": "actors-1000",
+      "build": {
+        "skins": 0,
+        "monsters": 1000,
+        "hunters": 500,
+        "buildMs": 7597.481429,
+        "publishedBytes": 378069347,
+        "files": 629
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 521.3000000000466,
+        "initialJsBytes": 1507896,
+        "directoryMs": 71.69999999995343,
+        "questScreenMs": 30.899999999906868,
+        "quest": "shore-brute",
+        "characterScreenMs": 120.89999999990687,
+        "skinScreenMs": 120.30000000004657,
+        "realSkinEquipMs": 1686.5999999999767,
+        "firstBattleMs": 10737.100000000093,
+        "fps": 6.349407917711672,
+        "meanFrameMs": 157.49500000000003,
+        "p95FrameMs": 350,
+        "heapBytes": 40579043,
+        "gpuObjects": {
+          "Texture": 32,
+          "Framebuffer": 4,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 21293208,
+        "battleTransferBytes": 21298381,
+        "repeatBattleMs": 32.09999999997672,
+        "movieMs": 92.5,
+        "totalServedBodyBytes": 22478246,
+        "totalTransferBytes": 22486719,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2972.1999999999534,
+        "errors": []
+      }
+    },
+    {
+      "case": "actors-3000",
+      "build": {
+        "skins": 0,
+        "monsters": 3000,
+        "hunters": 1000,
+        "buildMs": 7720.519053,
+        "publishedBytes": 378722655,
+        "files": 629
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 529.5999999999767,
+        "initialJsBytes": 1636400,
+        "directoryMs": 104.0,
+        "questScreenMs": 31.199999999953434,
+        "quest": "shore-brute",
+        "characterScreenMs": 97.19999999995343,
+        "skinScreenMs": 74.0,
+        "realSkinEquipMs": 1810.4000000000233,
+        "firstBattleMs": 10463.79999999993,
+        "fps": 6.366385484641095,
+        "meanFrameMs": 157.075,
+        "p95FrameMs": 350,
+        "heapBytes": 43532068,
+        "gpuObjects": {
+          "Texture": 32,
+          "Framebuffer": 4,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 21946516,
+        "battleTransferBytes": 18642033,
+        "repeatBattleMs": 19.599999999976717,
+        "movieMs": 82.59999999997672,
+        "totalServedBodyBytes": 23131554,
+        "totalTransferBytes": 19830371,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2793.9000000000233,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-100",
+      "build": {
+        "skins": 100,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 7273.841721999999,
+        "publishedBytes": 376463545,
+        "files": 727
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 492.70000000006985,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 39.60000000009313,
+        "quest": "shore-brute",
+        "characterScreenMs": 73.29999999993015,
+        "skinScreenMs": 176.39999999990687,
+        "skinSearchMs": 46.5,
+        "skinPreviewMs": 90.29999999993015,
+        "fixtureEquipMs": 1517.9000000000233,
+        "realSkinEquipMs": 272.5,
+        "firstBattleMs": 10646.400000000023,
+        "fps": 6.201838845217607,
+        "meanFrameMs": 161.24249999999998,
+        "p95FrameMs": 383.2999999999993,
+        "heapBytes": 33836682,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 19681998,
+        "battleTransferBytes": 16379015,
+        "repeatBattleMs": 39.199999999953434,
+        "movieMs": 80.09999999997672,
+        "totalServedBodyBytes": 20867036,
+        "totalTransferBytes": 17567353,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 3283.6999999999534,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-500",
+      "build": {
+        "skins": 500,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 7343.823616000001,
+        "publishedBytes": 376728872,
+        "files": 1132
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 528.5999999999767,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 35.5,
+        "quest": "shore-brute",
+        "characterScreenMs": 213.90000000002328,
+        "skinScreenMs": 104.10000000009313,
+        "skinSearchMs": 1581.0,
+        "skinPreviewMs": 58.09999999997672,
+        "fixtureEquipMs": 197.39999999990687,
+        "realSkinEquipMs": 450.60000000009313,
+        "firstBattleMs": 10327.800000000047,
+        "fps": 7.547454620929093,
+        "meanFrameMs": 132.49499999999998,
+        "p95FrameMs": 366.60000000000036,
+        "heapBytes": 33798682,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 19801497,
+        "battleTransferBytes": 16362299,
+        "repeatBattleMs": 28.599999999976717,
+        "movieMs": 130.09999999997672,
+        "totalServedBodyBytes": 20986535,
+        "totalTransferBytes": 17550637,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2933.6999999999534,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-1000",
+      "build": {
+        "skins": 1000,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 7413.744411000001,
+        "publishedBytes": 377026962,
+        "files": 1636
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 527.7999999998137,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 38.5,
+        "quest": "shore-brute",
+        "characterScreenMs": 83.60000000009313,
+        "skinScreenMs": 181.9000000001397,
+        "skinSearchMs": 41.300000000046566,
+        "skinPreviewMs": 1644.1999999999534,
+        "fixtureEquipMs": 41.5,
+        "realSkinEquipMs": 332.19999999995343,
+        "firstBattleMs": 10253.199999999953,
+        "fps": 6.741838162174915,
+        "meanFrameMs": 148.32750000000004,
+        "p95FrameMs": 433.2999999999993,
+        "heapBytes": 33820918,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 19938354,
+        "battleTransferBytes": 16362427,
+        "repeatBattleMs": 28.399999999906868,
+        "movieMs": 88.80000000004657,
+        "totalServedBodyBytes": 21123392,
+        "totalTransferBytes": 17550765,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2954.600000000093,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-5000",
+      "build": {
+        "skins": 5000,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 7787.2347,
+        "publishedBytes": 379427736,
+        "files": 5669
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 621.3999999999069,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 40.39999999990687,
+        "quest": "shore-brute",
+        "characterScreenMs": 64.5,
+        "skinScreenMs": 163.0,
+        "skinSearchMs": 1680.1999999999534,
+        "skinPreviewMs": 57.0999999998603,
+        "fixtureEquipMs": 201.30000000004657,
+        "realSkinEquipMs": 330.80000000004657,
+        "firstBattleMs": 10782.0,
+        "fps": 5.853944094833895,
+        "meanFrameMs": 170.825,
+        "p95FrameMs": 350,
+        "heapBytes": 33854979,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 21041270,
+        "battleTransferBytes": 16363516,
+        "repeatBattleMs": 15.699999999953434,
+        "movieMs": 111.19999999995343,
+        "totalServedBodyBytes": 22226308,
+        "totalTransferBytes": 17551854,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2846.100000000093,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-10000",
+      "build": {
+        "skins": 10000,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 9292.757843,
+        "publishedBytes": 382428667,
+        "files": 10709
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 617.8000000000466,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 202.20000000018626,
+        "quest": "shore-brute",
+        "characterScreenMs": 1954.6000000000931,
+        "skinScreenMs": 135.80000000004657,
+        "skinSearchMs": 122.30000000004657,
+        "skinPreviewMs": 72.0999999998603,
+        "fixtureEquipMs": 647.6000000000931,
+        "realSkinEquipMs": 336.30000000004657,
+        "firstBattleMs": 10613.199999999953,
+        "fps": 4.928414775387497,
+        "meanFrameMs": 202.90499999999997,
+        "p95FrameMs": 616.7000000000007,
+        "heapBytes": 33856631,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 22419877,
+        "battleTransferBytes": 16364837,
+        "repeatBattleMs": 20.200000000186265,
+        "movieMs": 530.6999999999534,
+        "totalServedBodyBytes": 23604915,
+        "totalTransferBytes": 17553175,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2621.399999999907,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-50000",
+      "build": {
+        "skins": 50000,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 14316.832345,
+        "publishedBytes": 406596486,
+        "files": 51031
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 689.2000000001863,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 51.300000000046566,
+        "quest": "shore-brute",
+        "characterScreenMs": 2395.3000000000466,
+        "skinScreenMs": 243.19999999995343,
+        "skinSearchMs": 819.3999999999069,
+        "skinPreviewMs": 104.5,
+        "fixtureEquipMs": 162.79999999981374,
+        "realSkinEquipMs": 501.10000000009313,
+        "firstBattleMs": 10973.90000000014,
+        "fps": 3.3474203941587515,
+        "meanFrameMs": 298.7375,
+        "p95FrameMs": 616.6999999999971,
+        "heapBytes": 33886029,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 33529101,
+        "battleTransferBytes": 16375768,
+        "repeatBattleMs": 69.30000000004657,
+        "movieMs": 589.8000000000466,
+        "totalServedBodyBytes": 34714139,
+        "totalTransferBytes": 17564106,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 2954.0,
+        "errors": []
+      }
+    },
+    {
+      "case": "skins-100000",
+      "build": {
+        "skins": 100000,
+        "monsters": 0,
+        "hunters": 0,
+        "buildMs": 21978.949879,
+        "publishedBytes": 436806317,
+        "files": 101434
+      },
+      "browser": {
+        "viewport": [
+          844,
+          390
+        ],
+        "quality": "high",
+        "browser": "158.0.8127.0",
+        "bootMs": 1968.5,
+        "initialJsBytes": 1405578,
+        "questScreenMs": 175.30000000004657,
+        "quest": "shore-brute",
+        "characterScreenMs": 122.0,
+        "skinScreenMs": 248.5,
+        "skinSearchMs": 1367.9000000001397,
+        "skinPreviewMs": 70.9000000001397,
+        "fixtureEquipMs": 665.4000000001397,
+        "realSkinEquipMs": 360.19999999995343,
+        "firstBattleMs": 10858.600000000093,
+        "fps": 4.642417771175228,
+        "meanFrameMs": 215.40500000000003,
+        "p95FrameMs": 366.6999999999971,
+        "heapBytes": 33902745,
+        "gpuObjects": {
+          "Texture": 36,
+          "Framebuffer": 7,
+          "Buffer": 506,
+          "Renderbuffer": 1,
+          "Program": 26
+        },
+        "battleServedBodyBytes": 47415684,
+        "battleTransferBytes": 16389482,
+        "repeatBattleMs": 21.0,
+        "movieMs": 153.10000000009313,
+        "totalServedBodyBytes": 48600722,
+        "totalTransferBytes": 17577820,
+        "localStorageUtf8Bytes": 222,
+        "indexedDBEstimateBytes": 73728,
+        "autoMovieDeployMs": 1805.1000000000931,
+        "errors": []
+      }
+    }
+  ],
+  "fullInventory": [
+    {
+      "count": 100,
+      "loaded": 100,
+      "readMs": 3.699999999254942,
+      "serializedBytes": 10776,
+      "indexedDBEstimateBytes": 114688
+    },
+    {
+      "count": 500,
+      "loaded": 500,
+      "readMs": 16.90000000037253,
+      "serializedBytes": 54319,
+      "indexedDBEstimateBytes": 262144
+    },
+    {
+      "count": 1000,
+      "loaded": 1000,
+      "readMs": 33.299999999813735,
+      "serializedBytes": 108748,
+      "indexedDBEstimateBytes": 446464
+    },
+    {
+      "count": 5000,
+      "loaded": 5000,
+      "readMs": 192.70000000018626,
+      "serializedBytes": 548176,
+      "indexedDBEstimateBytes": 1961984
+    },
+    {
+      "count": 10000,
+      "loaded": 10000,
+      "readMs": 396.40000000037253,
+      "serializedBytes": 1097462,
+      "indexedDBEstimateBytes": 3854336
+    },
+    {
+      "count": 50000,
+      "loaded": 50000,
+      "readMs": 1860.3999999994412,
+      "serializedBytes": 5531748,
+      "indexedDBEstimateBytes": 19173376
+    },
+    {
+      "count": 100000,
+      "loaded": 100000,
+      "readMs": 4834.9000000003725,
+      "serializedBytes": 11074605,
+      "indexedDBEstimateBytes": 38354944
+    }
+  ],
+  "regression": {
+    "combat": {
+      "compared": 58,
+      "changed": []
+    },
+    "cosmetics": [
+      {
+        "same": true,
+        "attacks": 98,
+        "damage": 12573
+      },
+      {
+        "same": true,
+        "attacks": 98,
+        "damage": 12573
+      },
+      {
+        "same": true,
+        "attacks": 98,
+        "damage": 12573
+      }
+    ],
+    "skinSave": {
+      "initial": [
+        "moss_knight",
+        "dark-flare"
+      ],
+      "flags": {
+        "owner": "hunter/greatsword",
+        "id": "qa-unavailable",
+        "owned": true,
+        "acquired": 12345,
+        "favorite": true
+      },
+      "stored": "qa-unavailable",
+      "isolated": true,
+      "restored": true,
+      "gpu": [
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        },
+        {
+          "geometries": 53,
+          "textures": 5
+        }
+      ],
+      "score": "65000"
+    },
+    "investigationRelay": {
+      "fixture": {
+        "ids": [
+          "kouencho",
+          "ganmel"
+        ],
+        "actors": [
+          "kouencho",
+          "ganmel"
+        ],
+        "field": "FIELD_003"
+      },
+      "clear": "clear",
+      "attempts": 1,
+      "elapsedMs": 4465
+    },
+    "specific": [
+      {
+        "level": "unlock",
+        "rank": 1,
+        "checks": 66
+      },
+      {
+        "level": 1000,
+        "rank": 3,
+        "checks": 66
+      }
+    ],
+    "campaignRelays": [
+      {
+        "id": "emperor-mr4-shore-trio",
+        "stages": 3,
+        "field": "FIELD_001"
+      },
+      {
+        "id": "emperor-mr4-shore-duo",
+        "stages": 2,
+        "field": "FIELD_001"
+      },
+      {
+        "id": "emperor-mr4-heian-duo",
+        "stages": 2,
+        "field": "FIELD_004"
+      },
+      {
+        "id": "emperor-mr4-jungle-wings",
+        "stages": 3,
+        "field": "FIELD_005"
+      },
+      {
+        "id": "kouper-raven-duo",
+        "stages": 2,
+        "field": "FIELD_002"
+      },
+      {
+        "id": "summit-trio",
+        "stages": 3,
+        "field": "FIELD_003"
+      },
+      {
+        "id": "earth-tarunru-duo",
+        "stages": 2,
+        "field": "FIELD_006"
+      },
+      {
+        "id": "earth-ganmel-trio",
+        "stages": 3,
+        "field": "FIELD_007"
+      },
+      {
+        "id": "earth-kaba-waves",
+        "stages": 6,
+        "field": "FIELD_008"
+      },
+      {
+        "id": "cactus-revenge",
+        "stages": 3,
+        "field": "FIELD_001"
+      }
+    ],
+    "legacyFixtureComparison": [
+      {
+        "branch": "main",
+        "fixture": "test-greatsword",
+        "passed": false,
+        "error": "page.evaluate: Error: normal I [\"swing\",0,{\"side\":1,\"heading\":0,\"counterReady\":0,\"opening\":0.5933333333333334,\"closing\":1.3133333333333335,\"origin\":\"normal\",\"released\":false},95]"
+      },
+      {
+        "branch": "main",
+        "fixture": "test-combo-grace",
+        "passed": true,
+        "result": "[\"greatsword walked\",\"late wheel\",\"expired wheel falls back to advancing slash\",\"greatsword dodge priority\",\"greatsword can walk after dodge\",\"late roll slash\",\"greatsword guard clears old route\",\"late just guard retort\",\"active attack not cut short\",\"greatsword existing early input still works\",\"tachi walked\",\"late whirl\",\"expired whirl falls back to leap\",\"tachi guard discards queued attacks\",\"tachi no delayed attack after guard\",\"tachi dodge clears attack reservation\",\"tachi walked after dodge\",\"late draw cut\",\"expired draw cut returns to normal slash\",\"tachi hit discards queued attack\",\"tachi active slash not cut short\",\"tachi existing early input still works\"]"
+      },
+      {
+        "branch": "main",
+        "fixture": "test-greatsword-groups",
+        "passed": true,
+        "result": "{\"initial\":[1160,1160],\"first\":[1055,1055],\"second\":[1055,1055],\"retarget\":true}"
+      },
+      {
+        "branch": "main",
+        "fixture": "test-greatsword-inputs",
+        "passed": false,
+        "error": "page.evaluate: Error: tachi received another character’s R action"
+      },
+      {
+        "branch": "dev",
+        "fixture": "test-greatsword",
+        "passed": false,
+        "error": "page.evaluate: Error: normal I [\"swing\",0,{\"side\":1,\"heading\":0,\"counterReady\":0,\"opening\":0.5933333333333334,\"closing\":1.3133333333333335,\"origin\":\"normal\",\"released\":false},95]"
+      },
+      {
+        "branch": "dev",
+        "fixture": "test-combo-grace",
+        "passed": true,
+        "result": "[\"greatsword walked\",\"late wheel\",\"expired wheel falls back to advancing slash\",\"greatsword dodge priority\",\"greatsword can walk after dodge\",\"late roll slash\",\"greatsword guard clears old route\",\"late just guard retort\",\"active attack not cut short\",\"greatsword existing early input still works\",\"tachi walked\",\"late whirl\",\"expired whirl falls back to leap\",\"tachi guard discards queued attacks\",\"tachi no delayed attack after guard\",\"tachi dodge clears attack reservation\",\"tachi walked after dodge\",\"late draw cut\",\"expired draw cut returns to normal slash\",\"tachi hit discards queued attack\",\"tachi active slash not cut short\",\"tachi existing early input still works\"]"
+      },
+      {
+        "branch": "dev",
+        "fixture": "test-greatsword-groups",
+        "passed": true,
+        "result": "{\"initial\":[1160,1160],\"first\":[1055,1055],\"second\":[1055,1055],\"retarget\":true}"
+      },
+      {
+        "branch": "dev",
+        "fixture": "test-greatsword-inputs",
+        "passed": false,
+        "error": "page.evaluate: Error: tachi received another character’s R action"
+      }
+    ]
+  }
+}
