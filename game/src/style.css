@@ -987,3 +987,29 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .hunt-loading-glasses::before { content:""; position:absolute; left:45%; width:10%; top:34%; border-top:3px solid currentColor; }
 @keyframes hunt-glasses-turn { 0%,30%,100% { transform:perspective(120px) rotateY(0); } 80% { transform:perspective(120px) rotateY(360deg); } }
 @media(prefers-reduced-motion:reduce) { .hunt-loading-glasses { animation:none; } }
+
+/* Event practice sheet and the matching live control cues. */
+#menu[data-screen="quest"]:has(.practice-list) {
+  background:linear-gradient(110deg,#0c1a16f7,#182a22ea); padding-block:max(4px,var(--safe-top)) max(4px,var(--safe-bottom));
+}
+#menu[data-screen="quest"] .menu-card:has(.practice-list) {
+  width:min(1020px,100%); height:min(580px,100%); grid-template-rows:auto minmax(0,1fr) auto;
+  padding:0; gap:clamp(3px,1.6dvmin,12px); align-content:stretch;
+}
+.practice-heading { display:flex; align-items:center; gap:1.6cqw; }
+.practice-heading .quest-icon { width:clamp(35px,14dvmin,72px); height:auto; }
+.practice-heading h2 { margin:0; font-size:clamp(17px,5.9dvmin,34px); line-height:1.16; }
+.practice-heading span { color:var(--gold); font-size:clamp(10px,3.5dvmin,16px); }
+.practice-list { list-style:none; padding:0; margin:0; display:grid; grid-template-rows:repeat(5,1fr); overflow:auto; }
+.practice-list li {
+  display:grid; grid-template-columns:9.3em 7.2em 1fr; gap:1.2cqw; align-items:center;
+  font-size:clamp(10px,min(2.05cqw,3.65dvmin),17px); line-height:1.35; border-top:1px solid #d4dba63b;
+}
+.practice-list b { color:#9fc7b2; margin-right:.65em; font-variant-numeric:tabular-nums; }
+.practice-list kbd { text-align:center; color:var(--gold); font:inherit; font-weight:700; padding:.22em 0; background:#050d0c66; border:1px solid #e6d19d5c; border-radius:5px; }
+.practice-list + footer button { min-height:clamp(34px,11dvmin,52px); padding-block:4px; }
+#callout.practice { padding:5px 12px; background:#0d1c17e8; border:1px solid #e8cd8799; border-radius:6px; font-size:clamp(12px,3.7dvmin,17px); }
+#touch[data-practice="move"] #stick, #touch[data-practice="attack"] [data-action="attack"],
+#touch[data-practice="dodge"] [data-action="dodge"], #touch[data-practice="guard"] [data-action="guard"] {
+  outline:3px solid #ffe093; outline-offset:3px; box-shadow:0 0 14px #ffb431b0;
+}

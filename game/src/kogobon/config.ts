@@ -40,6 +40,8 @@ export type KogobonAttack = keyof typeof attacks
 export const jumpRange = 10
 export const exhaustedTime = 5
 
+export const tutorialId = 'event-kogobon-tutorial'
+
 export const kogobon: MonsterData = {
   id: 'kogobon', name: 'コウゴボン', model: 'models/kogobon/kogobon.glb',
   hp: greatsword.swings[0].damage * 16, speed: greatsword.walk * .65,
