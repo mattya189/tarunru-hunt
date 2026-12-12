@@ -2,7 +2,7 @@ import { BufferAttribute, Mesh, type BufferGeometry, type Object3D } from 'three
 
 // These assets are bundled against the original glTF topology. Only draw indices
 // change: vertex attributes, transforms and the contact/hurtbox solver are untouched.
-const paths=new Set(['models/kabamagia/kabamagia.glb','models/wanda/monarch.glb'])
+const paths=new Set(['models/kabamagia/kabamagia.glb','models/wanda/monarch.glb','models/tripolitics/model.glb'])
 type Entry={index:BufferAttribute;max:number}
 type Bindings=Map<BufferGeometry,{original:BufferAttribute;draw:BufferAttribute;compact:BufferAttribute;count:number}>
 const tables=new Map<string,Promise<Map<string,Entry>|undefined>>()

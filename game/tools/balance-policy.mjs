@@ -34,7 +34,7 @@ const attackState=(b,id)=>{
   return b.sword.pose??(b.charged?'溜め斬り':'斬撃 '+(b.combo+1))
 }
 
-function policy({b,id,profile,dummy,rand,q}){
+function policy({b,id,profile,dummy,rand,q,walking}){
   const [lv,use]=profiles[profile]
   const full=use===true, core=use===2
   const skill=!!use
@@ -59,12 +59,13 @@ function policy({b,id,profile,dummy,rand,q}){
     const edge=Math.max(0,d-target.data.radius)
     const [near,far]=ranges[id]
     const ranged=id==='sniper'||id==='flare'||id==='prankster'||id==='naganotama'
-    const desired=id==='sniper'?7 : target.data.radius+(id==='flare'&&skill&&b.flare.available?Math.min((near+far)*.5,b.flare.available.radius*.44):(near+far)*.5)
-    const max=id==='sniper'?9.6:target.data.radius+far+.38
-    const ready=d<=max
+    const desired=walking&&id==='prankster'?5.25:id==='sniper'?7 : target.data.radius+(id==='flare'&&skill&&b.flare.available?Math.min((near+far)*.5,b.flare.available.radius*.44):(near+far)*.5)
+    const max=walking&&id==='prankster'?6.9:id==='sniper'?9.6:target.data.radius+far+.38
+    const foot=walking&&!ranged?b.monster.parts.filter(p=>p.config.name==='巨爪').reduce((best,part)=>distance(part.center,p)<distance(best.center,p)?part:best):undefined
+    const ready=foot?distance(foot.center,p)<2.25:d<=max
     const enemies=b.activeOpponents??b.opponents??[b]
     let enemy=b, danger=Infinity
-    if(!dummy) for(const e of enemies){
+    if(!dummy&&!walking) for(const e of enemies){
       if(e.outcome)continue
       const isActive=e.bossState==='attack',wind=e.bossState==='windup'
       if(!wind&&!isActive)continue
@@ -109,6 +110,16 @@ function policy({b,id,profile,dummy,rand,q}){
       else{const xx=vx;vx=-vz*side;vz=xx*side}
     }
     if(imminent&&needDodge&&s!=='charge'){vx=-uz*side;vz=ux*side}
+    if(walking){
+      const track=walking()
+      if(track){vx=track.x;vz=track.z;forcedMove=track.pause}
+      else if(!ranged && free){
+        const toe=foot.center
+        const tx=toe.x-m.x,tz=toe.z-m.z,td=Math.hypot(tx,tz)||1
+        const dx=toe.x-tx/td*1.65-p.x,dz=toe.z-tz/td*1.65-p.z,n=Math.hypot(dx,dz)
+        vx=n>.35?dx/n:0;vz=n>.35?dz/n:0
+      }
+    }
     q.move(-vx,-vz)
     // Release charged skills at the chosen level or safe reaction point.
     if(q.held('charge') && chargeStart>=0){
@@ -120,7 +131,7 @@ function policy({b,id,profile,dummy,rand,q}){
     if(id==='naganotama'&&q.held('attack')&&s==='charge'&&(b.pt>=(skill?.86:.86)||imminent&&b.pt>.28))q.up('attack')
     if(id==='naganotama'&&q.held('skill')&&(b.tamaFieldFollowing&&t-holdField>1.65||t-holdField>2.5||imminent&&!b.tamaFieldFollowing&&t-holdField>.35))q.up('skill')
     if(q.held('guard')&&(!imminent || needDodge || t-guardAction>.46))q.up('guard')
-    if(!dummy&&free&&b.canDrinkPotion&&b.hp<rule.heal&&(safe||b.hp<35&&danger>.18)){
+    if((!walking||!forcedMove)&&!dummy&&free&&b.canDrinkPotion&&b.hp<rule.heal&&(safe||b.hp<35&&danger>.18)){
       q.up('guard');q.up('attack');return q.tap('potion')
     }
     const readCounter=full && imminent && !isUnblockable && danger<.31 && st>=16 && (free||b.tachiSource?.startsWith('Slash')) &&
@@ -139,10 +150,11 @@ function policy({b,id,profile,dummy,rand,q}){
     if(!dummy&&lv<3&&free&&rand()<rule.risk*.10){decisionAt=frame+rule.think*2;return}
     let a,hold=false
     if(id==='greatsword'){
+      if(walking && walking.remaining()<.48)return
       if(full && b.swordRoute('attack') && ready)a='attack'
       else if(full && b.swordRoute('mark')==='retort' && ready)a='mark'
-      else if(full && b.swordRoute('charge') && ready && st>=22 && danger>.32 && (t-interrupted>1.9)){a='charge';hold=true;interrupted=t}
-      else if(skill && free && st>=18 && ready && (danger>.55||dummy) && t-interrupted>2.28){a='charge';hold=true;interrupted=t}
+      else if((!walking||walking.remaining()>1.5) && full && b.swordRoute('charge') && ready && st>=22 && danger>.32 && (t-interrupted>1.9)){a='charge';hold=true;interrupted=t}
+      else if(skill && free && st>=18 && ready && (!walking||walking.remaining()>1.6) && (danger>.55||dummy) && t-interrupted>2.28){a='charge';hold=true;interrupted=t}
       else if(skill && free&&!b.skillCooldown&&d<target.data.radius+4.6&&(!ready||core||b.swordRoute('skill'))){a='skill'}
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.19))a='attack'
     }else if(id==='flare'){
@@ -161,17 +173,18 @@ function policy({b,id,profile,dummy,rand,q}){
       else if(ready&&(free||s==='dodge'&&b.pt>.38||s==='swing'&&b.combo<2&&b.pt>r.strike.windup+r.strike.active+r.strike.recovery-.17))a='attack'
     }else if(id==='mimic'){
       const m=b.mimic,src=m.context(t)
+      if(walking && walking.remaining()<.34)return
       if(skill&&m.points>0&&m.canSummon(t)&&d<12&&(free||full&&src))a='skill'
       else if(full&&t>=m.leapReadyAt&&st>=16&&d<target.data.radius+3.2&&(free||src)&&(!ready||src==='guard'||src==='bite'||src==='roll'))a='mark'
-      else if(full && src==='bite' && ready && st>=14 && t-interrupted>1.35){a='charge';interrupted=t}
-      else if(skill&&free&&ready&&st>=18&&t-interrupted>1.9){a='charge';hold=true;interrupted=t}
+      else if((!walking||walking.remaining()>.8) && full && src==='bite' && ready && st>=14 && t-interrupted>1.35){a='charge';interrupted=t}
+      else if((!walking||walking.remaining()>1.35)&&skill&&free&&ready&&st>=18&&t-interrupted>1.9){a='charge';hold=true;interrupted=t}
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.18))a='attack'
     }else if(id==='prankster'){
       const kit=b.prankster, src=kit.context(t)
       if(skill && kit.mark && (free||full&&src==='plant')&&d<10&&st>=15){a='charge';hold=true}
       else if(skill && !kit.mark && !b.skillCooldown && d<target.data.radius+3 && (free||full&&src==='shot') && (!dummy||t-interrupted>3.4)){a='skill';interrupted=t}
       else if(full && (free||src==='shot') && t>=kit.readyAt && st>=14 && d<target.data.radius+3.7)a='scatter'
-      else if(skill&&free&&ready&&st>=20&&(danger>.45||dummy)&&t-interrupted>2.6){a='charge';hold=true;interrupted=t}
+      else if((!walking||walking.remaining()>1.25)&&skill&&free&&ready&&st>=20&&(danger>.45||dummy)&&t-interrupted>2.6){a='charge';hold=true;interrupted=t}
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.17))a='attack'
     }else if(id==='sniper'){
       if(skill&&b.sniperNeedsReload&&(free||s==='swing'&&b.pt>.38))a='charge'
@@ -199,7 +212,7 @@ function policy({b,id,profile,dummy,rand,q}){
   }
 }
 
-export async function runBatch({id,profile,seeds,limit=150,trace=false}){
+export async function runBatch({id,profile,seeds,limit=150,trace=false,walkOnly=false}){
   const {battle:b,input,fx}=await window.huntBalance.equip(id)
   const dummy=b.questData.id==='balance-fixed'
   const nativeRandom=Math.random, ownTime=Object.getOwnPropertyDescriptor(performance,'now')
@@ -235,7 +248,8 @@ export async function runBatch({id,profile,seeds,limit=150,trace=false}){
         b.p.set(0,0,7)
         b.monster.animate('idle',0)
       }
-      const pilot=policy({b,id,profile,dummy,rand,q})
+      const walking=walkOnly?(await import('./tripolitics-walking.mjs')).walkingPilot(b):undefined
+      const pilot=policy({b,id,profile,dummy,rand,q,walking})
       const stats={damage:{},uses:{},received:0,selfDamage:0,available:0,hits:0,attempts:0}
       const attacks=[],events=[],snapshot={}
       let primaryDepth=0

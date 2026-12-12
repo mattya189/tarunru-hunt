@@ -466,6 +466,7 @@ export class Interface {
       const emergency=available.find(quest=>quest.emergency)
       const emergencyCleared=emergency && progress.cleared.includes(emergency.id)
       const rewardText=(quest:GuildQuest)=>{
+        if(quest.optional) return 'キー対象外'
         const promotion=promotionRank(quest,story)
         if(promotion) return `MR${promotion}昇格（初回）`
         if(quest.emergency) return earth?'ストーリー進行':quest.rank===4?'密林の封印跡を確保（初回）':'監視塔への道を確保（初回）'
@@ -485,13 +486,13 @@ export class Interface {
           <nav class="guild-tabs" aria-label="マッチランク">${guildRanks(story).map(level=>`<button class="secondary" data-guild-rank="${level}" aria-pressed="${rank===level}" ${level>progress.rank?'disabled':''}>MR${level}</button>`).join('')}</nav>
           ${button('normal-entry','戻る')}
         </div>
-        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · どれか${keys.total}件で緊急解放`:'次の緊急クエストは未追加'}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
+        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · キー${keys.total}件で緊急解放`:'次の緊急クエストは未追加'}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
         <div class="guild-board">
           <div class="guild-list" data-scroll-key="${scrollKey}" role="group" aria-label="クエスト一覧">
             ${available.length===0?'<p>このマッチランクのクエストは今後追加予定。</p>':''}
             ${available.map(item=>`<button class="secondary guild-row" data-guild-quest="${item.id}" data-boss="${item.hunt.monster.id}" aria-pressed="${item===quest}">
               <span class="guild-row-heading"><strong>${item.title}</strong><span>${targets(item)}</span>
-                <small>${item.emergency?'緊急':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small></span>
+                <small>${item.emergency?'緊急':item.optional?'任意':'キー'}${progress.cleared.includes(item.id)?' · クリア済み':''}</small></span>
               ${icon(item.hunt)}
               <span class="guild-row-record"><span>報酬 ${rewardText(item)}</span><span>自己最速 ${personalBest(item.hunt.monster.id)}</span></span>
             </button>`).join('')}

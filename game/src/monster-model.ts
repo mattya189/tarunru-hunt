@@ -227,7 +227,7 @@ export class MonsterModel {
     const bones: string[] = []
     asset.traverse(object => {
       if (object instanceof Mesh) {
-        if(data.id!==mr4Momimomi.id && !this.ghostRig && !this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
+        if(data.flightFloorContact!==0 && data.id!==mr4Momimomi.id && !this.ghostRig && !this.wyvern && (!data.rigidMeshes || data.groundRigid || data.flightFloorContact!==undefined)) this.support.push({mesh:object,indices:contactVertices(object)})
         object.castShadow = data.id!==mr4Momimomi.id && !this.kokko && !this.ghostRig && !data.id.startsWith('utsumania') && data.id!==pou.id && (!data.rigidMeshes || !!this.hand)
         object.receiveShadow = false
         for (const material of Array.isArray(object.material) ? object.material : [object.material]) {

@@ -1,3 +1,4 @@
+import { treatySounds } from './tripolitics/sound'
 import { sounds } from './battle-asset-manifest'
 import { ravenFullVoices, ravenVoiceCues } from './raven/voice'
 import { pouVoice, pouVoiceCues } from './dos-pou/voice'
@@ -8,6 +9,7 @@ import { makuaVoice, makuaFullVoices } from './makua/voice'
 import { momimomiFullVoices, momimomiVoiceCues } from './momimomi/voice'
 import type { MonsterData } from './config'
 const cues = {
+  ...treatySounds,
   'sniper-ready':.54,'sniper-hum':.46,'sniper-scan':.59,'sniper-cell':.57,'sniper-blast':.77,'sniper-snap':.61,
   ...Object.fromEntries(momimomiVoiceCues.map(cue=>[cue,.86])) as Record<typeof momimomiVoiceCues[number],number>,
   'maple-rustle':.62,'maple-omen':.73,'maple-impact':.78,'maple-echo-a':.62,'maple-echo-b':.62,
@@ -111,7 +113,7 @@ const isTerminalMonsterVoice = (cue:SoundCue) => playsInFull(cue) && !cue.endsWi
 const isMonsterVoice = (cue:SoundCue) => cue.includes('-voice-')
 const justGuardCue = 'just-guard'
 // Fetch the timing-critical guard clip before the bulk sound requests.
-const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-'))]
+const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!recordedVoiceGroup(cue)&&!(cue.startsWith('mascute-')||cue.startsWith('tri-')))]
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
@@ -295,12 +297,12 @@ export class BattleAudio {
     if(!pending) {
       pending=(async()=>{
         for(let attempt=0;attempt<2;attempt++){
-          if(this.currentVoices && !this.currentVoices.has(cue) && (recordedVoiceGroup(cue)||cue.startsWith('mascute-')))return
+          if(this.currentVoices && !this.currentVoices.has(cue) && (recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-')))return
           try {
             const bytes=await loadClip(cue,attempt===0?5000:2000)
             if(!bytes)continue
             const buffer=await context.decodeAudioData(bytes)
-            if(!this.currentVoices || this.currentVoices.has(cue) || (!recordedVoiceGroup(cue)&&!cue.startsWith('mascute-')))
+            if(!this.currentVoices || this.currentVoices.has(cue) || (!recordedVoiceGroup(cue)&&!(cue.startsWith('mascute-')||cue.startsWith('tri-'))))
               this.buffers.set(cue,buffer)
             return
           } catch { /* Retry the original clip once, without using a replacement sound. */ }
@@ -314,7 +316,7 @@ export class BattleAudio {
   limitQuestVoices(cues?:readonly SoundCue[]) {
     this.currentVoices=cues?new Set(cues):undefined
     if(this.currentVoices)for(const cue of this.buffers.keys()){
-      if((recordedVoiceGroup(cue)||cue.startsWith('mascute-'))&&!this.currentVoices.has(cue))this.buffers.delete(cue)
+      if((recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-'))&&!this.currentVoices.has(cue))this.buffers.delete(cue)
     }
   }
 
@@ -347,7 +349,7 @@ export class BattleAudio {
     const request={until:performance.now()+(playsInFull(cue)?1000:isMonsterVoice(cue)?400:180)}
     this.pendingPlayback.set(cue,request)
     // The live combat event can request its exact clip even if a quest omitted it from preloading.
-    if(recordedVoiceGroup(cue)||cue.startsWith('mascute-'))this.currentVoices?.add(cue)
+    if(recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-'))this.currentVoices?.add(cue)
     const clipReady=this.buffers.has(cue)?undefined:this.prepareVoice(cue,context)
     const resume=context.state==='running'?undefined:context.resume()
     void Promise.all([clipReady,resume]).then(()=>{

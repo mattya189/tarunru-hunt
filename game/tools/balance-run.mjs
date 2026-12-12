@@ -48,7 +48,7 @@ try{
           await page.evaluate(e=>window.huntBalance.load(e),e)
           for(const task of tasks){
             const rows=await page.evaluate(async args=>(await import('/tools/balance-policy.mjs')).runBatch(args),
-              {...task,limit:Number(cli['--limit']??150),trace:cli['--trace']==='1'})
+              {...task,limit:Number(cli['--limit']??150),walkOnly:cli['--walk-only']==='1',trace:cli['--trace']==='1'})
             appendFileSync(out,rows.map(r=>JSON.stringify(r)).join('\n')+'\n')
             success+=rows.length
             console.error(e,task.id,task.profile,'n='+rows.length,'wins='+rows.filter(r=>r.outcome==='victory').length,'dps='+(rows.reduce((n,r)=>n+r.dps,0)/rows.length).toFixed(1),'total='+success)

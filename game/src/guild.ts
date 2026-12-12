@@ -10,13 +10,14 @@ export type GuildQuest = {
   brief: readonly string[]
   recommended?: HunterId
   note: string
+  optional?: true
   emergency?: true
   promotion?: Rank
   report?: string
 }
 
 function request(rank:Rank, boss:string, title:string, brief:readonly string[], recommended:HunterId|undefined, note:string,
-  options:Pick<GuildQuest,'emergency'|'promotion'|'report'> & {savedId?:string}={}):GuildQuest {
+  options:Pick<GuildQuest,'optional'|'emergency'|'promotion'|'report'> & {savedId?:string}={}):GuildQuest {
   const hunt=quests.find(quest=>quest.monster.id===boss && !quest.event)
   if(!hunt) throw new Error(`Unknown guild hunt: ${boss}`)
   const {savedId, ...progression}=options
@@ -75,6 +76,11 @@ const guildQuests: readonly GuildQuest[] = [
     '父は台所の床下に隠れている。機械は留守だと思わせて、しばらくしてから同じ場所に戻ってくる。先の火を消しに出た隣人が、戻ってきた光線に巻き込まれた。',
     'テラキュラーレイヴンを討伐して、父を連れ出してほしい。請願書の控えはまだ手元にある。署名した家と攻撃された家を照らし合わせれば、次に知らせるべき家が分かる。',
   ],'reaper','足元に刻印が出たら光る円から離れよう。'),
+  request(2,'tripolitics','平安廃墟の三国会談',[
+    '平安廃墟の通訳から。皇帝の徴税船を通すかどうか、三国の使節が集まった。ところが、会談場の扉を開けると、椅子は三つとも空だった。',
+    '声がするのは中庭だ。三本脚の獣が、顔を替えるたびに違う国の言葉で停戦を呼びかけている。返事をした護衛の足元に紋章が浮かび、石畳ごと吹き飛んだ。',
+    'トリポリティクスを討伐してほしい。中庭を抜けた先の蔵から、使節たちが扉を叩く音が聞こえる。',
+  ],'tachi','脚の間に居続けると「拒否権発動」が来る。三色の光が集まったら円の外へ。',{optional:true}),
   request(2,'kouper-toiper','燃やされる勅命',[
     'ギルド受付より緊急連絡。内陸の報告がいくつも届いた。獣の搬送、土地の没収、請願者への報復。照合に必要な帝国の原簿が、今夜、古代神殿跡地の保管庫に残されている。',
     '見張りが交代した直後、コウパートイパーが保管庫の前へ入り、壁に呪紙を貼り始めた。火をつけに来た役人たちは引き上げた。あとは紙蛇が中身ごと吹き飛ばすと踏んでいる。',
@@ -298,7 +304,7 @@ export function readGuildProgress(story=guildStories[0]): GuildProgress {
 
 export function keyCompletion(rank:number, progress:GuildProgress, story=guildStories[0]) {
   const keysRequired=story.requiredNormalClearsByRank?.[rank]??story.requiredNormalClears??defaultKeysRequired
-  const cleared=story.quests.filter(quest=>quest.rank===rank && !quest.emergency && progress.cleared.includes(quest.id)).length
+  const cleared=story.quests.filter(quest=>quest.rank===rank && !quest.emergency && !quest.optional && progress.cleared.includes(quest.id)).length
   return {cleared:Math.min(cleared,keysRequired),total:keysRequired,complete:cleared>=keysRequired}
 }
 

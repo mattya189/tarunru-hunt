@@ -30,6 +30,8 @@ import { kokkoVoiceCues } from './dokudoku/voice'
 import { MascuteBattle, ghostCues } from './mascute/battle'
 import { mr4Mascute } from './mascute/config'
 import { mascuteVoiceCues, mascuteVoices } from './mascute/voice'
+import { tripolitics } from './tripolitics/config'
+import { treatyCues } from './tripolitics/sound'
 import { mr4Makua } from './makua/config'
 import { MakuaBattle } from './makua/battle'
 import { makuaVoice } from './makua/voice'
@@ -613,7 +615,13 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
   const [monster]=await Promise.all([MonsterModel.load(data),fieldReady])
   let next:Battle
   const profile=sabotProfiles.get(data.id)
-  if(profile) {
+  if(data.id===tripolitics.id) {
+    const {TripoliticsBattle}=await import('./tripolitics/battle')
+    const encounter=new TripoliticsBattle(monster,hunter,field,fx,greatsword)
+    encounter.visuals.view=()=>camera?.camera
+    scope.add(encounter.visuals.root)
+    next=encounter
+  } else if(profile) {
     // Keep the previous phase proportion instead of postponing rage by adding HP.
     const combat=data.soloPaceHpBefore?{...profile,enrageHp:Math.round(profile.enrageHp*data.hp/data.soloPaceHpBefore)}:profile
     const runtime=await AttackRuntime.load(scope,field,monster,effectQuality(quality),combat,(cue,point,level)=>fx.sound(cue,point,level))
@@ -850,6 +858,7 @@ introPlaySound.addEventListener('click', () => activeIntro?.soundtrack?.play())
 
 function questAudioCues(data:MonsterData,hunterId:HunterId) {
   const voiceCues=Object.values(data.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
+  if(data.id===tripolitics.id)voiceCues.push(...treatyCues)
   if(hunterId==='mimic')voiceCues.push('mimic-snap','mimic-counter','mimic-charge','mimic-launch')
   if(isUtsumania(data)||data.id===mr4ShoreTrio.id)voiceCues.push(...Object.values(curseVoices))
   if(data.id===mr4Dokudoku.id)voiceCues.push(...kokkoVoiceCues)

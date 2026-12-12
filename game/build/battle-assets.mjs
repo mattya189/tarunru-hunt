@@ -46,7 +46,7 @@ export function battleAssetPacks() {
         parts = []; entries = []; offset = 0
       }
       for (const name of readdirSync(join(publicDir,'audio/sfx')).sort()) {
-        if (!name.endsWith('.wav') || name.startsWith('mascute-') || name === 'just-guard.wav') continue
+        if (!name.endsWith('.wav') || (name.startsWith('mascute-') || name.startsWith('tri-')) || name === 'just-guard.wav') continue
         const bytes = readFileSync(join(publicDir,'audio/sfx',name))
         if (offset + bytes.length > 512 * 1024) flush()
         entries.push([name.slice(0,-4),offset,offset+bytes.length])
