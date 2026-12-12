@@ -15,6 +15,7 @@ import { maxEnergy } from './flare/combat'
 import { swordCost, swordInputs, swordNames } from './greatsword/combat'
 import { branches, bloodCost, lowHealthPower, markCost, maxMarkStacks, maxSoul } from './reaper/combat'
 import { clamp } from './math'
+import { KogobonBattle } from './kogobon/battle'
 import { MascuteBattle } from './mascute/battle'
 import { moves as ghostMoves, multiples, royalIds } from './mascute/config'
 import { MakuaBattle } from './makua/battle'
@@ -26,7 +27,7 @@ import { hunterSelection } from './hunter-selection'
 import { HunterPreviews } from './hunter-previews'
 import { mountControlsGuide } from './controls-guide'
 import { mountFirstQuestControls } from './first-quest-controls'
-import { darkFlareExtraQuest, darkFlareOnslaughtQuest, difficultyInfo, isRankedQuest, onslaughtQuests, onslaughtUnlocked, quests, questIcons } from './quests'
+import { darkFlareExtraQuest, darkFlareOnslaughtQuest, difficultyInfo, isRankedQuest, onslaughtQuests, onslaughtUnlocked, quests, questIcons, visibleEvents, tutorialQuest } from './quests'
 import { monsterPlayerCounts, playableHunters, rankedHunters, rankingTime, saveScore, type HunterId, type RankingRun } from './rankings'
 import { mountRankingScreen, type RankingBoard } from './ranking-screen'
 
@@ -203,6 +204,7 @@ export class Interface {
     this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout'
     this.hud.inert=screen==='layout'
     this.touch.hidden=!!screen && screen!=='layout'
+    if(screen)this.touch.removeAttribute('data-practice')
     this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout')
     const flare=!!battle?.flare && (!screen || screen==='paused')
     const reaper=!!battle?.reaper && (!screen || screen==='paused')
@@ -362,13 +364,13 @@ export class Interface {
       <div class="difficulty-list quest-modes">
         <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>ストーリーを選ぶ</span></button>
         <button class="secondary difficulty-button" data-cmd="onslaught"><strong>絶望襲来</strong><span>高難度討伐・タイムランキング</span></button>
-        <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>特別な討伐依頼・クリア報酬</span></button>
+        <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>コウゴボンと基本操作を練習</span></button>
       </div>
       <div class="menu-actions">${button('title','戻る')}</div>`
     if (screen==='events') this.panel.innerHTML=`
       <h2>イベントクエスト</h2>
       <div class="difficulty-list">
-        ${quests.filter(quest=>quest.event).map(quest=>`<button class="secondary difficulty-button" data-event-quest="${quest.monster.id}">
+        ${visibleEvents.map(quest=>`<button class="secondary difficulty-button" data-event-quest="${quest.monster.id}">
           <strong>${difficultyInfo[quest.difficulty].name} ${quest.name}</strong>
           <span>${(quest.targets??[quest.monster.name]).join('・')} · ${fieldFor(quest.monster.fieldId).name}</span>
         </button>`).join('')}
@@ -528,7 +530,7 @@ export class Interface {
       })
       const storyBoards=guildStories.flatMap(story=>story.quests.map(item=>board(item.hunt,story.title,item.title)))
       const onslaughtBoards=onslaughtQuests.map(quest=>board(quest,'絶望襲来'))
-      const localOnly=quests.filter(quest=>!isRankedQuest(quest)&&playableHunters.some(id=>
+      const localOnly=visibleEvents.filter(quest=>playableHunters.some(id=>
         bestClearTime(quest.monster.id,id,'legacy')!==undefined||bestClearTime(quest.monster.id,id)!==undefined))
       const catalog=new Map<string,RankingBoard>()
       for(const item of [...storyBoards,...onslaughtBoards,...quests.filter(isRankedQuest).map(quest=>board(quest,'通常クエスト')),
@@ -541,6 +543,22 @@ export class Interface {
         :undefined
       this.closeRanking=mountRankingScreen(this.panel,[...catalog.values()],
         rankedHunters.map(id=>({id,label:hunterLabels[id]})),hunter,()=>this.send('ranking-back'),direct)
+    }
+    if (screen==='quest' && selected===tutorialQuest) {
+      const lessons=[
+        ['移動','スティック','WASD / 矢印','行きたい方向に動かして、コウゴボンに近づこう。'],
+        ['攻撃','斬撃など','J','近づいて通常攻撃を当てよう。大剣なら「斬撃」だよ。'],
+        ['回避','方向 ＋ 回避','方向 ＋ Space','横に転がって攻撃範囲から出よう。方向を入れないと後ろに下がるよ。'],
+        ['ガード','ガード長押し','L 長押し','構えを見たら押し続けよう。スタミナを40％使ってダメージを減らすよ。'],
+        ['ジャストガード','ガード','L','当たる直前に押そう。被ダメージは通常ガードの約半分、スタミナ消費は10％。'],
+      ]
+      this.panel.innerHTML=`
+        <header class="practice-heading">${icon(selected)}<div><h2>${selected.name}</h2>
+          <span>★1　${fieldFor(selected.monster.fieldId).name}　／　${selected.clearCondition}</span></div></header>
+        <ol class="practice-list">${lessons.map(([name,mobile,pc,description],i)=>`
+          <li><strong><b>0${i+1}</b>${name}</strong><kbd>${this.coarse?mobile:pc}</kbd><span>${description}</span></li>`).join('')}</ol>
+        <footer class="first-controls-footer">${button('event','戻る')}${button('start','キャラ選択へ',true)}</footer>`
+      return
     }
     if (screen==='quest') {
       this.panel.innerHTML=`
@@ -976,7 +994,11 @@ export class Interface {
     this.dodgeButton.setAttribute('aria-label',tamaStep?'毒噴きステップ':'回避')
     const binding=bindingTime?`波動拘束 ${bindingTime}秒`:''
     const broken=this.current!=='layout' && b.guardBroken
-    const notice=b.callout || (lock?'ロックオン中':'')
+    const practice=b instanceof KogobonBattle && !b.outcome ? b.practice : undefined
+    const control=practice?.control??''
+    if(this.touch.dataset.practice!==control) this.touch.dataset.practice=control
+    this.callout.classList.toggle('practice',!!practice)
+    const notice=practice?.prompt(this.coarse) || b.callout || (lock?'ロックオン中':'')
     const reverse=b.reverseMovement>0 ? `移動反転 ${Math.ceil(b.reverseMovement)}秒` : ''
     this.write(this.callout,[broken?'ガード崩れ':'',binding,reverse,b.statusNotice,notice].filter(Boolean).join(' · '))
     this.callout.classList.toggle('warning',b.bossState==='windup'||b.bossState==='rage'||b.reverseMovement>0||bindingTime>0||broken)

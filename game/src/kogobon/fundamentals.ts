@@ -1,8 +1,8 @@
 import { AnimationClip, Euler, InterpolateSmooth, NumberKeyframeTrack, Quaternion, QuaternionKeyframeTrack, VectorKeyframeTrack } from 'three'
 import type { MonsterData } from '../config'
-import type { KogobonAttack } from './config'
+import { tutorialId, type KogobonAttack } from './config'
 
-export const usesKogobonFundamentals=(data:MonsterData)=>data.id==='kogobon'&&data.soloImpactTuned===true
+export const usesKogobonFundamentals=(data:MonsterData)=>data.id===tutorialId || (data.id==='kogobon' && data.soloImpactTuned===true)
 
 export const fundamentals:Record<KogobonAttack,{damage:number;windup:number;hint:string}>={
   scream:{damage:16,windup:2.4,hint:'構えを見たらガード'},

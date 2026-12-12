@@ -1,7 +1,8 @@
 import { Vector3 } from 'three'
 import { Battle } from '../battle'
 import { clamp, flatDistance, forward, smooth, wrap, yawTo } from '../math'
-import { attacks, exhaustedTime, jumpRange, type KogobonAttack } from './config'
+import { KogobonPractice } from './practice'
+import { tutorialId, attacks, exhaustedTime, jumpRange, type KogobonAttack } from './config'
 import { fundamentals, usesKogobonFundamentals } from './fundamentals'
 import { KogobonTelegraph } from './telegraph'
 
@@ -27,12 +28,20 @@ export class KogobonBattle extends Battle {
   private readonly setup=new Vector3()
   private get lesson() { return usesKogobonFundamentals(this.monster.data) }
 
+  declare practice?:KogobonPractice
+
+  protected override onDodge(direction:Vector3) {
+    super.onDodge(direction)
+    if(this.attackId && !this.resolved)this.practice?.dodge()
+  }
+
   override reset() {
     super.reset()
     this.attackId = this.last = undefined
     this.completed = this.setupAge = 0
     this.resolved = false
     this.telegraph?.hide()
+    this.practice=this.monster.data.id===tutorialId?new KogobonPractice(this.p.clone()):undefined
   }
 
   override get defeatDuration() { return 3 }
@@ -47,6 +56,14 @@ export class KogobonBattle extends Battle {
   protected override afterOpponentStep() { if(this.outcome) this.telegraph.hide() }
 
   protected override updateBoss(dt: number) {
+    const practice=this.practice
+    if(practice) {
+      practice.update(this.elapsed,this.p,this.bossHp<this.monster.data.hp)
+      if(practice.waiting) {
+        this.monster.animate('idle',dt)
+        return
+      }
+    }
     if (this.attackId) {
       this.updateAttack(dt, this.attackId)
       return
@@ -56,9 +73,10 @@ export class KogobonBattle extends Battle {
     const yaw = yawTo(this.m, this.p)
     if(this.lesson && this.mayStartAttack && this.completed>0 && this.completed<3)this.setupAge+=dt
     const teachingSlam=this.lesson && this.completed===1 && this.setupAge<2.4
-    const teachingJump=this.lesson && this.completed===2 && this.last==='slam' && this.setupAge<1.65
+    const teachingJump=!practice && this.lesson && this.completed===2 && this.last==='slam' && this.setupAge<1.65
     const jumpReady=this.lesson && distance>=4.4 && distance<=jumpRange && this.hasJumpRoute(yaw)
     const next = !this.mayStartAttack ? undefined
+      : practice?.drill ? distance<=attacks[practice.drill].radius ? practice.drill : undefined
       : teachingSlam ? distance<=3.1 ? 'slam' : undefined
       : teachingJump ? jumpReady ? 'jump' : undefined
       : this.chooseKogobonAttack(distance)
@@ -131,6 +149,7 @@ export class KogobonBattle extends Battle {
 
   private beginKogobonAttack(id: KogobonAttack) {
     const attack = attacks[id]
+    this.practice?.begin()
     this.attackId = id
     this.resolved = false
     this.origin.copy(this.m)
@@ -148,6 +167,7 @@ export class KogobonBattle extends Battle {
     if (this.bossState === 'windup') {
       const progress = clamp(this.bt / (this.lesson ? fundamentals[id].windup : attack.windup), 0, 1)
       this.telegraph.pulse(progress)
+      if(id==='scream' && this.practice && fundamentals[id].windup-this.bt+attack.impact<=this.justGuardWindow)this.practice.signal()
       this.monster.animate(attack.charge, dt, progress)
       if (progress >= 1 - 1e-6) {
         this.setBoss('attack')
@@ -159,6 +179,7 @@ export class KogobonBattle extends Battle {
 
     if (this.bossState === 'attack') {
       const progress = clamp(this.bt / attack.duration, 0, 1)
+      if(!this.resolved && id==='scream' && this.practice && attack.impact-this.bt<=this.justGuardWindow)this.practice.signal()
       if (id === 'jump') {
         const travel=this.lesson ? smooth(clamp((progress-.045)/.955,0,1)) : smooth(progress)
         this.m.lerpVectors(this.origin, this.impactCenter, travel)
@@ -207,16 +228,21 @@ export class KogobonBattle extends Battle {
         this.fx.shake=Math.max(this.fx.shake,id==='slam'?.049:.065)
       }
     }
-    if (distance > attack.radius || distance > .01 && angle > attack.halfAngle) return
+    if (distance > attack.radius || distance > .01 && angle > attack.halfAngle) {
+      this.practice?.impact(this.elapsed,false)
+      return
+    }
 
     // Direct landings still push the player away from the boss.
     const source = distance < .01
       ? this.ground.copy(this.impactCenter).add(forward(this.bossYaw + Math.PI, this.heading))
       : this.impactCenter
-    this.damagePlayer(
-      { damage: this.lesson ? fundamentals[id].damage : Math.round(this.weapon.hp * attack.damagePercent / 100),
+    const precise=this.playerJustGuarding
+    const result=this.resolvePlayerDamage(
+      { damage: this.practice?.drill ? 8 : this.lesson ? fundamentals[id].damage : Math.round(this.weapon.hp * attack.damagePercent / 100),
         knockdown: false, ...(this.lesson?{soloImpact:'fixed' as const}:{}) },
       source, 1, 1, { push: attack.push }, this.lesson ? attack.label : undefined,
     )
+    this.practice?.impact(this.elapsed,result,precise)
   }
 }

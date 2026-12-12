@@ -725,6 +725,7 @@ export class Battle {
     else this.hunter.pose(this.guard?'guard':'hit',.52,dt,0,0)
   }
   protected releasePlayerRestraint() { if(this.playerState==='hit')this.setPlayer('free') }
+  protected get justGuardWindow() { return this.mimic ? mimicGuardWindow : justGuard.window }
   protected get preciseGuardReady() { return this.guarding && this.elapsed<=this.justGuardUntil+1e-9 }
   protected get playerHitImmune() { return this.immune>0 || this.playerState==='down' || this.playerState==='rise' }
   protected bossPartEnabled(_part:MonsterModel['parts'][number]) { return true }
@@ -1025,7 +1026,7 @@ export class Battle {
         input.take('skill');input.take('mark');input.take('charge');input.take('attack')
       }
       if (this.guard && guardPressed && this.elapsed+1e-9>=this.justGuardReadyAt) {
-        this.justGuardUntil=this.elapsed+(mimic?mimicGuardWindow:justGuard.window)
+        this.justGuardUntil=this.elapsed+this.justGuardWindow
       }
       if(!this.guard && this.sniperNeedsReload && (input.take('charge') || this.sniperReloadQueued)) {
         this.setPlayer('reload')

@@ -22,7 +22,7 @@ import { ganmel, attacks as ganmelAttacks } from './ganmel/config'
 import { tidebeast, type MonsterData } from './config'
 import { earthTarunruDuo } from './earth-tarunru-duo'
 import { emperor } from './emperor/config'
-import { kogobon } from './kogobon/config'
+import { kogobon, tutorialId } from './kogobon/config'
 import { kogobonEmperor } from './kogobon/emperor-config'
 import { variant, revotenshi, veteran, mr4JungleVariant } from './revotenshi/config'
 import { sabottenanbon, sabottenanbonOvergrowth } from './sabottenanbon/config'
@@ -208,7 +208,18 @@ export const earthGanmelTrio:MonsterData={
   ...ganmel,id:'earth-ganmel-trio',fieldId:'FIELD_007',
 }
 
+export const tutorialQuest: HuntQuest = {
+  monster:{...kogobon,id:tutorialId}, name:'チュートリアルクエスト', difficulty:1, icon:'kogobon', event:true,
+  clearCondition:'コウゴボン1体の討伐',
+  attacks:'咆哮、叩きつけ、跳び込み',
+  advice:['咆哮の扇形に入ってガードを練習しよう。体が大きく膨らんだら、ジャストガードの合図を待とう。'],
+}
+
+// Rotation only affects visibility. Keep all original encounters and save IDs in the catalog.
+export const visibleEvents: readonly HuntQuest[] = [tutorialQuest]
+
 export const quests: readonly HuntQuest[] = [
+  tutorialQuest,
 
   {
     monster: { ...tidebeast, id: 'moonlit-tarunru', fieldId: 'FIELD_009' },

@@ -68,7 +68,7 @@ import { summitKabamagia, summitShikouki, summitTrio, summitWanda } from './summ
 import { DuoBattle } from './duo/battle'
 import { kouperDuo, paperAndRaven, ravenDuo } from './duo/config'
 import { fieldFor, type FieldId } from './fields'
-import { earthGanmelTrio, onslaughtQuests, onslaughtUnlocked, quests, veteranQuest } from './quests'
+import { earthGanmelTrio, onslaughtQuests, onslaughtUnlocked, quests, veteranQuest, visibleEvents, tutorialQuest } from './quests'
 import { earthTarunruDuo, earthTarunruMember, EarthTarunruDuoBattle } from './earth-tarunru-duo'
 import { isTarunruVariant } from './starfell/config'
 import { StarfellBattle } from './starfell/battle'
@@ -678,7 +678,7 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new KogobonEmperorBattle(monster,hunter,field,fx,greatsword)
     scope.add(encounter.warning)
     next=encounter
-  } else if(data.id===kogobon.id) {
+  } else if(data.id===kogobon.id || data.id===tutorialQuest.monster.id) {
     const encounter=new KogobonBattle(monster,hunter,field,fx,greatsword)
     scope.add(encounter.warning)
     next=encounter
@@ -743,7 +743,7 @@ function chooseHunter(value:string) {
 }
 function chooseSpecialQuest(id:string) {
   const available=screen==='onslaughts'?onslaughtQuests.filter(q=>onslaughtUnlocked(q,extraQuestWon(),darkFlareWon())):
-    screen==='events'?quests.filter(quest=>quest.event):[]
+    screen==='events'?visibleEvents:[]
   const quest=available.find(candidate=>candidate.monster.id===id)
   if(!quest) return
   selectedMonster=quest.monster
