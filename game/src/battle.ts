@@ -715,6 +715,30 @@ export class Battle {
     return this.playerHost?.sequentialOpponentSoloTuning?this.playerHost.playerJustGuarding:this.preciseGuardReady && this.stamina>0
   }
   protected onPlayerAttack() {}
+  // Only live world objects are removable. Preserve cooldowns, buffered input and instant shots.
+  protected rangedObjects(center:Vector3,radius:number,clear=false) {
+    const field=!!this.tamaZone && flatDistance(this.tamaZone.center,center)<=radius
+    const bomb=!!this.prankster?.mark && flatDistance(this.prankster.mark.target.root.position,center)<=radius
+    if(clear && field){
+      this.tamaZone=undefined
+      this.tamaHold=this.tamaStepLeft=0
+      this.tamaVisual?.hide()
+    }
+    if(clear && bomb)this.prankster?.clearMark()
+    let shots=this.flare?.shotsWithin(center,radius,clear)??0
+    for(const shot of this.tamaShots)if(shot.left>0 && flatDistance(shot.position,center)<=radius){
+      shots++
+      if(clear)shot.left=0
+    }
+    if(this.mimic)for(let i=this.mimic.shots.length-1;i>=0;i--){
+      const shot=this.mimic.shots[i]
+      if(shot.age>=0&&flatDistance(shot.model.position,center)<=radius){
+        shots++
+        if(clear)this.mimic.recycle(i)
+      }
+    }
+    return {field,bomb,shots}
+  }
   protected readPlayerRestraint(_input:BattleInput,_dt:number) { return false }
   protected holdPlayerRestraint(dt:number,allowGuard=false) {
     this.guard=allowGuard && this.stamina>0; this.missJustGuard()

@@ -1013,3 +1013,9 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #touch[data-practice="dodge"] [data-action="dodge"], #touch[data-practice="guard"] [data-action="guard"] {
   outline:3px solid #ffe093; outline-offset:3px; box-shadow:0 0 14px #ffb431b0;
 }
+
+#mud-power.bird { color:#f4dfff }
+#mud-power.bird #mud-fill i { background:linear-gradient(90deg,#7138db,#f29bff) }
+#mud-power.bird.danger #mud-fill i { background:#ff85ea;box-shadow:0 0 5px #c24cff }
+#guild-book p { margin:8px 0;line-height:1.5 }
+#guild-book dl div { grid-template-columns:6em 1fr }

@@ -1,3 +1,5 @@
+import { bird } from './bird-d/config'
+import { calls as birdCalls } from './bird-d/sound'
 import { rotatedViewport } from './landscape-viewport'
 import { warmQuestModels } from './battle-assets'
 import { sequentialMembers } from './sequential-hunts'
@@ -615,7 +617,12 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
   const [monster]=await Promise.all([MonsterModel.load(data),fieldReady])
   let next:Battle
   const profile=sabotProfiles.get(data.id)
-  if(data.id===tripolitics.id) {
+  if(data.id===bird.id) {
+    const {BirdBattle}=await import('./bird-d/battle')
+    const encounter=new BirdBattle(monster,hunter,field,fx,greatsword)
+    scope.add(encounter.visuals.root)
+    next=encounter
+  } else if(data.id===tripolitics.id) {
     const {TripoliticsBattle}=await import('./tripolitics/battle')
     const encounter=new TripoliticsBattle(monster,hunter,field,fx,greatsword)
     encounter.visuals.view=()=>camera?.camera
@@ -858,6 +865,7 @@ introPlaySound.addEventListener('click', () => activeIntro?.soundtrack?.play())
 
 function questAudioCues(data:MonsterData,hunterId:HunterId) {
   const voiceCues=Object.values(data.attacks??{}).flatMap(attack=>attack.voice?[attack.voice]:[])
+  if(data.id===bird.id)voiceCues.push(...Object.values(birdCalls))
   if(data.id===tripolitics.id)voiceCues.push(...treatyCues)
   if(hunterId==='mimic')voiceCues.push('mimic-snap','mimic-counter','mimic-charge','mimic-launch')
   if(isUtsumania(data)||data.id===mr4ShoreTrio.id)voiceCues.push(...Object.values(curseVoices))

@@ -1,3 +1,4 @@
+import { birdQuest } from './bird-d/config'
 import { tripoliticsQuest } from './tripolitics/config'
 import { soloPaceHp } from './solo-pace-hp'
 import { mr4Cactus, mr4Curse, mr4Brute, mr4ShoreTrio } from './emperor-mr4/config'
@@ -504,6 +505,7 @@ export const quests: readonly HuntQuest[] = [
     ],
   },
   tripoliticsQuest,
+  {...birdQuest,monster:soloHunt(birdQuest.monster)},
 ]
 
 function iconUrl(icon: string) {

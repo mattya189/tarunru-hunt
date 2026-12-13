@@ -63,10 +63,28 @@ function policy({b,id,profile,dummy,rand,q,walking}){
     const max=walking&&id==='prankster'?6.9:id==='sniper'?9.6:target.data.radius+far+.38
     const foot=walking&&!ranged?b.monster.parts.filter(p=>p.config.name==='巨爪').reduce((best,part)=>distance(part.center,p)<distance(best.center,p)?part:best):undefined
     const ready=foot?distance(foot.center,p)<2.25:d<=max
+    // Bird D publishes distinct windups, a visible recovery and delayed waves.
+    // Read the shown move and timers, never future AI choices or hidden rolls.
+    const bird=b.monster.data.id==='bird-d'?b.cast:undefined
+    const remaining=bird&&b.bossState==='recovery'?b.next-t:Infinity
     const enemies=b.activeOpponents??b.opponents??[b]
     let enemy=b, danger=Infinity
     if(!dummy&&!walking) for(const e of enemies){
       if(e.outcome)continue
+      if(bird){
+        if(b.bossState==='recovery'||bird.id==='absorb')continue
+        const age=bird.time-bird.wind
+        const eta=bird.id==='reflect'?(bird.counter?bird.counter.at+d/40-bird.time:Infinity):
+          bird.id==='ring'?(d<=4?Infinity:(25-d)*bird.travel/21-age):
+          bird.id==='ruin'?(bird.events<3?bird.events*.67-age:d<=4?Infinity:2.25-age):
+          bird.id==='dive'?bird.travel-age:
+          bird.id==='fan'||bird.id==='bind'?d/40-age:
+          bird.id==='rush'||bird.id==='hunt'||bird.id==='echo'?
+            (bird.id==='echo'&&age>bird.travel?.65:0)+Math.max(0,distance(p,bird.origin)-1.5)/Math.max(.01,bird.length)*bird.travel-age:
+          bird.id==='triple'?[0,.32,.86].map(u=>u*bird.travel-age).find(v=>v>-.02)??Infinity:-age
+        if(eta>=-.02)danger=eta
+        continue
+      }
       const isActive=e.bossState==='attack',wind=e.bossState==='windup'
       if(!wind&&!isActive)continue
       const ed=distance(p,e.m),a=e.attack
@@ -124,20 +142,41 @@ function policy({b,id,profile,dummy,rand,q,walking}){
     // Release charged skills at the chosen level or safe reaction point.
     if(q.held('charge') && chargeStart>=0){
       let limit=id==='sniper'?(dummy?3.02:(lv===3?2.26:2.3)):id==='mimic'?.79:id==='prankster'?(b.prankster?.mark?.quickCharge?.51:b.prankster?.quickDraw?.76:1.02):b.sword.pose==='linked'||b.sword.pose==='rushCharge'?.97:1.14
-      if(id==='sniper'&&!dummy&&inRange(d,5.75,8.6)&&!imminent&&lv>1)limit=3.02
+      if(id==='sniper'&&bird&&remaining<.36)limit=0
+      else if(id==='sniper'&&!dummy&&inRange(d,5.75,8.6)&&!imminent&&lv>1)limit=3.02
       if(!dummy&&s==='charge'&&danger<.18&&id==='sniper'&&t-chargeStart>.7&&lv>1&&b.sniperCharge>=.73)limit=0
       if((s==='charge'&&b.pt>=limit)||(s!=='charge'&&s!=='swing'&&t-chargeStart>.25)){q.up('charge');chargeStart=-1}
     }
     if(id==='naganotama'&&q.held('attack')&&s==='charge'&&(b.pt>=(skill?.86:.86)||imminent&&b.pt>.28))q.up('attack')
     if(id==='naganotama'&&q.held('skill')&&(b.tamaFieldFollowing&&t-holdField>1.65||t-holdField>2.5||imminent&&!b.tamaFieldFollowing&&t-holdField>.35))q.up('skill')
     if(q.held('guard')&&(!imminent || needDodge || t-guardAction>.46))q.up('guard')
-    if((!walking||!forcedMove)&&!dummy&&free&&b.canDrinkPotion&&b.hp<rule.heal&&(safe||b.hp<35&&danger>.18)){
+    if((!bird||b.bossState==='recovery'&&remaining>1.1||bird.id==='absorb')&&(!walking||!forcedMove)&&!dummy&&free&&b.canDrinkPotion&&b.hp<rule.heal&&(safe||b.hp<35&&danger>.18)){
       q.up('guard');q.up('attack');return q.tap('potion')
     }
+    if(b.monster.data.id==='bird-d'&&lv>1&&!bird)return
+    if(bird&&lv>1){
+      // Finish a combo early enough to raise the guard. Stay mobile during the purple tells.
+      if(id==='sniper'&&b.sniperNeedsReload&&free&&danger>.9)return q.tap('charge')
+      if(remaining<(id==='reaper'?.23:id==='greatsword'?.81:.56) || danger<.55&&!imminent || ranged&&bird.id==='reflect'&&b.bossState!=='recovery')return
+    }
+    if(bird&&lv>1&&id==='greatsword'&&b.bossState!=='recovery'){
+      // Reserve the long counter startup for a single swipe. Time guards
+      // against chained attacks rather than queueing another heavy swing.
+      if(danger<.28&&imminent&&free&&bird.id==='sweep'&&!b.counterCooldown&&st>=18){
+        q.up('guard');last=t;q.tap('mark')
+      }else if(danger<.19&&imminent&&free&&!q.held('guard')){
+        q.down('guard');guardAction=t
+      }
+      return
+    }
+    if(bird&&imminent&&danger>.2)return
     const readCounter=full && imminent && !isUnblockable && danger<.31 && st>=16 && (free||b.tachiSource?.startsWith('Slash')) &&
       (id==='tachi'||id==='greatsword') && d<target.data.radius+4 && !(id==='tachi'?b.skillCooldown:b.counterCooldown)
     if(readCounter&&t-last>.17){
       q.up('guard');last=t;return q.tap(id==='tachi'?'skill':'mark')
+    }
+    if(bird&&lv>1&&id!=='mimic'&&imminent&&danger<.22&&st>=20&&t-lastDodge>.8&&b.playerEvadeDelay<.04&&!incapacitated.has(s)){
+      q.up('guard');q.up('attack');q.tap('dodge');lastDodge=t;return
     }
     if(imminent&&needDodge&&t-lastDodge>1.4&&st>=20&& !incapacitated.has(s) && b.playerEvadeDelay<.04){
       q.up('guard');q.up('attack');q.tap('dodge');lastDodge=t;return
@@ -146,6 +185,17 @@ function policy({b,id,profile,dummy,rand,q,walking}){
       q.up('attack');q.down('guard');guardAction=t;return
     }
     if(q.held('guard')||s==='dodge'&&id!=='reaper'||incapacitated.has(s)||forcedMove||frame<decisionAt)return
+    if(bird&&lv>1&&id==='greatsword'&&b.bossState==='recovery'){
+      if(!free||t-last<rule.think/60)return
+      if(!ready&&d<5.5&&!b.skillCooldown){q.tap('skill');last=t}
+      else if(ready&&remaining>=1.93&&st>=20){q.down('charge');last=chargeStart=t}
+      else if(ready&&remaining>.9){q.tap('attack');last=t}
+      return
+    }
+    if(bird&&lv>1&&remaining<1.62&&free&&ready&&id!=='naganotama'&&id!=='tachi'&&id!=='reaper'){
+      if(t-last>.28&&remaining>.81){q.tap('attack');last=t}
+      return
+    }
     if(t-last<rule.think/60)return
     if(!dummy&&lv<3&&free&&rand()<rule.risk*.10){decisionAt=frame+rule.think*2;return}
     let a,hold=false
@@ -164,7 +214,8 @@ function policy({b,id,profile,dummy,rand,q,walking}){
       else if(ready&&free)a='attack'
     }else if(id==='reaper'){
       const r=b.reaper
-      if(full && ready && b.reaperIntent('skill'))a='skill'
+      if(bird && free && !r.bloodActive(t) && b.hp>58 && ready)a='charge'
+      else if(full && ready && b.reaperIntent('skill'))a='skill'
       else if(full && ready && b.reaperIntent('mark')&&(!b.activeReaperMark||b.activeReaperMark.stacks>=2))a='mark'
       else if(full && ready && b.reaperIntent('blood') && b.hp>68)a='charge'
       else if(skill&&ready&&free&&r.ready)a='skill'
@@ -181,16 +232,22 @@ function policy({b,id,profile,dummy,rand,q,walking}){
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.18))a='attack'
     }else if(id==='prankster'){
       const kit=b.prankster, src=kit.context(t)
+      if(bird&&kit.mark&&['reflect','absorb'].includes(bird.id)&&b.bossState!=='recovery'&&skill)return
       if(skill && kit.mark && (free||full&&src==='plant')&&d<10&&st>=15){a='charge';hold=true}
       else if(skill && !kit.mark && !b.skillCooldown && d<target.data.radius+3 && (free||full&&src==='shot') && (!dummy||t-interrupted>3.4)){a='skill';interrupted=t}
       else if(full && (free||src==='shot') && t>=kit.readyAt && st>=14 && d<target.data.radius+3.7)a='scatter'
       else if((!walking||walking.remaining()>1.25)&&skill&&free&&ready&&st>=20&&(danger>.45||dummy)&&t-interrupted>2.6){a='charge';hold=true;interrupted=t}
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.17))a='attack'
     }else if(id==='sniper'){
-      if(skill&&b.sniperNeedsReload&&(free||s==='swing'&&b.pt>.38))a='charge'
+      if(bird&&s==='charge'&&danger<.5&&b.sniperCharge>.35&&!b.skillCooldown)a='skill'
+      else if(skill&&b.sniperNeedsReload&&(free||s==='swing'&&b.pt>.38))a='charge'
       else if(full&&free&&!b.scanCooldown&&b.sniperChain==='quick'&&d<9.8)a='analyze'
       else if(full&&free&&!b.skillCooldown&&b.sniperChain==='quick'&&d<5.35&&!dummy)a='skill'
       else if(skill&&s==='charge'&&b.sniperCharge>.35&&b.sniperCharge<.74&&imminent&&b.sniperDistance<4.8&&!b.skillCooldown)a='skill'
+      else if(bird&&free&&b.sniperReload<.42&&d>5.5&&d<=8.6&&st>=25&&safe){
+        if(b.sniperReload>0)return
+        a='charge';hold=true
+      }
       else if(skill&&free&&!b.sniperReload&&d<8.6&&d>5.45&&st>=30&&(safe||dummy)){a='charge';hold=true}
       else if(free&&ready&&st>=9)a='attack'
     }else if(id==='naganotama'){
@@ -263,7 +320,8 @@ export async function runBatch({id,profile,seeds,limit=150,trace=false,walkOnly=
         try{return oldBoss[i].apply(this,args)}finally{Math.random=original}
       }})
       b.resolvePlayerDamage=function(...args){
-        const before=b.hp, out=enemyDmg.apply(this,args)
+        const before=b.hp, state=b.playerState, out=enemyDmg.apply(this,args)
+        if(trace&&b.monster.data.id==='bird-d')(stats.contacts??=[]).push([+b.elapsed.toFixed(2),b.cast?.id,state,out,before-b.hp])
         stats.received+=Math.max(0,before-b.hp);return out
       }
       const note=(amount,provided)=>{

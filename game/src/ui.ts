@@ -1,3 +1,4 @@
+import { moves as birdMoves } from './bird-d/config'
 import { shotMoves } from './prankster/combat'
 import { arts, tamaSlots, type TamaButton } from './naganotama/combat'
 import { publicPremieres } from './movies/premiere'
@@ -503,6 +504,7 @@ export class Interface {
             ${quest?`<div class="guild-detail-tabs" role="group" aria-label="依頼詳細の表示">
                 <button class="secondary" data-guild-view="info" aria-controls="guild-info" aria-pressed="true">基本情報</button>
                 <button class="secondary" data-guild-view="brief" aria-controls="guild-brief" aria-pressed="false">依頼文</button>
+                ${quest.hunt.monster.id==='bird-d'?'<button class="secondary" data-guild-view="book" aria-controls="guild-book" aria-pressed="false">図鑑</button>':''}
               </div>
               <div class="guild-detail-copy">
                 <h3>${quest.title}</h3>
@@ -512,6 +514,12 @@ export class Interface {
                     <div><dt>おすすめ</dt><dd>${quest.recommended?hunterLabels[quest.recommended]:'全操作キャラ'}</dd></div>
                     <div><dt>注意</dt><dd>${quest.note}</dd></div>
                   </dl>
+                  ${quest.hunt.monster.id==='bird-d'?`<div id="guild-book" data-guild-content="book" hidden>
+                    <strong>★3　遠獄魔鳥　鳥D</strong>
+                    ${quest.hunt.advice.map(tip=>`<p>${tip}</p>`).join('')}
+                    <p>技ごとの威力 ／ 攻撃後の隙</p>
+                    <dl>${Object.values(birdMoves).map(m=>`<div><dt>${m.label}</dt><dd>${m.damage.join('＋')||'吸収'} ／ ${m.rest}秒</dd></div>`).join('')}</dl>
+                  </div>`:''}
                   <div id="guild-brief" data-guild-content="brief" hidden>
                     ${quest.brief.map(paragraph=>`<p>${paragraph}</p>`).join('')}
                   </div>
@@ -925,6 +933,9 @@ export class Interface {
     const mudPower=b.bossResource
     this.mudPower.hidden=mudPower===undefined || this.current==='layout'
     if(mudPower!==undefined) {
+      const bird=b.monster.data.id==='bird-d'
+      this.write(this.mudPower.querySelector('span')!,bird?'遠獄':'泥力')
+      this.mudPower.classList.toggle('bird',bird)
       const value=Math.floor(mudPower)
       this.gauge(this.mudFill,value,100)
       this.write(this.mudValue,`${value}%`)

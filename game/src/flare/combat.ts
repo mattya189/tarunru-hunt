@@ -53,6 +53,18 @@ export class FlareCombat {
     this.stop();this.fire.dispose()
     this.ember.removeFromParent();this.ember.geometry.dispose();this.ember.material.dispose()
   }
+  shotsWithin(center:Vector3,radius:number,clear=false) {
+    let count=0
+    if(Number.isFinite(this.emberAt) && this.pathScore(center,radius-1)<=1){
+      count++
+      if(clear){this.emberAt=Infinity;this.ember.visible=this.cross=false;this.pathCount=0}
+    }
+    for(const shot of this.shots)if(shot.active && flatDistance(center,shot.p)<=radius){
+      count++
+      if(clear)shot.active=false
+    }
+    return count
+  }
   reset() { this.stop();this.energy=this.shotReady=this.focusReady=0 }
   get available() { return this.energy>=300?flareSpells[2]:this.energy>=180?flareSpells[1]:this.energy>=75?flareSpells[0]:undefined }
   open(elapsed:number,holdingAttack=false) { return !holdingAttack && elapsed<this.windowEnd-1e-9 }
