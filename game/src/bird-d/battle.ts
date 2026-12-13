@@ -127,8 +127,8 @@ export class BirdBattle extends Battle {
     if(time<this.brain.nextSample)return
     const charging=this.playerState==='charge'||this.playerState==='cast'
     const casting=charging&&this.playerStateTime>=.28
-    const beam=time-this.beamAt<3||this.naganotama&&charging
-    const shooter=!!this.flare||this.sniper||this.naganotama||!!this.prankster
+    const beam=time-this.beamAt<3||this.pursued.naganotama&&charging
+    const shooter=!!this.pursued.flare||this.pursued.sniper||this.pursued.naganotama||!!this.pursued.prankster
     const firing=shooter&&(['swing','cast','trick','tamaArt'].includes(this.playerState)||casting)
     const edge=this.arena.blocksGround(this.p.x,this.p.z,3.5)
     this.brain.sample({time,p:this.p.clone(),velocity:new Vector3(),casting,beam,edge,

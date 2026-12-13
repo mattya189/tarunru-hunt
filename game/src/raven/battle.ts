@@ -143,8 +143,8 @@ export class RavenBattle extends Battle {
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number) {
     const punish=this.trialMove==='counter'&&this.trialPhase==='recovery'&&!this.boltLive&&_part.config.bone==='Wing'?1.2:1
     if(this.monster.data.id!==mr4RavenEmperor.id)return Math.round(damage*punish)
-    const scale=this.tachi ? .97 : this.naganotama ? .68 : this.sniper ? 1.07 : this.mimic ? 1.12 :
-      this.prankster ? 1.10 : this.reaper ? 1.14 : this.flare ? 1.05 : .86
+    const scale=this.pursued.tachi ? .97 : this.pursued.naganotama ? .68 : this.pursued.sniper ? 1.07 : this.pursued.mimic ? 1.12 :
+      this.pursued.prankster ? 1.10 : this.pursued.reaper ? 1.14 : this.pursued.flare ? 1.05 : .86
     return Math.round(damage*scale*punish)
   }
 

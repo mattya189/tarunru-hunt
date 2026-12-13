@@ -517,6 +517,7 @@ export function questIcons(quest:HuntQuest) {
 }
 
 export function monsterIcon(monster: MonsterData) {
+  if(monster.id==='prism-test')return iconUrl('tarunru')
   if (monster.id === mr4Momimomi.id) return iconUrl(mr4MomimomiEmergency.icon)
   if (monster.id === mr4JungleVariant.id || monster.id === mr4JungleWings.id) return iconUrl('revotenshi-variant')
   if (monster.id === mr4HeianRevotenshi.id || monster.id === mr4HeianDuo.id) return iconUrl('revotenshi')

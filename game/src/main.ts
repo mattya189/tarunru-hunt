@@ -1,3 +1,4 @@
+import type {Lobby} from './online/lobby'
 import { bird } from './bird-d/config'
 import { calls as birdCalls } from './bird-d/sound'
 import { rotatedViewport } from './landscape-viewport'
@@ -297,8 +298,22 @@ const flarePrototype=import.meta.env.MODE==='flare-prototype'
 const templeTrial=(testMode || flarePrototype) && new URLSearchParams(location.search).get('field')==='temple'
 const controlsLayout=new ControlLayout(() => switchTo('control-menu'),joystickPreferences,joystick)
 const joystickEditor=new JoystickEditor(joystickPreferences,controlsLayout,()=>switchTo('control-menu'))
+let online:Lobby|undefined
+let openingOnline=false
+// Adjust only the current cooperative render, preserving the saved solo preference.
+let onlineResolution=1,onlineSamples=0,onlineSpan=0
+function sampleOnlineFrame(elapsed:number){
+  if(document.hidden||elapsed<=0||elapsed>.25)return
+  onlineSpan+=elapsed;onlineSamples++
+  if(onlineSpan<2.5)return
+  const fps=onlineSamples/onlineSpan
+  const next=fps<42?Math.max(.72,onlineResolution-.14):fps>56?Math.min(1,onlineResolution+.07):onlineResolution
+  if(next!==onlineResolution){onlineResolution=next;resize()}
+  onlineSpan=onlineSamples=0
+}
 const targeting=new TargetControls(model => {
   if (screen!==null) return
+  if(online?.active){online.active.lock(online.active.boss.coopModels.indexOf(model));return}
   battle.selectLockTarget(model,true)
 }, () => controlsLayout.refresh())
 controlsLayout.setLandscape(input.coarse)
@@ -456,7 +471,7 @@ function battleKey(monster:MonsterData, field:Arena) {
 
 async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boolean>, instance='') {
   const key=battleKey(data,field)+instance
-  const latestSolo=instance===''||instance.startsWith('/relay/')
+  const latestSolo=instance===''||instance.startsWith('/relay/')||instance==='/online'
   const cached=battles.get(key)
   if(cached){
     // Refresh recency without allocating a replacement.
@@ -1197,7 +1212,91 @@ function leaveExtra() {
   extraOffer=undefined
 }
 
+async function openOnline(){
+  if(screen!=='title'||online||openingOnline)return
+  openingOnline=true
+  audio.unlock()
+  try{
+    const {Lobby}=await import('./online/lobby')
+    if(!atTitle())return
+    let encounter:Battle|undefined
+    const seats:Battle[]=[]
+    const previous=selectedHunter
+    const oldLimit=fx.limit
+    online=new Lobby({
+      scene,fx,input,camera:camera.camera,unlock:()=>audio.unlock(),
+      async prepare(data,members){
+        switchTo('loading')
+        const premiere=!testMode&&quality!=='minimum'&&!encounteredThisSession.has(data.id)?premiereForBoss(data.id):undefined
+        if(premiere)premierePlayer.prepare(premiere)
+        titleBattle.monster.root.visible=false;hunter.root.visible=false
+        const field=arenaFor(data.fieldId)
+        const ready=field.prepare()
+        encounter=await loadBattle(data,field,ready,'/online')
+        battle=encounter
+        updateArena();trimHuntCache()
+        scene.add(...battle.sceneModels.map(m=>m.root))
+        const boss=battle
+        const players=await Promise.all(members.map(async({profile})=>{
+          const id=profile.hunter,model=new HunterModel()
+          const skin=hunterSkins.find(x=>x.hunterId===id&&x.id===profile.skin)
+          const [flame,death,summons]=await Promise.all([
+            id==='flare'?FlareModel.load(true):undefined,
+            id==='reaper'?ReaperModel.load():undefined,
+            id==='mimic'?loadMeganesama():undefined,
+            id==='tachi'?model.prepareTachi():undefined,
+            id==='sniper'?model.prepareSniper():undefined,
+            id==='greatsword'?model.equipSkin(skin):undefined])
+          flame?.setDarkSkin(!!skin)
+          const player=new Battle(boss.monster,model,field,fx,greatsword)
+          player.selectHunter(flame,death,id==='prankster',summons,id==='sniper',id==='naganotama',id==='tachi')
+          player.reset();seats.push(player);scene.add(model.root)
+          return player
+        }))
+        await Promise.all([ready,audio.prepareAmbiance(field.data.ambiance),...members.map(m=>prepareQuestAudio(data,m.profile.hunter))])
+        boss.reset();boss.setSceneModelsVisible(true)
+        fx.limit=Math.min(oldLimit,members.length===4?7:11)
+        camera.reset(players[0])
+        if(!testMode)await renderer.compileAsync(scene,camera.camera)
+        if(premiere&&await premierePlayer.waitForStart()){
+          const stop=window.setTimeout(()=>premierePlayer.finish(),30000)
+          await premierePlayer.show(premiere,false,audio.volume('sfx'))
+          clearTimeout(stop);encounteredThisSession.add(data.id)
+        }
+        return {boss,players}
+      },
+      begin(player,member){
+        selectedHunter=member.profile.hunter;battle=player
+        ui.selectMonster(player.questData);camera.reset(player)
+        audio.start(battleTrack(player.questData));startCuePending=true
+        switchTo(null)
+        encounter?.setSceneModelsVisible(true)
+        ui.status(player,player.lock)
+      },
+      result(win){audio.pauseMusic();audio.play(win?'quest-clear':'quest-failed')},
+      release(){
+        onlineResolution=1;onlineSamples=onlineSpan=0;resize()
+        input.clear();input.enabled=false;audio.pauseMusic()
+        for(const seat of seats){
+          const flame=seat.clientModel
+          seat.selectHunter()
+          releaseRenderTrees(flame?[seat.hunter.root,flame.root]:[seat.hunter.root])
+        }
+        seats.length=0
+        if(encounter)for(const [key,item] of battles)if(item===encounter)unloadBattle(key,item)
+        encounter=undefined
+        battle=titleBattle;selectedHunter=previous;ui.selectMonster(tidebeast)
+        hunter.root.visible=true;battle.monster.root.visible=true
+        updateArena();fx.clear();fx.limit=oldLimit;renderer.renderLists.dispose()
+        command('title')
+      },
+      exit(){online=undefined;switchTo('title')}
+    })
+  }finally{openingOnline=false}
+}
+
 function command(action: Command) {
+  if(action==='online'){void openOnline();return}
   if(action==='refresh') { location.reload(); return }
   if(!battle) return
   switch(action) {
@@ -1333,7 +1432,7 @@ function resize() {
   dirty=true
   const {ratio,maxPixels}=renderQuality[quality]
   const bounded=Math.min(devicePixelRatio||1,ratio,Math.sqrt(maxPixels/(w*h)))
-  renderer.setPixelRatio(bounded)
+  renderer.setPixelRatio(bounded*onlineResolution)
   renderer.setSize(w,h,false)
   camera.resize(w,h)
   if (activeIntro) {
@@ -1418,10 +1517,26 @@ function frame(now: number) {
   }
   if(input.take('pause') && battle) {
     if(screen==='basic-controls') command('basic-controls-back')
+    else if(online?.active){if(document.hasFocus()&&!document.hidden)online.leave()}
     else if(!battle.outcome && screen===null) switchTo('paused')
     else if(screen==='paused') switchTo(null)
   }
-  if(screen===null) {
+  if(screen===null&&online){
+    const h=online.active
+    if(!h)return
+    const look=input.lookX
+    input.lookX=0
+    sampleOnlineFrame(elapsed)
+    h.frame(elapsed,camera.yaw)
+    if(!online.active)return
+    audio.setListener(h.view.p,camera.yaw)
+    camera.update(dt,h.view,look,fx.shake)
+    fx.hitstop=0;fx.update(dt,p=>p.project(camera.camera))
+    targeting.render(battle)
+    uiTimer+=dt
+    if(uiTimer>=.05){ui.status(battle,battle.lock);uiTimer=0}
+    online.draw()
+  }else if(screen===null) {
     if(frameMeter && !document.hidden && !battle.outcome) frameMeter.sample(now)
     const lookX=battle.drinking||battle.sniperReloading||battle.tamaFatigue?0:input.lookX
     input.lookX=0
@@ -1500,13 +1615,14 @@ function frame(now: number) {
     battle.monster.animate('idle',dt)
     camera.update(dt,battle,0,0,false,titleTime+.01)
   }
-  if(battle instanceof KouperBattle || battle instanceof DuoBattle || battle instanceof EmperorTemplePaperBattle) battle.frame(dt,screen===null && !battle.outcome)
+  const rendering=online?.active?.boss??battle
+  if(rendering instanceof KouperBattle || rendering instanceof DuoBattle || rendering instanceof EmperorTemplePaperBattle) rendering.frame(dt,screen===null && !rendering.outcome)
   const moving=screen===null||screen==='title'||screen==='help'&&helpFrom==='title'
   if (dirty||moving) {
     if (moving) arena.updateScenery(dt,renderQuality[quality].sceneryHz)
     renderer.toneMappingExposure=1.17*(1-battle.fieldDarkness)
     hunterShadow.follow(battle.p,.64)
-    const shadowModels=battle.shadowModels
+    const shadowModels=rendering.shadowModels
     for(const [index,shadow] of partnerShadows.entries()) {
       const partner=shadowModels[index+1]
       shadow.mesh.visible=!!partner && partner.root.visible
@@ -1556,8 +1672,8 @@ async function openBalanceHarness() {
   input.enabled=true
   Object.assign(window,{huntBalance:{
     catalog:[...encounters.values()].map(({monster,quest,difficulty})=>({id:monster.id,name:monster.name,quest,difficulty,hp:monster.hp,model:monster.model,solo:!!monster.soloImpactTuned})),
-    async load(id:string){
-      const data=id===fixedId?{...tidebeast,id:fixedId,hp:1e7}:encounters.get(id)?.monster
+    async load(id:string,cooperative?:MonsterData){
+      const data=cooperative??(id===fixedId?{...tidebeast,id:fixedId,hp:1e7}:encounters.get(id)?.monster)
       if(!data)throw new Error('Unknown balance scenario '+id)
       const field=arenaFor(data.fieldId)
       const ready=field.prepare()
@@ -1570,6 +1686,7 @@ async function openBalanceHarness() {
       if(scope)scope.visible=true
       await ready
       scene.add(...battle.sceneModels.map(m=>m.root))
+      if(cooperative)battle.reset()
       if(id===fixedId){
         battle['updateBoss']=dt=>{battle.monster.animate('idle',dt)}
         battle['canInterruptBoss']=()=>false
@@ -1640,7 +1757,7 @@ async function init() {
       event.preventDefault()
       fail(new Error('WebGLの描画が停止した。再読み込みで復帰できる。'))
     })
-    document.querySelector('#pause')!.addEventListener('click',()=>{ if(screen===null&&!battle.outcome) switchTo('paused') })
+    document.querySelector('#pause')!.addEventListener('click',()=>{ if(online?.active)online.leave();else if(screen===null&&!battle.outcome) switchTo('paused') })
     if(testMode) Object.assign(window,{huntTest:{battle,camera,renderer,input,fx,scene,ui,targeting,progress:()=>sequential&&({id:sequential.quest.id,index:sequential.index,total:sequential.members.length}),diagnostics:()=>({quality,fields:fields.size,battles:battles.size,assets:[...battles.values()].map(x=>x.questData.id),shadow:renderer.shadowMap.enabled})}})
     if(testMode) Object.assign(window,{huntTestStart:async (id:HunterId)=>{
       if(!isHunterId(id)) throw new Error('Unknown hunter '+id)
@@ -1661,6 +1778,7 @@ async function init() {
       selectedMonster=testOpponent;ui.selectMonster(testOpponent)
       switchTo('hunters')
     } else switchTo('title')
+    if(location.hash.startsWith('#coop='))void openOnline()
     if(import.meta.env.MODE==='prankster-test') {
       const requested=new URLSearchParams(location.search).get('trial')
       const trial=[tidebeast,mr4Enen,earthGanmelTrio,mr4Momimomi].find(monster=>monster.id===requested)

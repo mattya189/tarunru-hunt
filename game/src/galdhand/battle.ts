@@ -108,10 +108,10 @@ export class GaldhandBattle extends Battle {
   protected override bossPartDamage(part: Battle['monster']['parts'][number], damage: number) {
     const weak=this.elapsed<this.downAt+downTime&&part.config.bone==='GaldhandCrystal'?1.4:1
     if(!hasEmergencyGaldhandProfile(this.monster.data)) return weak===1?damage:Math.round(damage*weak)
-    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.pursued.tachi?'tachi':this.pursued.naganotama?'naganotama':this.pursued.sniper?'sniper':this.pursued.mimic?'mimic':this.pursued.prankster?'prankster':this.pursued.reaper?'reaper':this.pursued.flare?'flare':'greatsword'
     const adjusted=Math.round(damage*weak*earthGaldhandTuning.hunterDamage[id])
     // Keep the strongest shot below full boss HP while compensating for this fight's short openings.
-    return this.sniper?Math.min(adjusted,earthGaldhandTuning.sniperHitCap):adjusted
+    return this.pursued.sniper?Math.min(adjusted,earthGaldhandTuning.sniperHitCap):adjusted
   }
 
   protected override onDodge() {

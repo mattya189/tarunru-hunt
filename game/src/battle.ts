@@ -125,7 +125,80 @@ export class Battle {
     const part=this.monster.parts.find(p=>this.bossPartEnabled(p))
     return part?this.applyMonsterHit(part,damage,'結晶破壊',0x83f8f2,.26,damage,true):0
   }
-  readonly p: Vector3
+  p: Vector3
+  // Only installed on an online seat, never on a solo or relay encounter.
+  coop?: {
+    boss:Battle, damageScale:number, shieldUntil:number, defenseLead:number,
+    attack:()=>void, guard:()=>void, dodge:()=>void, heal:()=>void, taken:(n:number)=>void,afflict:()=>void,
+    hit:(n:number,part:MonsterModel['parts'][number],periodic:boolean)=>void,
+    modify:(damage:number,periodic:boolean)=>number,
+  }
+  party?:()=>Battle[]
+  partySize=1
+  get coopModels(){return this.cachedModels}
+  get coopTargets(){return this.reticleTargets.map(m=>this.coopModels.indexOf(m))}
+  coopTargetList?:readonly MonsterModel[]
+  get coopAux(){return [this.secondaryBossHealth,this.tertiaryBossHealth] as const}
+  coopHealth?:Battle['coopAux']
+  coopStatus?(p:Battle):string
+  coopDisplay?:{rage:string,resource?:number,attention?:number,notice:string,mud:number,binding:number,darkness:number}
+  get coopCooldowns(){
+    const c=this.captureSequentialCarry()
+    return [c.swordCounter,c.flare?.focus,c.reaper?.mark,c.reaper?.blood,c.mimic?.summon,c.mimic?.leap,c.tachi?.draw,c.tachi?.flight,
+      c.sniper?.shot,c.sniper?.scan,c.sniper?.empty?1:0,c.sniper?.retained,c.tama?.field,c.tama?.fatigue,c.tama?.charge,c.tama?.condense,c.prankster?.plant].map(n=>Math.round((n??0)*10))
+  }
+  set coopCooldowns(v:number[]){
+    const clock=(i:number)=>this.elapsed+v[i]/10
+    this.sword.counterReady=clock(0)
+    if(this.flare)this.flare.focusReady=clock(1)
+    if(this.reaper){this.reaper.markReadyAt=clock(2);this.reaper.bloodUntil=clock(3)}
+    if(this.mimic){this.mimic.readyAt=clock(4);this.mimic.leapReadyAt=clock(5)}
+    if(this.tachi){this.tachi.drawReady=clock(6);this.tachi.flightReady=clock(7)}
+    if(this.sniper){this.sniperReadyAt=clock(8);this.scanReadyAt=clock(9);this.sniperChamberEmpty=!!v[10];this.sniperRetained=v[11]/10}
+    if(this.naganotama){this.tamaReadyAt=clock(12);this.tamaSpentUntil=clock(13);this.tamaReady.charge=clock(14);this.tamaReady.condense=clock(15)}
+    if(this.prankster)this.prankster.readyAt=clock(16)
+  }
+  private partyHits?:Set<Battle>
+  protected get pursued():Battle{return this.party&&this.playerHost?this.playerHost:this}
+  get clientModel(){return this.flareModel}
+  get coopZone(){return this.tamaZone}
+  get coopShots(){return this.tamaShots}
+  get coopGuard(){return this.guard}
+  get coopTime(){return this.pt}
+  get coopTarget(){return this.playerHost}
+  coopStep(target:Battle,dt:number,clock:number){
+    this.p=target.p
+    this.reverseMovement=target.reverseMovement
+    this.stepAsOpponent(target,dt,true,clock)
+    target.reverseMovement=this.reverseMovement
+  }
+  coopRespawn(){
+    this.hp=this.weapon.hp;this.stamina=this.weapon.stamina;this.outcome=null;this.outcomeTime=0
+    this.guard=false;this.immune=0;this.reverseMovement=0;this.justGuardUntil=-Infinity
+    this.setPlayer('free');this.controls?.clearCombatBuffer()
+    this.coop!.shieldUntil=this.elapsed+3
+  }
+  coopPoison(damage:number){
+    return this.resolvePlayerDamage({damage,knockdown:false,lightReaction:{stun:0,immunity:0}},this.p,1,1,'status-expiry','毒')
+  }
+  coopImpact(damage:number,source:Vector3,label:string){
+    return this.resolvePlayerDamage({damage,knockdown:false},source,1,1,undefined,label)
+  }
+  coopGauges(skill:number,energy?:number,soul?:number,points?:number,ki?:number){
+    this.skillReadyAt=this.elapsed+skill
+    if(this.flare)this.flare.energy=energy??0
+    if(this.reaper)this.reaper.soul=soul??0
+    if(this.mimic)this.mimic.points=points??0
+    if(this.tachi)this.tachi.ki=ki??0
+  }
+  coopView(state:FighterState,time:number,guard:boolean,lock:MonsterModel|undefined){
+    this.playerState=state;this.pt=time;this.guard=guard;this.lockedMonster=lock
+  }
+  private asAttacker<T>(seat:Battle,run:()=>T):T{
+    const previous=this.playerHost,point=this.p
+    this.playerHost=seat;this.p=seat.p
+    try{return run()}finally{this.playerHost=previous;this.p=point}
+  }
   readonly m: Vector3
   hp: number
   stamina: number
@@ -218,7 +291,7 @@ export class Battle {
   private tachiDodge='RollF'
   naganotama=false
   private tamaVisual?:NaganotamaField
-  private tamaZone?:{center:Vector3; start:number; tick:number; pulses:number; collapseAt?:number; collapseRadius?:number; follows:boolean; usedStep:boolean}
+  private tamaZone?:{affected?:Set<MonsterModel>;center:Vector3; start:number; tick:number; pulses:number; collapseAt?:number; collapseRadius?:number; follows:boolean; usedStep:boolean}
   private tamaCast?:{ art:TamaArt; button:TamaButton; beat:number; mark?:MonsterModel }
   private tamaQueue?:{button:TamaButton; until:number}
   private tamaMark?:MonsterModel
@@ -563,7 +636,7 @@ export class Battle {
     if(this.weather) this.weatherWalk.copy(this.p)
     if(!restrained) this.updatePlayer(dt,input,viewYaw)
     if(this.weather) this.weatherWalk.subVectors(this.p,this.weatherWalk)
-    this.updateBoss(dt)
+    if(!this.coop)this.updateBoss(dt)
     const spell=this.spellAfterBoss
     this.spellAfterBoss=undefined
     if(spell && !this.outcome) this.strikeWithFlare(spell)
@@ -648,7 +721,7 @@ export class Battle {
 
   get questData() { return this.monster.data }
   get cameraMonster() { return this.monster }
-  get cameraProfile():FieldCamera|undefined { return undefined }
+  get cameraProfile():FieldCamera|undefined { return this.coop?.boss.cameraProfile }
   get sceneModels():readonly MonsterModel[] { return [this.monster] }
   get cachedModels():readonly MonsterModel[] { return this.sceneModels }
   get shadowModels() { return this.sceneModels }
@@ -656,8 +729,8 @@ export class Battle {
     for(const model of this.sceneModels) model.root.visible=visible
   }
   get primaryBossHealth() { return {name:this.monster.data.name,hp:this.bossHp,max:this.monster.data.hp} }
-  get secondaryBossHealth(): {name:string; hp:number; max:number} | undefined { return undefined }
-  get tertiaryBossHealth(): Battle['secondaryBossHealth'] { return undefined }
+  get secondaryBossHealth(): {name:string; hp:number; max:number} | undefined { return this.coopHealth?.[0] }
+  get tertiaryBossHealth(): Battle['secondaryBossHealth'] { return this.coopHealth?.[1] }
   get targetingPoint() { return this.monster.parts[0]?.center??this.m }
   get opponentGroundRadius() { return this.bossGroundRadius }
   get targetableOpponent() { return this.acceptBossDamage() }
@@ -679,8 +752,8 @@ export class Battle {
   get lock() { return this.lockedMonster !== undefined }
   get selectedLockTarget() { return this.lockedMonster }
   get lockTarget() { return this.aimedMonster.root.position }
-  get reticleTargets(): readonly MonsterModel[] { return [this.monster] }
-  get targetControlModels(): readonly MonsterModel[] { return this.reticleTargets }
+  get reticleTargets(): readonly MonsterModel[] { return this.coopTargetList??this.coop?.boss.reticleTargets??[this.monster] }
+  get targetControlModels(): readonly MonsterModel[] { return this.coopTargetList??this.coop?.boss.targetControlModels??this.reticleTargets }
   isTargetSlotVisible(_monster:MonsterModel) { return true }
 
   private closestLockTarget() {
@@ -702,21 +775,22 @@ export class Battle {
 
   protected defaultLockTarget() { return this.monster }
   get aimedMonster() { return this.lockedMonster ?? this.defaultLockTarget() }
-  get rageLabel() { return '怒り' }
-  get statusNotice() { return '' }
-  get bossResource(): number | undefined { return undefined }
-  get attentionLevel(): number | undefined { return undefined }
-  get mudSeconds() { return 0 }
-  get dodgeLockSeconds() { return 0 }
-  protected get staminaRecoveryScale() { return 1 }
-  protected get walkingScale() { return 1 }
-  protected get attackRecoveryScale() { return 1 }
+  get rageLabel() { return this.coopDisplay?.rage??'怒り' }
+  get statusNotice():string { return this.coopDisplay?.notice??this.coop?.boss.coopStatus?.(this)??'' }
+  get bossResource(): number | undefined { return this.coopDisplay?.resource }
+  get attentionLevel(): number | undefined { return this.coopDisplay?.attention }
+  get mudSeconds() { return this.coopDisplay?.mud??0 }
+  get dodgeLockSeconds() { return this.coopDisplay?.binding??0 }
+  protected get staminaRecoveryScale():number { return this.coop?.boss.coopTarget===this?this.coop.boss.staminaRecoveryScale:1 }
+  protected get walkingScale():number { return this.coop?.boss.coopTarget===this?this.coop.boss.walkingScale:1 }
+  protected get attackRecoveryScale():number { return this.coop?.boss.coopTarget===this?this.coop.boss.attackRecoveryScale:1 }
   protected get playerJustGuarding():boolean {
-    return this.playerHost?.sequentialOpponentSoloTuning?this.playerHost.playerJustGuarding:this.preciseGuardReady && this.stamina>0
+    return this.playerHost&&(this.party||this.playerHost.sequentialOpponentSoloTuning)?this.playerHost.playerJustGuarding:this.preciseGuardReady && this.stamina>0
   }
-  protected onPlayerAttack() {}
+  protected onPlayerAttack() { if(this.coop?.boss.coopTarget===this)this.coop.boss.onPlayerAttack() }
   // Only live world objects are removable. Preserve cooldowns, buffered input and instant shots.
-  protected rangedObjects(center:Vector3,radius:number,clear=false) {
+  protected rangedObjects(center:Vector3,radius:number,clear=false):{field:boolean,bomb:boolean,shots:number} {
+    if(this.party&&this.playerHost)return this.playerHost.rangedObjects(center,radius,clear)
     const field=!!this.tamaZone && flatDistance(this.tamaZone.center,center)<=radius
     const bomb=!!this.prankster?.mark && flatDistance(this.prankster.mark.target.root.position,center)<=radius
     if(clear && field){
@@ -751,11 +825,11 @@ export class Battle {
   protected releasePlayerRestraint() { if(this.playerState==='hit')this.setPlayer('free') }
   protected get justGuardWindow() { return this.mimic ? mimicGuardWindow : justGuard.window }
   protected get preciseGuardReady() { return this.guarding && this.elapsed<=this.justGuardUntil+1e-9 }
-  protected get playerHitImmune() { return this.immune>0 || this.playerState==='down' || this.playerState==='rise' }
+  protected get playerHitImmune():boolean { if(this.party&&this.playerHost)return this.playerHost.playerHitImmune;return this.immune>0 || this.playerState==='down' || this.playerState==='rise' }
   protected bossPartEnabled(_part:MonsterModel['parts'][number]) { return true }
   protected strikeRangedObstacle(a:Vector3,b:Vector3,damage:number) { return this.weather?.shoot?.(a,b,damage)??false }
   protected rangedBossDamage(damage:number,_ranged:boolean) { return damage }
-  protected get movementPenalty() { return 1 }
+  protected get movementPenalty():number { return this.coop?.boss.coopTarget===this?this.coop.boss.movementPenalty:1 }
   protected get extraAttackTarget(): Vector3 | undefined { return undefined }
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
   protected get playerRolling(): boolean { return (this.playerHost ?? this).playerState==='dodge' }
@@ -807,16 +881,19 @@ export class Battle {
       default: return 0
     }
   }
-  get fieldDarkness() { return 0 }
+  get fieldDarkness() { return this.coopDisplay?.darkness??0 }
   get field() { return this.arena }
   get defeatDuration() { return 1.65 }
-  get cameraFlightHeight() { return 0 }
-  protected get bossGroundRadius() { return this.monster.data.radius }
+  get cameraFlightHeight():number { return this.coop?.boss.cameraFlightHeight??0 }
+  protected get bossGroundRadius():number { return this.coop?.boss.opponentGroundRadius??this.monster.data.radius }
   protected get guarding() { return this.playerHost?.guard??this.guard }
   protected get soloImpactTuningId() { return this.monster.data.id }
   protected get attackDamageMultiplier() { return this.monster.data.power*(this.rage?1.1:1) }
 
   private setPlayer(state: FighterState) {
+    if(this.coop&&['trick','swing','cast','tamaArt','skill','tachi','brace','charge'].includes(state)){
+      this.coop.shieldUntil=0;this.coop.attack()
+    }
     if(['hit','guardBreak','down','dodge','drink'].includes(state)) this.flare?.cancelCombo()
     if(this.reaper && state!=='swing' && state!=='free') {
       this.reaper.interrupt()
@@ -949,6 +1026,7 @@ export class Battle {
         const restored=Math.min(healingPotion.hp,this.weapon.hp-this.hp)
         this.hp+=restored
         this.setPlayer('free')
+        this.coop?.heal()
         this.fx.heal(this.p,restored)
         if(this.flareModel) this.flareModel.pose('Idle',0)
         else this.hunter.pose('idle',0,dt,0,0)
@@ -1050,7 +1128,8 @@ export class Battle {
         input.take('skill');input.take('mark');input.take('charge');input.take('attack')
       }
       if (this.guard && guardPressed && this.elapsed+1e-9>=this.justGuardReadyAt) {
-        this.justGuardUntil=this.elapsed+this.justGuardWindow
+        this.justGuardUntil=this.elapsed+this.justGuardWindow-(this.coop?.defenseLead??0)
+        if(this.coop)this.coop.defenseLead=0
       }
       if(!this.guard && this.sniperNeedsReload && (input.take('charge') || this.sniperReloadQueued)) {
         this.setPlayer('reload')
@@ -1568,6 +1647,7 @@ export class Battle {
     if(held && this.tamaPressReady && !this.tamaZone && !this.tamaFieldCooldown && this.playerState==='free' && !input.held('guard')) {
       this.tamaHold+=dt
       if(this.tamaHold+1e-8>=tama.hold && this.useStamina(tama.fieldCost)) {
+        if(this.coop){this.coop.shieldUntil=0;this.coop.attack()}
         this.tamaZone={center:this.p.clone(),start:this.elapsed,tick:this.elapsed+tama.tick,pulses:0,follows:true,usedStep:false}
         this.tamaPressReady=false
         this.tamaHold=0
@@ -1764,7 +1844,10 @@ export class Battle {
       const age=field.tick-field.start
       const tickRadius=tama.radius+(tama.finalRadius-tama.radius)*age/tama.duration
       field.pulses++;field.tick+=tama.tick
-      this.tamaStrike(area(tickRadius),tama.poisonDamage,'劇毒',tama.color,true,field.center,tickRadius)
+      this.tamaStrike(area(tickRadius),tama.poisonDamage,'劇毒',tama.color,true,field.center,tickRadius,undefined,this.coop?target=>{
+        const affected=field.affected??=new Set()
+        if(!affected.has(target)){affected.add(target);this.coop?.afflict()}
+      }:undefined)
     }
     if(this.outcome){this.tamaVisual?.clear();return}
     if(forced && this.elapsed+1e-8<field.collapseAt!){
@@ -2394,7 +2477,10 @@ export class Battle {
             this.fx.heal(this.p,restore)
           }
         }
-        if(shot.color==='purple') mimic.poisonTarget(target,this.elapsed)
+        if(shot.color==='purple'){
+          if(!mimic.poison.has(target))this.coop?.afflict()
+          mimic.poisonTarget(target,this.elapsed)
+        }
       },color)
       mimic.recycle(i)
     }
@@ -2504,6 +2590,7 @@ export class Battle {
       this.prankster.rollForward=magnitude ? direction.x*Math.sin(this.playerYaw)+direction.z*Math.cos(this.playerYaw) : -1
     }
     this.setPlayer('dodge')
+    if(this.coop){this.pt=Math.min(this.coop.defenseLead,dodgeTiming.invincibleFrom);this.coop.defenseLead=0}
     if(this.isGreatsword) this.sword.window('roll',this.elapsed,dodgeTiming.duration,dodgeTiming.duration)
     this.perfectDodgeAwarded=false
     if(this.reaper) this.reaper.shadowUntil=this.elapsed+dodgeTiming.duration+.22
@@ -2516,7 +2603,7 @@ export class Battle {
     }
     this.onDodge(this.roll)
   }
-  protected onDodge(_direction: Vector3) {}
+  protected onDodge(_direction: Vector3) { if(this.coop?.boss.coopTarget===this)this.coop.boss.notifyOpponentDodge(_direction) }
   private stepReaper(distance:number) {
     const target=this.reaper?.markTarget
     const dir=forward(this.playerYaw,this.delta)
@@ -2799,15 +2886,24 @@ export class Battle {
     return hunter==='naganotama'?scale*soloTamaRisk(name,gap):scale*soloShotRisk(hunter,name,gap,commitment)
   }
 
-  protected applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1,maxDamage=Infinity,periodic=false,ranged=false,shotCommitment?:number) {
+  protected applyMonsterHit(best:MonsterModel['parts'][number],damage:number,name=best.config.name,color=0xffce79,staggerScale=1,maxDamage=Infinity,periodic=false,ranged=false,shotCommitment?:number):number {
+    if(this.coop){
+      const boss=this.coop.boss
+      if(boss.outcome||!boss.targetableOpponent)return 0
+      const dealt=boss.asAttacker(this,()=>boss.applyMonsterHit(best,damage,name,color,staggerScale,maxDamage,periodic,ranged,shotCommitment))
+      this.bossHp=boss.bossHp
+      if(dealt>0)this.coop.hit(dealt,best,periodic)
+      return dealt
+    }
     const scale=this.playerHost?.opponentDamageScale??1
     const adjusted=this.bossPartDamage(best,this.rangedBossDamage(Math.round(damage*(this.weather?.spaceHunterPower??1)),ranged))
     const stock=scale===1?adjusted:Math.round(adjusted*scale)
-    const riskHost=this.playerHost?.sequentialOpponentSoloTuning?this.playerHost:this
+    const riskHost=this.playerHost&&(this.party||this.playerHost.sequentialOpponentSoloTuning)?this.playerHost:this
     const factor=riskHost.soloRiskEnabled&&name!=='分身討伐'&&name!=='結晶破壊'
       ? riskHost.soloOffenseFactor(name,ranged,shotCommitment) : 1
     damage=this.finalBossDamage(best,this.preserveBossHealth(Math.min(maxDamage,factor===1?stock:Math.round(stock*factor))))
     if(damage<=0) return 0
+    if(this.party&&this.playerHost?.coop)damage=this.playerHost.coop.modify(damage,periodic||name==='メガネ様・毒')
     const dealt=Math.min(this.bossHp,damage)
     this.bossHp=Math.max(0,this.bossHp-damage)
     const stagger=(factor===1?damage:Math.min(damage,stock,maxDamage))*best.config.stagger*staggerScale
@@ -2841,14 +2937,19 @@ export class Battle {
   protected magicBossDamage(damage:number) { return damage }
   protected bossPartDamage(_part:MonsterModel['parts'][number],damage:number) { return damage }
   protected onBossHit(_magic:boolean,_damage:number,_part:MonsterModel['parts'][number]) {}
-  protected strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,_context?:SecondaryStrike) {
+  protected strikeSecondary(damage:number,volume?:HitVolume,area=false,hitTargets?:Set<object>,_spell?:string,_context?:SecondaryStrike):number {
+    if(this.coop){
+      const boss=this.coop.boss
+      return boss.asAttacker(this,()=>boss.strikeSecondary(damage,volume??this.terrainMeleeVolume,area,hitTargets,_spell,_context))
+    }
     if(!this.weather?.strike)return 0
     return this.weather.strike(damage,volume??this.terrainMeleeVolume,hitTargets,area)
   }
   private readonly terrainMeleeVolume:HitVolume=(center,radius)=>this.bladeGrazeScore(center,radius,.18)
-  protected acceptBossDamage() { return true }
+  protected acceptBossDamage():boolean { return this.coop?.boss.targetableOpponent??true }
 
-  protected findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=this.bladeStrikeDistance) {
+  protected findStrike(monster:MonsterModel,volume?:HitVolume,distanceSquared=this.bladeStrikeDistance):MonsterModel['parts'][number]|undefined {
+    if(this.coop&&monster===this.monster)return this.coop.boss.opponentHurtbox(volume,distanceSquared)
     // Test world-space parts, not root distance: a large enemy's wing or limb can be much closer.
     return findPlayerHurtbox(monster.parts,monster.data.scale,distanceSquared,volume,
       part=>monster!==this.monster||this.bossPartEnabled(part))
@@ -2880,6 +2981,7 @@ export class Battle {
     this.spaceMoveTempo=this.weather?.spaceAttackTempo??1
     this.attack=attack; this.lastAttack=attack.id
     this.cooldowns[attack.id]=attack.cooldown
+    if(this.party)(this.partyHits??=new Set()).clear()
     this.attackHit=this.attackLocked=false
     this.milestone=0; this.waveTime=0
     this.callout=attack.label+' · '+attack.tells
@@ -3053,7 +3155,24 @@ export class Battle {
         break
       }
     }
-    if (dangerous && !this.attackHit && this.damagePlayer(a,source)) this.attackHit=true
+    if(this.party){
+      for(const seat of this.party()){
+        if(this.partyHits?.has(seat))continue
+        const d=flatDistance(seat.p,source),angle=Math.abs(wrap(yawTo(m,seat.p)-this.bossYaw))
+        let hit=a.id==='spin'?t>.12&&t<.94&&d<=range:a.id==='leap'?t>=.94&&d<=range:
+          a.id==='swipe'?t>=.22&&d<=range&&angle<1.51:a.id==='rush'&&!this.terrainRushStopped&&t>.045&&d<=range&&angle<1.18
+        if(a.id==='special'){
+          const gap=this.rage?.31:.48,count=this.rage?3:2,duration=a.active/tempo-gap*(count-1)-.105
+          for(let i=0;i<count;i++){
+            const age=this.bt-.065-i*gap
+            if(age>=0&&age<=duration&&Math.abs(d-age*range/duration)<.79)hit=true
+          }
+        }
+        if(hit&&seat.resolvePlayerDamage(a,source,this.attackDamageMultiplier)){
+          this.partyHits?.add(seat);this.attackHit=true
+        }
+      }
+    }else if (dangerous && !this.attackHit && this.damagePlayer(a,source)) this.attackHit=true
     if (t>=1 && !this.outcome) {
       const chain=this.rage && ++this.rageSequence%3===0 && a.id!=='special'
       this.recoveryDuration=chain ? this.monster.data.rage.chainDelay : a.recovery/tempo
@@ -3069,7 +3188,8 @@ export class Battle {
       this.pt<dodgeTiming.invincibleFrom+dodgeTiming.invincibleFor
   }
 
-  protected staggerPlayer(duration:number) {
+  protected staggerPlayer(duration:number):boolean {
+    if(this.party&&this.playerHost)return this.playerHost.staggerPlayer(duration)
     if (this.guardBroken || this.dodgeInvulnerable || this.immune>0 || this.playerState==='down' || this.playerState==='rise') return false
     this.controls?.clearCombatBuffer()
     this.setPlayer('hit')
@@ -3080,7 +3200,7 @@ export class Battle {
   }
 
   protected pushPlayerByWind(source:Vector3,distance:number,shareWithHost=false) {
-    if(this.playerHost&&(shareWithHost||this.playerHost.sequentialOpponentSoloTuning)) {
+    if(this.playerHost&&(this.party||shareWithHost||this.playerHost.sequentialOpponentSoloTuning)) {
       if(!this.playerHost.outcome)this.playerHost.pushPlayerByWind(source,distance)
       return
     }
@@ -3095,7 +3215,7 @@ export class Battle {
 
   /** A pressure impulse, not damage: normal guards and dodge frames cannot stop it. */
   protected wingPressure(source:Vector3,distance:number):'precise'|'push'|'none' {
-    if(this.playerHost?.sequentialOpponentSoloTuning)return this.playerHost.wingPressure(source,distance)
+    if(this.playerHost&&(this.party||this.playerHost.sequentialOpponentSoloTuning))return this.playerHost.wingPressure(source,distance)
     if(this.outcome || this.playerState==='down' || this.playerState==='rise')return 'none'
     if(this.playerJustGuarding &&
       this.resolvePlayerDamage({damage:0,knockdown:false,nonDamaging:true,guardDamage:0,foresight:false},
@@ -3122,6 +3242,7 @@ export class Battle {
     weatherMajor = this.weatherStatus.major,
     soloAttacker?:Battle,
   ):false | 'guarded' | 'hit' | 'parried' {
+    if(this.coop&&(this.hp<=0||this.elapsed<this.coop.shieldUntil))return false
     if(this.playerHost) return !this.playerHost.outcome && this.playerHost.resolvePlayerDamage(a,source,multiplier*this.playerHost.opponentThreatScale(this),damageScale,guardEffect,sourceLabel,weatherMajor,this.playerHost.sequentialOpponentSoloTuning?this:undefined)
     const ignoreHitImmunity=guardEffect==='ignore-hit-immunity'
     const statusExpiry=guardEffect==='status-expiry'
@@ -3129,6 +3250,7 @@ export class Battle {
       multiplier *= this.weather.monsterMultiplier
     const guardResponse=typeof guardEffect==='object'?guardEffect:undefined
     if(!statusExpiry && !a.ignoreDodge && this.dodgeInvulnerable) {
+      this.coop?.dodge()
       if(this.prankster && !this.perfectDodgeAwarded && this.pt<=.115) {
         this.perfectDodgeAwarded=true
         this.immune=Math.max(this.immune,.25)
@@ -3161,7 +3283,7 @@ export class Battle {
     let guardBreak=false
     if (guarded && !counter) {
       // One precisely timed hit per press, even if some attacks ignore hit immunity.
-      if(precise) this.justGuardUntil=-Infinity
+      if(precise){this.justGuardUntil=-Infinity;this.coop?.guard()}
       this.stamina=Math.max(0,this.stamina-this.weapon.stamina*(precise?justGuard.staminaCost:guardStaminaCost))
       this.staminaDelay=staminaRecovery.delay
       this.guardRecoveryUntil=this.elapsed+this.staminaDelay+staminaRecovery.guardDuration
@@ -3172,7 +3294,8 @@ export class Battle {
     const tuned=attacker.monster.data.soloImpactTuned && !a.nonDamaging && !weatherMajor && (!statusExpiry||a.soloImpact)
       ? tuneSoloImpact(attacker.soloImpactTuningId,this.weapon.hp,a.damage,statusExpiry?a.damage:a.damage*multiplier*damageScale,vulnerability,a.soloImpact)
       : undefined
-    const impactDamage=tuned??Math.max(1,Math.round(a.damage*multiplier*vulnerability))*damageScale
+    const nominal=tuned??Math.max(1,Math.round(a.damage*multiplier*vulnerability))*damageScale
+    const impactDamage=this.coop?Math.round(nominal*this.coop.damageScale):nominal
     const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
     const damage=statusExpiry?tuned??a.damage:a.nonDamaging?0:precise?Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     if(this.isGreatsword && !guarded && damage>0) {
@@ -3184,6 +3307,7 @@ export class Battle {
     const previousHP=this.hp
     if(damage>0)this.flare?.cancelCombo()
     this.hp=Math.max(0,this.hp-damage)
+    this.coop?.taken(previousHP-this.hp)
     if(this.prankster && damage>0 && !guarded) {
       this.prankster.forget()
       this.controls?.clearCombatBuffer()

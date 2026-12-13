@@ -56,7 +56,7 @@ export class MascuteBattle extends Battle {
   private fxAt=0
   get fistWindow(){const c=this.active;return c?.id==='fist'&&c.t>=(this.fistTrial?fist.open:.65)-1e-8&&c.t<fist.lock-1e-8}
   get fistRemaining(){return this.fistWindow?fist.lock-this.active!.t:0}
-  get fistThreshold(){return this.fistTrial?fist.interrupt:151}
+  get fistThreshold(){return Math.round((this.fistTrial?fist.interrupt:151)*(1+(this.partySize-1)*.5))}
   get fistCracked(){return this.fistTrial&&this.interruptDamage>=fist.crack}
   private get fistCoreOpen(){return this.fistWindow||this.fistTrial&&this.active?.id==='fist'&&this.active.t<fist.open}
   get fistHint(){
@@ -80,7 +80,7 @@ export class MascuteBattle extends Battle {
   protected override bossPartDamage(_part:Part,damage:number){
     // The exposed casting core has neutral resistances, including both interruption thresholds.
     if(this.armor>0||this.fistCoreOpen||this.absorbWindow)return damage
-    const affinity=this.naganotama?.73:this.flare?.89:this.reaper?.96:this.prankster?1.6:1
+    const affinity=this.pursued.naganotama?.73:this.pursued.flare?.89:this.pursued.reaper?.96:this.pursued.prankster?1.6:1
     return Math.round(damage*affinity)
   }
   protected override finalBossDamage(part:Part,damage:number){

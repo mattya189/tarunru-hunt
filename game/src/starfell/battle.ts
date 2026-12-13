@@ -74,7 +74,7 @@ export class StarfellBattle extends Battle {
   protected override bossPartDamage(_part:Battle['monster']['parts'][number],damage:number) {
     if(this.monster.data.id!==earthTarunruVariant.id) return damage
     const scale=earthStarfellTuning.hunterDamage
-    return Math.round(damage*(this.tachi?scale.tachi:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
+    return Math.round(damage*(this.pursued.tachi?scale.tachi:this.pursued.naganotama?scale.naganotama:this.pursued.sniper?scale.sniper:this.pursued.mimic?scale.mimic:this.pursued.prankster?scale.prankster:this.pursued.reaper?scale.reaper:this.pursued.flare?scale.flare:scale.greatsword))
   }
 
   override update(...args: Parameters<Battle['update']>) {
@@ -343,7 +343,7 @@ export class StarfellBattle extends Battle {
     if(!seam || damage<=0 || flatDistance(this.center,this.p)>cageRadius) return 0
     const facing=Math.abs(wrap(yawTo(this.p,seam)-this.playerYaw))<.85
     const contacted=volume ? volume(seam,.88)<=1 : this.strikeDistanceSquared(seam)<=.88**2
-    const melee=!volume || (this.reaper && this.playerState==='swing' && !context?.target)
+    const melee=!volume || (this.pursued.reaper && this.playerState==='swing' && !context?.target)
     if(!contacted && !(melee && facing && flatDistance(this.p,seam)<=1.9)) return 0
     this.cageBroken=true
     this.visuals.weakSide.visible=this.visuals.seam.visible=false

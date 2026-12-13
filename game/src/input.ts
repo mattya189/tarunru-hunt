@@ -20,7 +20,7 @@ export function bindEditorButton(button: HTMLButtonElement, activate: () => void
   })
 }
 
-const actions = ['attack','charge','skill','focus','analyze','condense','scatter','mark','dodge','guard','lock','pause','potion'] as const
+export const actions = ['attack','charge','skill','focus','analyze','condense','scatter','mark','dodge','guard','lock','pause','potion'] as const
 export type Action = (typeof actions)[number]
 type Gesture = 'blood' | 'deathline' | 'siphon'
 type BufferedAction = Action | Gesture
@@ -76,7 +76,17 @@ export class Controls {
   lookX = 0
   private lastX = 0
 
-  constructor(canvas: HTMLCanvasElement, private readonly joystick: Joystick) {
+  // Remote seats use exactly the same gestures, buffer deadlines and release logic.
+  edge?: (action:Action,down:boolean)=>void
+  private remoteHeld=new Set<Action>()
+  remoteMove={x:0,y:0}
+  remote(action:Action,down:boolean){
+    if(this.remoteHeld.has(action)===down||action==='pause')return
+    if(down){this.press(action);this.remoteHeld.add(action)}
+    else {this.remoteHeld.delete(action);this.release(action)}
+  }
+  constructor(canvas?: HTMLCanvasElement, private readonly joystick?: Joystick) {
+    if(!canvas)return
     addEventListener('keydown', e => {
       if (this.mapped(e.code) === 'pause' && !e.repeat) { this.pressed.add('pause'); e.preventDefault(); return }
       if (!this.enabled || !(this.mapped(e.code) || movement.has(e.code))) return
@@ -129,6 +139,7 @@ export class Controls {
       button.classList.remove('held')
       if (e.type === 'pointerup') this.release(action)
       else {
+        this.edge?.(action,false)
         this.buffered.delete(action)
         this.pressed.delete(action)
         if (action==='attack' || action==='charge') {
@@ -174,6 +185,7 @@ export class Controls {
   }
 
   movement(out: {x: number; y: number}) {
+    if(!this.joystick){Object.assign(out,this.remoteMove);return}
     const has = (a: string,b: string) => Number(this.keys.has(a) || this.keys.has(b))
     const x = this.joystick.value.x + has('KeyD','ArrowRight') - has('KeyA','ArrowLeft')
     const y = this.joystick.value.y + has('KeyS','ArrowDown') - has('KeyW','ArrowUp')
@@ -183,6 +195,7 @@ export class Controls {
   private stepTime?:number
   atStep(time?:number) { this.stepTime=this.greatswordMode?time:undefined }
   private press(action: Action) {
+    this.edge?.(action,true)
     if(action==='focus' && !this.flareInput)return
     if((action==='charge'||action==='skill'||action==='focus'||action==='guard'||action==='dodge') && this.flareInput?.(action))return
     if (action==='condense' && !this.tamaMode)return
@@ -207,6 +220,7 @@ export class Controls {
     } else this.pressed.add(action)
   }
   private release(action:Action) {
+    this.edge?.(action,false)
     if(this.mimicMode && action==='charge') this.mimicRelease=performance.now()
     if(this.reaperMode && (action==='attack' || action==='charge')) {
       const start=this.holds.get(action)
@@ -262,6 +276,7 @@ export class Controls {
   clearCombatBuffer() { this.buffered.clear(); this.intents.clear() }
   cancelGestures() { this.holds.clear() }
   held(action: Action) {
+    if(this.remoteHeld.has(action))return true
     for (const key of this.keys) if (this.mapped(key) === action) return true
     for (const value of this.pointers.values()) if (value.action === action) return true
     return false
@@ -276,6 +291,8 @@ export class Controls {
     this.chargeReleased=false
     this.keys.clear(); this.pointers.clear()
     this.lookId = null
+    this.remoteHeld.clear();this.remoteMove.x=this.remoteMove.y=0
+    if(!this.joystick)return
     this.joystick.reset()
     for (const button of document.querySelectorAll('.held')) button.classList.remove('held')
   }

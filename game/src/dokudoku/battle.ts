@@ -137,7 +137,7 @@ export class DokudokuBattle extends Battle {
 
   }
   protected override canInterruptBoss() { return false }
-  private get canSnipeAir() { return this.monster.data.id===mr4Dokudoku.id && this.sniper }
+  private get canSnipeAir() { return this.monster.data.id===mr4Dokudoku.id && this.pursued.sniper }
   protected override acceptBossDamage() { return this.lift<=lowFlight || !!this.canSnipeAir }
   protected override findStrike(...args:Parameters<Battle['findStrike']>) {
     return this.acceptBossDamage()?super.findStrike(...args):undefined
@@ -145,8 +145,8 @@ export class DokudokuBattle extends Battle {
   protected override bossPartDamage(part:Battle['monster']['parts'][number],damage:number) {
     const offBalance=this.recovery>.55 && (this.last==='charge'||this.last==='ultimate'||this.last==='kick'||this.last==='poisonDrop'||this.last==='goldDrop')
     const exposed=offBalance && part.config.bone==='Head'?1.15:1
-    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':
-      this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.pursued.tachi?'tachi':this.pursued.naganotama?'naganotama':this.pursued.sniper?'sniper':this.pursued.mimic?'mimic':
+      this.pursued.prankster?'prankster':this.pursued.reaper?'reaper':this.pursued.flare?'flare':'greatsword'
     const matchup=this.monster.data.id===mr4Dokudoku.id?mr4KokkoMatchups[id]:1
     return Math.max(1,Math.round(damage*(this.lift>.54?.5:1)*exposed*matchup))
   }
@@ -248,6 +248,35 @@ export class DokudokuBattle extends Battle {
     if(!this.magnetPending && this.chargeLevel>0 && this.elapsed>=this.chargeDecay+3.4) this.chargeLevel=0
     if(this.goldOn) this.visuals.aura(this.p,this.elapsed,gold,.47,19,.85)
     if(this.poison) this.visuals.aura(this.p,this.elapsed+1.23,violet,.38,14,.62)
+  }
+  private readonly coatings=new WeakMap<Battle,ReturnType<DokudokuBattle['coating']>>()
+  private coating(){
+    const {goldOn,coatedAt,shakes,chargeLevel,chargeDecay,poison,poisonAt,strongUntil,exposure,poisonRetry,notice,noticeUntil}=this
+    return {goldOn,coatedAt,shakes,chargeLevel,chargeDecay,poison,poisonAt,strongUntil,exposure,poisonRetry,notice,noticeUntil}
+  }
+  override coopStatus(p:Battle){
+    if(this.coopTarget===p)return this.statusNotice
+    const c=this.coatings.get(p)
+    return [c?.goldOn?'金粉':'',c?.poison?'毒 '+c.poison+'回':''].filter(Boolean).join(' / ')
+  }
+  override coopStep(target:Battle,dt:number,clock:number){
+    if(target!==this.coopTarget){
+      if(this.coopTarget)this.coatings.set(this.coopTarget,this.coating())
+      Object.assign(this,this.coatings.get(target)??{goldOn:false,coatedAt:0,shakes:0,chargeLevel:0,chargeDecay:0,poison:0,poisonAt:0,strongUntil:0,exposure:0,poisonRetry:0,notice:'',noticeUntil:0})
+      this.previousPlayer.copy(target.p)
+    }
+    super.coopStep(target,dt,clock)
+    for(const seat of this.party?.()??[]){
+      if(seat===target)continue
+      const c=this.coatings.get(seat)
+      if(!c)continue
+      if(c.poison&&clock>=c.poisonAt){
+        const damage=(this.goldTrial?3:2)*(clock<c.strongUntil?2:1)
+        c.poison--;c.poisonAt+=.91
+        seat.coopPoison(damage)
+        if(!c.poison)c.poisonRetry=clock+.63
+      }
+    }
   }
   protected override updateBoss(dt:number) {
     this.velocity.lerp(this.dir.copy(this.p).sub(this.previousPlayer).setY(0).multiplyScalar(1/dt),.24)

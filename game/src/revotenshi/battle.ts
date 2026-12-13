@@ -102,6 +102,18 @@ export class RevotenshiBattle extends Battle {
     return {boss:this.m,player:this.p,yaw:this.bossYaw,state:this.playerState,guarding:this.guarding}
   }
 
+  override coopStep(target:Battle,dt:number,clock:number){
+    const shield=this.barrier
+    super.coopStep(target,dt,clock)
+    if(!this.tacticsAI)this.effects.update(dt)
+    for(const c of this.clones)c.effects.update(dt)
+    if(shield&&this.barrier&&!this.isVeteran){
+      this.barrierHealTime+=dt
+      const n=Math.floor(this.barrierHealTime)
+      this.bossHp=Math.min(this.monster.data.hp,this.bossHp+n*combat.barrierHealPerSecond)
+      this.barrierHealTime-=n
+    }
+  }
   override get cachedModels() { return [this.monster,...this.clones.map(clone=>clone.model)] }
 
   attach(scene:Scene, models:MonsterModel[]) {
@@ -1205,7 +1217,7 @@ export class RevotenshiBattle extends Battle {
     position.copy(this.m).addScaledVector(forward(angle,this.delta),2)
     position.x+=Math.cos(angle)*side;position.z-=Math.sin(angle)*side
     this.arena.resolve(position,model.data.radius)
-    clone.hp=model.data.hp;clone.state='chase';clone.age=0;clone.hit=false
+    clone.hp=Math.round(model.data.hp*(this.party?1+.5*(this.partySize-1):1));clone.state='chase';clone.age=0;clone.hit=false
     clone.readyAt=this.elapsed+1
     model.root.rotation.y=yawTo(position,this.p)
     this.scene.add(model.root)

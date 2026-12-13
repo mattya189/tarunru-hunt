@@ -105,7 +105,7 @@ export class UtsumaniaBattle extends Battle {
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number){
     const guard=this.active?.id==='leave'?.2:this.elapsed<this.openUntil?1:.65
     const scales=earthCurseTuning.hunterDamage
-    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.pursued.tachi?'tachi':this.pursued.naganotama?'naganotama':this.pursued.sniper?'sniper':this.pursued.mimic?'mimic':this.pursued.prankster?'prankster':this.pursued.reaper?'reaper':this.pursued.flare?'flare':'greatsword'
     return Math.max(1,Math.round(damage*guard*(this.illness ? .8 : 1)*(this.storyVariant?scales[id]:1)))
   }
   protected override strikeSecondary(damage:number,volume?:HitVolume,area=false,targets?:Set<object>,spell?:string,context?:SecondaryStrike){

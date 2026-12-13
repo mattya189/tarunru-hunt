@@ -158,8 +158,8 @@ export class KouenchoBattle extends Battle {
 
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number) {
     if(this.monster.data.id!==mr4Enen.id)return damage
-    const scale=this.tachi ? 1.04 : this.naganotama ? .76 : this.sniper ? 1.19 : this.mimic ? 1.20 :
-      this.prankster ? 1.08 : this.reaper ? 1.72 : this.flare ? 1.21 : .93
+    const scale=this.pursued.tachi ? 1.04 : this.pursued.naganotama ? .76 : this.pursued.sniper ? 1.19 : this.pursued.mimic ? 1.20 :
+      this.pursued.prankster ? 1.08 : this.pursued.reaper ? 1.72 : this.pursued.flare ? 1.21 : .93
     return Math.round(damage*scale)
   }
 

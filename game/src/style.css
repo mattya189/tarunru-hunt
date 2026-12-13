@@ -1019,3 +1019,7 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 #mud-power.bird.danger #mud-fill i { background:#ff85ea;box-shadow:0 0 5px #c24cff }
 #guild-book p { margin:8px 0;line-height:1.5 }
 #guild-book dl div { grid-template-columns:6em 1fr }
+
+.hunt-modes { display:grid;grid-template-columns:1fr 1fr;gap:8px;grid-column:1/-1 }
+.title-actions .hunt-modes .primary { grid-column:auto }
+.title-actions .hunt-modes [data-cmd=online] { background:#205355; color:#c0fbeb;border:1px solid #86e4cb; }

@@ -105,7 +105,7 @@ export class MomimomiBattle extends Battle{
   // Encounter-specific part response, calibrated independently for each playable hunter.
   protected override bossPartDamage(_part:MonsterModel['parts'][number],damage:number){
     if(this.returningDamage)return damage
-    const hunter=this.tachi?'tachi':this.mimic?'mimic':this.flare?'flare':this.reaper?'reaper':this.prankster?'prankster':this.sniper?'sniper':this.naganotama?'naganotama':'greatsword'
+    const hunter=this.pursued.tachi?'tachi':this.pursued.mimic?'mimic':this.pursued.flare?'flare':this.pursued.reaper?'reaper':this.pursued.prankster?'prankster':this.pursued.sniper?'sniper':this.pursued.naganotama?'naganotama':'greatsword'
     return Math.round(damage*partResponse[hunter])
   }
   private health(i:number){const a=this.actors[i];return a.hp>0?{name:a.model.data.name,hp:a.hp,max:this.echoMax}:undefined}

@@ -53,8 +53,8 @@ export class TripoliticsBattle extends Battle {
   override get cameraFlightHeight(){return 1.35}
   override get statusNotice(){return this.outcome?'':faces[this.face]+'の顔 · '+['均衡外交','外交危機','均衡崩壊'][this.phase-1]}
   protected override rangedBossDamage(damage:number){
-    const id=this.flare?'flare':this.naganotama?'naganotama':this.prankster?'prankster':this.sniper?'sniper':
-      this.reaper?'reaper':this.mimic?'mimic':this.tachi?'tachi':'greatsword'
+    const id=this.pursued.flare?'flare':this.pursued.naganotama?'naganotama':this.pursued.prankster?'prankster':this.pursued.sniper?'sniper':
+      this.pursued.reaper?'reaper':this.pursued.mimic?'mimic':this.pursued.tachi?'tachi':'greatsword'
     return Math.round(damage*matchup[id])
   }
   protected override canInterruptBoss(){return false}

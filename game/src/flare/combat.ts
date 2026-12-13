@@ -36,6 +36,7 @@ export class FlareCombat {
   private shotReady=0
   private releases=0
   private releasedAt=-Infinity
+  get projectiles(){return this.shots.filter(s=>s.active).map(s=>s.p)}
   private shots=Array.from({length:4},()=>({active:false,kind:'bolt' as Shot,p:new Vector3(),dir:new Vector3(),travel:0}))
   private previous=new Vector3()
   private ground=new Vector3()

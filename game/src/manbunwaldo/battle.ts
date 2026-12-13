@@ -106,7 +106,7 @@ export class ManbunwaldoBattle extends Battle {
   protected override get resolveSpellAfterBossStep() { return true }
   protected override magicBossDamage(damage: number) { return Math.max(1, Math.round(damage * .64)) }
   protected override bossPartDamage(_part: Battle['monster']['parts'][number], damage: number) {
-    return this.reaper ? Math.max(1, Math.round(damage * .83)) : damage
+    return this.pursued.reaper ? Math.max(1, Math.round(damage * .83)) : damage
   }
   protected override magicPartBonus(part: Battle['monster']['parts'][number]) { return part.config.multiplier }
 
@@ -166,7 +166,7 @@ export class ManbunwaldoBattle extends Battle {
     this.delta.copy(this.p).sub(this.previousPlayer).setY(0).multiplyScalar(1 / dt)
     this.motion.lerp(this.delta, Math.min(dt * 9, 1))
     this.previousPlayer.copy(this.p)
-    const shooting = this.flare?.cast?.clip === 'EnergyShot'
+    const shooting = this.pursued.flare?.cast?.clip === 'EnergyShot'
     if (shooting && !this.wasShooting && flatDistance(this.m, this.p) > 5) this.rangedPressure = Math.min(5, this.rangedPressure + .72)
     this.wasShooting = shooting
     this.rangedPressure = Math.max(0, this.rangedPressure - dt * .16)
@@ -254,7 +254,7 @@ export class ManbunwaldoBattle extends Battle {
       this.nextThink = this.elapsed + .17
       const move = chooseMove({
         distance, angle: Math.abs(error), flank: this.flank, radialSpeed: radial, shots: this.rangedPressure,
-        magic: !!this.flare, reaper: !!this.reaper, drinking: this.drinking, edge, bossEdge,
+        magic: !!this.pursued.flare, reaper: !!this.pursued.reaper, drinking: this.drinking, edge, bossEdge,
         ice: this.rage, dodges: this.dodgeBias,
       }, id => this.canStart(id) && (!pending || !flight(id)), this.recent)
       if (move) { this.begin(move); return }

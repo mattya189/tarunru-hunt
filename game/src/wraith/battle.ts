@@ -54,7 +54,7 @@ export class WraithBattle extends Battle {
   protected override bossPartDamage(_part:Battle['monster']['parts'][number],damage:number) {
     if(!this.storyVariant) return damage
     const scale=earthWraithTuning.hunterDamage
-    return Math.round(damage*(this.tachi?scale.tachi:this.naganotama?scale.naganotama:this.sniper?scale.sniper:this.mimic?scale.mimic:this.prankster?scale.prankster:this.reaper?scale.reaper:this.flare?scale.flare:scale.greatsword))
+    return Math.round(damage*(this.pursued.tachi?scale.tachi:this.pursued.naganotama?scale.naganotama:this.pursued.sniper?scale.sniper:this.pursued.mimic?scale.mimic:this.pursued.prankster?scale.prankster:this.pursued.reaper?scale.reaper:this.pursued.flare?scale.flare:scale.greatsword))
   }
 
   override reset() {

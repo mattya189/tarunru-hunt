@@ -79,7 +79,7 @@ export class MakuaBattle extends Battle {
   protected override bossPartEnabled(p:MonsterModel['parts'][number]){return p===this.monster.parts[0]||this.shape>.34}
   protected override canInterruptBoss(){return false}
   protected override rangedBossDamage(damage:number,ranged:boolean){
-    const id=this.tachi?'tachi':this.naganotama?'naganotama':this.sniper?'sniper':this.mimic?'mimic':this.prankster?'prankster':this.reaper?'reaper':this.flare?'flare':'greatsword'
+    const id=this.pursued.tachi?'tachi':this.pursued.naganotama?'naganotama':this.pursued.sniper?'sniper':this.pursued.mimic?'mimic':this.pursued.prankster?'prankster':this.pursued.reaper?'reaper':this.pursued.flare?'flare':'greatsword'
     const ratio=this.active?.id==='verdict'&&this.flight>2?(ranged?.5:0):1
     // Flatten the extreme full-charge/quick-shot spread for this ★1 matchup.
     const shot=id==='sniper'?damage<92?damage*1.58:damage>400?400+(damage-400)*.36:damage:damage
