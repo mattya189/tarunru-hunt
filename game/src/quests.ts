@@ -217,11 +217,20 @@ export const tutorialQuest: HuntQuest = {
   advice:['咆哮の扇形に入ってガードを練習しよう。体が大きく膨らんだら、ジャストガードの合図を待とう。'],
 }
 
+const schoolQuest: HuntQuest = {
+  monster: { ...tidebeast, id: 'school-tarunru', fieldId: 'FIELD_010' },
+  name: '放課後の潮鳴り', difficulty: 2, icon: 'tarunru', event: true,
+  clearCondition: 'タルンルソルク1体の討伐',
+  briefing: '下校のチャイムが鳴りやむと、葡萄畑の丘に波の音が響いた。無人のグラウンドに残る大きな足跡を追え。',
+  attacks: '腕薙ぎ、突進、回転、跳躍プレス、潮鳴り震波',
+  advice: ['外周の白線を背負うと突進をかわせる方向が限られる。横へ抜けて中央に戻ろう。', '跳躍プレスの着地後が反撃のチャンス。'],
+}
+
 // Rotation only affects visibility. Keep all original encounters and save IDs in the catalog.
-export const visibleEvents: readonly HuntQuest[] = [tutorialQuest]
+export const visibleEvents: readonly HuntQuest[] = [tutorialQuest, schoolQuest]
 
 export const quests: readonly HuntQuest[] = [
-  tutorialQuest,
+  tutorialQuest, schoolQuest,
 
   {
     monster: { ...tidebeast, id: 'moonlit-tarunru', fieldId: 'FIELD_009' },

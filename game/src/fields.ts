@@ -28,7 +28,7 @@ interface FieldData {
   }
   ambiance?: { path: string; volume: number }
   camera?: FieldCamera
-  landscape: 'shore' | 'summit' | 'deepwood' | {
+  landscape: 'shore' | 'summit' | 'deepwood' | 'school' | {
     path: string; scale: number; floor: number; surround?: number; kind?: 'cinema' | 'city' | 'canal' | 'night-shore'
   }
 }
@@ -154,6 +154,21 @@ const fields = {
       sun: { color: 0xd9e9ff, intensity: 1.65, position: [10, 25, -30] },
     },
     landscape: { kind: 'night-shore', path: 'fields/ishihama-night.glb', scale: 1, floor: 0 },
+  },
+  FIELD_010: {
+    name: '葡萄の丘学園・グラウンド', radius: 25, boundary: 'square',
+    playerSpawn: [0, 9], monsterSpawn: [0, -4],
+    background: '#a3d7ef', fog: { color: '#ffe5c2', density: .007 },
+    lighting: {
+      sky: 0xfff6ee, ground: 0x927668, fill: 1.66,
+      sun: { color: 0xffe4b9, intensity: 2.18, position: [-36, 30, 23] },
+    },
+    camera: {
+      pitch: .245, distance: { portrait: 10, landscape: 9, victory: 9 },
+      focusHeight: { portrait: 2.15, landscape: 1.95, victory: 1.8 },
+      targetTracking: { fraction: .13, distance: 1.7 },
+    },
+    landscape: 'school',
   },
 } as const satisfies Record<string, FieldData>
 

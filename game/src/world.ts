@@ -10,6 +10,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import type { Obstacle, RegisteredField } from './fields'
 import { clamp, damp } from './math'
 import { buildSummit } from './wanda/summit'
+import { buildSchool } from './fields/school'
 import { buildDeepwood } from './fields/deepwood'
 
 type Prop = [number, number, number, number, number, number, number, Color]
@@ -90,6 +91,7 @@ export class Arena {
     try {
       if (landscape === 'shore') this.buildShore()
       else if (landscape === 'summit') buildSummit(this.scenery, this.radius)
+      else if (landscape === 'school') buildSchool(this.scenery, this.radius)
       else if (landscape === 'deepwood') this.animateScenery = buildDeepwood(this.scenery, this.radius)
       else {
         const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)

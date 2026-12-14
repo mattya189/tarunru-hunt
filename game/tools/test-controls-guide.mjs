@@ -73,7 +73,7 @@ try {
   await screen('title')
   await button('quest-menu').tap()
   await button('event').tap()
-  await tap('[data-event-quest]')
+  await tap('[data-event-quest="event-kogobon-tutorial"]')
   await button('start').tap()
   await screen('hunters')
   await tap('[data-hunter="tachi"]')

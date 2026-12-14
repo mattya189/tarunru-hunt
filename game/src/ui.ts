@@ -371,7 +371,7 @@ export class Interface {
       <div class="difficulty-list quest-modes">
         <button class="secondary difficulty-button" data-cmd="normal-entry"><strong>通常クエスト</strong><span>ストーリーを選ぶ</span></button>
         <button class="secondary difficulty-button" data-cmd="onslaught"><strong>絶望襲来</strong><span>高難度討伐・タイムランキング</span></button>
-        <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>コウゴボンと基本操作を練習</span></button>
+        <button class="secondary difficulty-button" data-cmd="event"><strong>イベントクエスト</strong><span>基本操作の練習・放課後の潮鳴り</span></button>
       </div>
       <div class="menu-actions">${button('title','戻る')}</div>`
     if (screen==='events') this.panel.innerHTML=`
