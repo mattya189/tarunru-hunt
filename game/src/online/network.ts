@@ -74,7 +74,7 @@ export class Link {
     const pc=this.pc
     await pc.setLocalDescription(this.host?await pc.createOffer():await pc.createAnswer())
     // Batch candidates with the corresponding SDP generation, including late TURN candidates.
-    if(pc.iceGatheringState!=='complete')await Promise.race([delay(4000),new Promise<void>(resolve=>{
+    if(pc.iceGatheringState!=='complete')await Promise.race([delay(5500),new Promise<void>(resolve=>{
       pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==='complete')resolve()}
     })])
     const description=pc.localDescription!.toJSON()
@@ -128,11 +128,19 @@ export class Network{
   private async ice():Promise<RTCConfiguration>{
     if(dev&&import.meta.env.VITE_TEST_ICE)return JSON.parse(import.meta.env.VITE_TEST_ICE)
     const iceServers:RTCIceServer[]=[{urls:'stun:stun.cloudflare.com:3478'}]
+    this.relay=false
     try{
       const res=await fetch(backendURL+'/functions/v1/hunt-turn',{method:'POST',headers:{apikey:apiKey,'content-type':'application/json'},
-        body:JSON.stringify({token:this.token}),signal:AbortSignal.timeout(5000)})
-      if(res.ok){const data=await res.json();iceServers.push(...data.iceServers);this.relay=true}
+        body:JSON.stringify({token:this.token}),signal:AbortSignal.timeout(10500)})
+      if(res.ok){
+        const data=await res.json()
+        if(Array.isArray(data.iceServers)&&data.iceServers.length){
+          iceServers.push(...data.iceServers)
+          this.relay=true
+        }
+      }
     }catch{/* Direct ICE remains usable while relay issuance is unavailable. */}
+    if(!this.relay)this.iceUntil=now()+125000
     return {iceServers}
   }
   async join(options:Join){
@@ -192,7 +200,8 @@ export class Network{
         !!info.signal&&info.generation!==link?.generation){
         if((this.tries.get(m.id)??0)>=4){
           if(room.started&&this.host){link?.close();continue}
-          this.fail('接続できなかった。回線を確認して再試行してね');return}
+          this.fail(this.relay?'接続できなかった。回線を確認して再試行してね':'中継を利用できず、直接接続もできなかった。再試行してね');return
+        }
         void this.connect(m.id,info)
       }
     }

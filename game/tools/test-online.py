@@ -27,6 +27,14 @@ async def main():
         setTimeout(()=>{if(this.readyState==='open')send.call(this,data)},45)
       }
     }''')
+   if os.getenv('REQUIRE_RELAY'):
+    # Preserve the production ICE credentials. Force relay and verify the selected path.
+    await p.add_init_script('''{
+      const NativePeer = RTCPeerConnection
+      window.RTCPeerConnection=class extends NativePeer {
+        constructor(config){super({...config,iceTransportPolicy:'relay'})}
+      }
+    }''')
    invitation=''
    if os.getenv('INVITE') and i:
     await pages[0].locator('[data-online=share]').wait_for()
@@ -65,6 +73,17 @@ async def main():
    for p in pages:await p.wait_for_function('!!window.coopTest',timeout=50000)
    print('started')
    print(await host.evaluate("""async()=>{const h=coopTest;return Promise.all([...h.net.peers.values()].map(async l=>{const s=await l.pc.getStats();return [...s.values()].filter(a=>a.type==='local-candidate').map(x=>x.candidateType)}))}"""))
+   if os.getenv('REQUIRE_RELAY'):
+    for p in pages:
+     paths=await p.evaluate('''async()=>Promise.all([...coopTest.net.peers.values()].map(async link=>{
+       const s=await link.pc.getStats()
+       const t=[...s.values()].find(o=>o.type==='transport'&&o.selectedCandidatePairId)
+       const pair=s.get(t?.selectedCandidatePairId)
+       return [s.get(pair?.localCandidateId)?.candidateType,s.get(pair?.remoteCandidateId)?.candidateType,
+         link.reliable?.readyState,link.fast?.readyState]
+     }))''')
+     print('selected paths',paths)
+     assert paths and all(x==['relay','relay','open','open'] for x in paths),paths
    await pages[-1].screenshot(path='/tmp/live.png')
    if os.getenv("DEFENSE"):
     assert N==2 and hunter(0)==hunter(1)=='greatsword'
