@@ -1023,3 +1023,43 @@ input.ranking-field { width:min(220px,100%); user-select:text; -webkit-user-sele
 .hunt-modes { display:grid;grid-template-columns:1fr 1fr;gap:8px;grid-column:1/-1 }
 .title-actions .hunt-modes .primary { grid-column:auto }
 .title-actions .hunt-modes [data-cmd=online] { background:#205355; color:#c0fbeb;border:1px solid #86e4cb; }
+
+/* D hunts keep the base HP bar length, including the inaccessible segment. */
+.d-active #hp::after {
+  content:""; position:absolute; inset:0 0 0 auto; width:calc(var(--d-lock,0)*100%);
+  background:repeating-linear-gradient(115deg,#1b0c25 0 4px,#602d7d 4px 6px);
+}
+.d-active .battle-gauges { width:clamp(238px,38cqw,342px); gap:3px; }
+.d-active .boss-status { width:100%; }
+.d-active .battle-alerts {
+  top:calc(var(--top) + 50px); left:max(calc(var(--left) + 248px),43%);
+  width:min(39%,355px); transform:none;
+}
+.d-active #callout { font-size:clamp(10px,3dvmin,14px); text-wrap:balance; }
+.d-line:not([hidden]) {
+  display:flex; align-items:center; gap:6px; padding:2px 5px;
+  font:700 clamp(10px,2.55dvmin,12px)/1.26 system-ui,sans-serif;
+  font-variant-numeric:tabular-nums; color:#f6e4ff; background:#1e102ee0;
+  border-left:2px solid #ca81f2; border-radius:2px; white-space:nowrap;
+}
+.d-line .gauge { flex:1; height:6px; background:#594564; border:0; }
+.d-line .gauge i { background:linear-gradient(90deg,#9855db,#f7a4ee); }
+#d-latent[data-tone=core] { color:#fff3bf; border-color:#ffe87f; }
+#d-latent[data-tone=core] i { background:#ffdc76; }
+#d-latent[data-tone=cool] { background:#0d3537e8; color:#a2ffed; border-color:#70f1de; }
+#d-latent[data-tone=alarm] { background:#511835ec; color:#ffdeb4; border-color:#ff7659; }
+#d-banner {
+  position:absolute; left:max(calc(var(--left) + 248px),43%); top:var(--top);
+  width:min(39%,355px); padding:5px 7px; color:#ffe5ff; text-align:center;
+  font-weight:800; font-size:clamp(11px,3.3dvmin,17px); line-height:1.35;
+  background:linear-gradient(90deg,transparent,#230d32e6 12% 88%,transparent);
+  text-shadow:0 1px 3px #1d0529; text-wrap:balance;
+}
+#hud.d-charging { background:radial-gradient(ellipse at center,#26004018,#260135a6); }
+.d-charging #d-banner { color:#ffde93; }
+#hud.d-impact { background:#9c39d456; }
+@container (width < 670px) {
+  .d-active .battle-gauges { width:218px; gap:2px; }
+  .d-active .battle-alerts { top:calc(var(--top) + 80px); left:50%; width:49%; transform:translateX(-50%); }
+  #d-banner { left:calc(var(--left) + 222px); width:34%; }
+}

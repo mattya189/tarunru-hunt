@@ -240,6 +240,7 @@ export const guildStories:readonly GuildStory[] = [{
   id:'earth-invasion',
   title:'地球侵略編',
   requiredNormalClears:4,
+  requiredNormalClearsByRank:{2:1},
   promoteOnEmergency:true,
   synopsis:'何者かが、怪物を封じていたメガネの封印を解いた。怪物たちが地上へあふれ出し、封印が解けた影響で、かつて怪物と戦った一族の末裔である主人公は先祖の力に目覚める。主人公は世界を救うために立ち上がる。',
   quests:[
@@ -274,6 +275,9 @@ export const guildStories:readonly GuildStory[] = [{
       'いつもより強大な反応を検知した',
       'このままだととても恐ろしいことが起きそうから倒しに行きます',
     ],undefined,'紫の攻撃はガードして紫晶にひびを入れよう。',{savedId:'earth_invasion_008',emergency:true}),
+    request(2,'kogobon-d-infected','感染する絶望',[
+      '夕凪の石浜で、異常なウイルスに感染したコウゴボンが確認された。感染個体は極めて不規則な動きを見せ、攻撃を受けた者にも未知のウイルスが伝染する。体内に現れるD核を利用してウイルスの活動を抑制し、感染個体を討伐せよ。',
+    ],undefined,'D核が光ったら全身が有効。45秒以内に抑制しよう。詳しくは図鑑へ。',{savedId:'earth_invasion_009'}),
   ],
 }]
 

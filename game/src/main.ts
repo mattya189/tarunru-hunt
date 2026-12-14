@@ -107,6 +107,7 @@ import { shikouki } from './shikouki/config'
 import { KouperBattle } from './kouper/battle'
 import { kouper, kouperVoices } from './kouper/config'
 import { KogobonBattle } from './kogobon/battle'
+import { infectedKogobon } from './kogobon/d-virus-config'
 import { kogobon } from './kogobon/config'
 import { KogobonEmperorBattle } from './kogobon/emperor-battle'
 import { kogobonEmperor, kogobonVoices } from './kogobon/emperor-config'
@@ -288,7 +289,7 @@ const step=battleStep
 const ui=new Interface(tidebeast,input.coarse,command,applyQuality,audio,chooseHunter,chooseSkin,chooseGuildQuest,chooseGuildRank,chooseGuildStory,chooseSpecialQuest,watchMovie)
 ui.show(screen,quality)
 const swordTest=import.meta.env.MODE==='sword-test' || import.meta.env.MODE==='combo-trial'
-const swordOpponents=[tidebeast,mr4Makua,mr4Mascute,raven,mr4RavenEmperor,mr4Enen,utsumania,mr4Dokudoku,mr4Momimomi]
+const swordOpponents=[infectedKogobon,tidebeast,mr4Makua,mr4Mascute,raven,mr4RavenEmperor,mr4Enen,utsumania,mr4Dokudoku,mr4Momimomi]
 const testOpponent=(swordTest || import.meta.env.DEV) && swordOpponents.find(m=>m.id===new URLSearchParams(location.search).get('opponent'))
 const privateTrial=import.meta.env.VITE_MIMIC_TRIAL==='1'
 const sniperTrial=import.meta.env.VITE_SNIPER_TRIAL==='1'
@@ -696,6 +697,11 @@ async function loadBattle(data:MonsterData, field:Arena, fieldReady?:Promise<boo
     const encounter=new GanmelBattle(monster,hunter,field,fx,greatsword)
     scope.add(encounter.warnings.root)
     next=encounter
+  } else if(data.id===infectedKogobon.id) {
+    const {InfectedKogobonBattle}=await import('./kogobon/d-virus-battle')
+    const encounter=new InfectedKogobonBattle(monster,hunter,field,fx,greatsword)
+    scope.add(encounter.warning,encounter.effects)
+    next=encounter
   } else if(data.id===kogobonEmperor.id) {
     const encounter=new KogobonEmperorBattle(monster,hunter,field,fx,greatsword)
     scope.add(encounter.warning)
@@ -896,7 +902,8 @@ function questAudioCues(data:MonsterData,hunterId:HunterId) {
   if(isDarkFlare(data))for(const summon of createDarkFlareSummons(quests.map(q=>q.monster))) {
     voiceCues.push(...questAudioCues(summon,hunterId))
   }
-  if(data.id===kogobonEmperor.id) voiceCues.push(...Object.values(kogobonVoices))
+  if(data.virus)voiceCues.push(...Object.values(data.virus.sounds))
+  if(data.id===kogobonEmperor.id || data.id===infectedKogobon.id) voiceCues.push(...Object.values(kogobonVoices))
   if(data.id===emperor.id) voiceCues.push(...Object.values(emperorMoves).map(move=>move.voice))
   if(data.id===kouper.id || data.id===paperAndRaven.id || data.id===mr4TemplePaper.id) voiceCues.push(...Object.values(kouperVoices))
   if(data.id===raven.id || data.id===paperAndRaven.id) voiceCues.push(...Object.values(ravenVoices.normal))

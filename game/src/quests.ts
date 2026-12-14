@@ -1,3 +1,4 @@
+import { infectedQuest } from './kogobon/d-virus-config'
 import { birdQuest } from './bird-d/config'
 import { tripoliticsQuest } from './tripolitics/config'
 import { soloPaceHp } from './solo-pace-hp'
@@ -506,6 +507,7 @@ export const quests: readonly HuntQuest[] = [
   },
   tripoliticsQuest,
   {...birdQuest,monster:soloHunt(birdQuest.monster)},
+  infectedQuest,
 ]
 
 function iconUrl(icon: string) {

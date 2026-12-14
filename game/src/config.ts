@@ -22,6 +22,7 @@ export interface MonsterData {
   id: string
   name: string
   fieldId?: FieldId
+  virus?: import('./d-virus/config').VirusConfig
   soloImpactTuned?: true
   soloPaceHpBefore?: number
   bgm?: string

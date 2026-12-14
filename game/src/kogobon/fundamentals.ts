@@ -2,7 +2,7 @@ import { AnimationClip, Euler, InterpolateSmooth, NumberKeyframeTrack, Quaternio
 import type { MonsterData } from '../config'
 import { tutorialId, type KogobonAttack } from './config'
 
-export const usesKogobonFundamentals=(data:MonsterData)=>data.id===tutorialId || (data.id==='kogobon' && data.soloImpactTuned===true)
+export const usesKogobonFundamentals=(data:MonsterData)=>data.id===tutorialId || ((data.id==='kogobon'||data.id==='kogobon-d-infected') && data.soloImpactTuned===true)
 
 export const fundamentals:Record<KogobonAttack,{damage:number;windup:number;hint:string}>={
   scream:{damage:16,windup:2.4,hint:'構えを見たらガード'},

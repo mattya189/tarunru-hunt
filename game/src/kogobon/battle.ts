@@ -19,7 +19,7 @@ export class KogobonBattle extends Battle {
   private readonly impactCenter = new Vector3()
   private readonly ground = new Vector3()
   private readonly heading = new Vector3()
-  private attackId: KogobonAttack | undefined
+  protected attackId: KogobonAttack | undefined
   private last: KogobonAttack | undefined
   private completed = 0
   private resolved = false
@@ -35,12 +35,16 @@ export class KogobonBattle extends Battle {
     if(this.attackId && !this.resolved)this.practice?.dodge()
   }
 
-  override reset() {
-    super.reset()
+  protected clearKogobonCycle() {
     this.attackId = this.last = undefined
     this.completed = this.setupAge = 0
     this.resolved = false
     this.telegraph?.hide()
+  }
+
+  override reset() {
+    super.reset()
+    this.clearKogobonCycle()
     this.practice=this.monster.data.id===tutorialId?new KogobonPractice(this.p.clone()):undefined
   }
 
@@ -162,7 +166,7 @@ export class KogobonBattle extends Battle {
     this.callout = attack.label + ' · ' + (this.lesson ? fundamentals[id].hint : attack.hint)
   }
 
-  private updateAttack(dt: number, id: KogobonAttack) {
+  protected updateAttack(dt: number, id: KogobonAttack) {
     const attack = attacks[id]
     if (this.bossState === 'windup') {
       const progress = clamp(this.bt / (this.lesson ? fundamentals[id].windup : attack.windup), 0, 1)

@@ -61,6 +61,7 @@ const cues = {
   'ganmel-voice-intro': .87, 'ganmel-voice-charge': .84, 'ganmel-voice-jump': .85,
   'ganmel-voice-land': .87, 'ganmel-voice-berserk': .89, 'ganmel-voice-stagger': .82,
   'ganmel-voice-defeat': .87,
+  'd-critical': .74, 'd-suppress': .76, 'd-collapse': .96,
   'kogobon-voice-1': .80, 'kogobon-voice-2': .82, 'kogobon-voice-3': .86,
   'sabottenanbon-voice-1': .76, 'sabottenanbon-voice-2': .78, 'sabottenanbon-voice-3': .84,
   'sabottenanbon-voice-4': .78, 'sabottenanbon-voice-5': .83, 'sabottenanbon-voice-6': .75,
@@ -113,7 +114,8 @@ const isTerminalMonsterVoice = (cue:SoundCue) => playsInFull(cue) && !cue.endsWi
 const isMonsterVoice = (cue:SoundCue) => cue.includes('-voice-')
 const justGuardCue = 'just-guard'
 // Fetch the timing-critical guard clip before the bulk sound requests.
-const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!recordedVoiceGroup(cue)&&!(cue.startsWith('mascute-')||cue.startsWith('tri-')))]
+const questClip=(cue:SoundCue)=>!!recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-')||cue.startsWith('d-')
+const clipNames: readonly SoundCue[] = [justGuardCue, ...(Object.keys(cues) as SoundCue[]).filter(cue=>cue!==justGuardCue&&!questClip(cue))]
 const bgmKey = 'shiosai-battle-bgm'
 const volumeKey = (bus: Bus) => `shiosai-${bus}-volume`
 const base = import.meta.env.BASE_URL + 'audio/'
@@ -296,13 +298,18 @@ export class BattleAudio {
     let pending=this.voiceDownloads.get(cue)
     if(!pending) {
       pending=(async()=>{
+        if(cue==='d-critical'||cue==='d-suppress'||cue==='d-collapse'){
+          const {synthesize}=await import('./d-virus/audio')
+          if(!this.currentVoices||this.currentVoices.has(cue))this.buffers.set(cue,synthesize(context,cue))
+          return
+        }
         for(let attempt=0;attempt<2;attempt++){
-          if(this.currentVoices && !this.currentVoices.has(cue) && (recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-')))return
+          if(this.currentVoices && !this.currentVoices.has(cue) && questClip(cue))return
           try {
             const bytes=await loadClip(cue,attempt===0?5000:2000)
             if(!bytes)continue
             const buffer=await context.decodeAudioData(bytes)
-            if(!this.currentVoices || this.currentVoices.has(cue) || (!recordedVoiceGroup(cue)&&!(cue.startsWith('mascute-')||cue.startsWith('tri-'))))
+            if(!this.currentVoices || this.currentVoices.has(cue) || !questClip(cue))
               this.buffers.set(cue,buffer)
             return
           } catch { /* Retry the original clip once, without using a replacement sound. */ }
@@ -316,7 +323,7 @@ export class BattleAudio {
   limitQuestVoices(cues?:readonly SoundCue[]) {
     this.currentVoices=cues?new Set(cues):undefined
     if(this.currentVoices)for(const cue of this.buffers.keys()){
-      if((recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-'))&&!this.currentVoices.has(cue))this.buffers.delete(cue)
+      if(questClip(cue)&&!this.currentVoices.has(cue))this.buffers.delete(cue)
     }
   }
 
@@ -349,7 +356,7 @@ export class BattleAudio {
     const request={until:performance.now()+(playsInFull(cue)?1000:isMonsterVoice(cue)?400:180)}
     this.pendingPlayback.set(cue,request)
     // The live combat event can request its exact clip even if a quest omitted it from preloading.
-    if(recordedVoiceGroup(cue)||cue.startsWith('mascute-')||cue.startsWith('tri-'))this.currentVoices?.add(cue)
+    if(questClip(cue))this.currentVoices?.add(cue)
     const clipReady=this.buffers.has(cue)?undefined:this.prepareVoice(cue,context)
     const resume=context.state==='running'?undefined:context.resume()
     void Promise.all([clipReady,resume]).then(()=>{

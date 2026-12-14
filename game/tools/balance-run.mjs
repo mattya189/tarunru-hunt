@@ -45,7 +45,13 @@ try{
         let page
         try{
           page=await makePage()
-          await page.evaluate(e=>window.huntBalance.load(e),e)
+          if(cli['--d-baseline']==='1' && e==='kogobon-d-infected'){
+            // Only override the trial actor. The quest, pilot and seeds remain identical.
+            await page.evaluate(async e=>{
+              const {infectedKogobon}=await import('/src/kogobon/d-virus-config.ts')
+              return window.huntBalance.load(e,{...infectedKogobon,hp:5400})
+            },e)
+          }else await page.evaluate(e=>window.huntBalance.load(e),e)
           for(const task of tasks){
             const rows=await page.evaluate(async args=>(await import('/tools/balance-policy.mjs')).runBatch(args),
               {...task,limit:Number(cli['--limit']??150),walkOnly:cli['--walk-only']==='1',trace:cli['--trace']==='1'})

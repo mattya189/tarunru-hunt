@@ -1,0 +1,88 @@
+// Full WebGL menu, HUD and save integration. Combat tests live in test-d-virus.mjs.
+import assert from 'node:assert/strict'
+import {createServer} from 'vite'
+const {chromium}=await import(process.env.HUNT_PLAYWRIGHT??'playwright')
+const server=await createServer({logLevel:'error',server:{host:'127.0.0.1',port:0,hmr:false,watch:null}})
+await server.listen()
+const browser=await chromium.launch({executablePath:process.env.HUNT_CHROMIUM,args:['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']})
+const errors=[]
+try {
+  const page=await browser.newPage({viewport:{width:844,height:390},hasTouch:true,isMobile:true})
+  page.on('pageerror',error=>errors.push(error.message))
+  page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Shader Error'))errors.push(m.text())})
+  await page.route('https://*.supabase.co/**',r=>r.abort())
+  await page.addInitScript(quality=>{
+    localStorage.setItem('shiosai-quality',quality)
+    localStorage.setItem('megane-hunt-guild-v1:earth-invasion',JSON.stringify({rank:2,cleared:['earth_invasion_008','earth_invasion_001']}))
+    localStorage.setItem('shiosai-clear-time:kogobon','45231')
+  },process.env.HUNT_QUALITY??'low')
+  const tap=s=>page.locator(s).first().tap()
+  const cmd=s=>tap('[data-cmd="'+s+'"]')
+  const snap=async name=>{
+    if(process.env.D_SHOTS)await page.screenshot({path:process.env.D_SHOTS+'/'+name+'.jpg',quality:94})
+  }
+  const state=screen=>page.waitForFunction(s=>document.body.dataset.screen===s,screen,{timeout:60000})
+  await page.goto(server.resolvedUrls.local[0]+'?test')
+  await state('title')
+  await cmd('quest-menu');await cmd('normal-entry');await cmd('story-next')
+  await tap('[data-story=earth-invasion]')
+  await tap('[data-guild-quest=earth_invasion_009]')
+  assert.match(await page.locator('.guild-row').innerText(),/★4.*D感染体 コウゴボン/)
+  await snap('guild')
+  await tap('[data-guild-view=book]')
+  assert.equal(await page.locator('#guild-book dt').count(),9)
+  await snap('book')
+  await cmd('boss-rankings')
+  assert.match(await page.locator('#panel').innerText(),/感染する絶望/)
+  await snap('ranking')
+  await tap('.ranking-footer .ranking-back');await cmd('start');await cmd('deploy')
+  await page.locator('#d-host').waitFor({state:'visible'})
+  await page.waitForFunction(()=>huntTest.battle.elapsed>2.3)
+  await page.evaluate(()=>{
+    const b=huntTest.battle
+    b.virus.nextCore=b.elapsed+.01
+    b.infection.expose(51,b.elapsed)
+    b.hp=b.effectiveMaxHp
+  })
+  await page.waitForFunction(()=>document.querySelector('#d-phase').textContent.includes('D核出現中'))
+  await snap('core')
+  await page.evaluate(()=>{const b=huntTest.battle;b.applyMonsterHit(b.monster.parts[0],800)})
+  await page.waitForFunction(()=>document.querySelector('#d-phase').textContent==='抑制中')
+  await snap('rest')
+  await tap('#pause')
+  const paused=await page.evaluate(()=>[huntTest.battle.elapsed,huntTest.battle.virus.remaining,huntTest.battle.infection.value])
+  await page.waitForTimeout(400)
+  assert.deepEqual(await page.evaluate(()=>[huntTest.battle.elapsed,huntTest.battle.virus.remaining,huntTest.battle.infection.value]),paused)
+  await cmd('resume')
+  await page.evaluate(()=>{const b=huntTest.battle;b.reset();b.elapsed=41.51;b.virus.nextCore=50})
+  await page.waitForFunction(()=>document.querySelector('#hud.d-charging') && huntTest.battle.virus.remaining<2.25)
+  assert.match(await page.locator('#d-banner').innerText(),/Dウイルス大崩壊/)
+  assert.doesNotMatch(await page.locator('#d-banner').innerText(),/10秒/)
+  await snap('collapse')
+  await page.setViewportSize({width:568,height:320})
+  await page.waitForFunction(()=>huntTest.battle.virus.collapses===1)
+  await snap('small')
+  const fits=await page.evaluate(()=>['#d-host','#d-latent','#d-time','#hp'].every(s=>{
+    const el=document.querySelector(s),r=el.getBoundingClientRect()
+    return r.width>0&&r.left>=0&&r.right<=innerWidth&&r.bottom<innerHeight/2&&el.scrollWidth<=el.clientWidth+1
+  }))
+  assert.ok(fits,'landscape HUD')
+  await page.evaluate(()=>{const b=huntTest.battle;b.reset();b.applyMonsterHit(b.monster.parts[0],15000)})
+  await state('victory')
+  const save=await page.evaluate(()=>[JSON.parse(localStorage.getItem('megane-hunt-guild-v1:earth-invasion')),localStorage.getItem('shiosai-clear-time:kogobon')])
+  assert.deepEqual(save,[{rank:2,cleared:['earth_invasion_008','earth_invasion_001','earth_invasion_009']},'45231'])
+  await cmd('retry')
+  await page.waitForFunction(()=>!huntTest.battle.outcome&&!huntTest.battle.infection.value&&huntTest.battle.virus.latent===650)
+  await state('battle')
+  await page.evaluate(()=>{const b=huntTest.battle;b.hp=1;b.collapse()})
+  await state('failure')
+  await cmd('retry')
+  await state('battle')
+  await tap('#pause');await cmd('title');await state('title')
+  assert.equal(await page.locator('#d-latent').isVisible(),false)
+  assert.deepEqual(errors,[])
+  console.log('MR2, book, rankings, WebGL, mobile HUD, pause, clear, save, failure, retry and retirement passed.')
+}finally{
+  await browser.close()
+  await server.close()
+}

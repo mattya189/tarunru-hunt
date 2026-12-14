@@ -1,3 +1,4 @@
+import { infectedKogobon, moveList, move as infectedMove, strain } from './kogobon/d-virus-config'
 import { moves as birdMoves } from './bird-d/config'
 import { shotMoves } from './prankster/combat'
 import { arts, tamaSlots, type TamaButton } from './naganotama/combat'
@@ -65,6 +66,10 @@ export class Interface {
   private readonly hunterPreviews=new HunterPreviews()
   private hud=select('hud')
   private touch=select('touch')
+  private readonly dHud={
+    host:select('d-host'),level:select('d-level'),exposure:select('d-exposure'),cap:select('d-cap'),
+    latent:select('d-latent'),phase:select('d-phase'),pool:select('d-pool'),time:select('d-time'),banner:select('d-banner'),
+  }
   private hp=select('hp')
   private stamina=select('stamina')
   private flareStatus=select('flare-status')
@@ -204,6 +209,7 @@ export class Interface {
     document.body.dataset.screen=screen??'battle'
     this.hud.hidden=!!screen && screen!=='paused' && screen!=='layout'
     this.hud.inert=screen==='layout'
+    if(screen!=='paused')this.virusStatus()
     this.touch.hidden=!!screen && screen!=='layout'
     if(screen)this.touch.removeAttribute('data-practice')
     this.touch.classList.toggle('keyboard-only',!this.coarse && screen!=='layout')
@@ -489,7 +495,7 @@ export class Interface {
           <nav class="guild-tabs" aria-label="マッチランク">${guildRanks(story).map(level=>`<button class="secondary" data-guild-rank="${level}" aria-pressed="${rank===level}" ${level>progress.rank?'disabled':''}>MR${level}</button>`).join('')}</nav>
           ${button('normal-entry','戻る')}
         </div>
-        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · キー${keys.total}件で緊急解放`:'次の緊急クエストは未追加'}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
+        <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · キー${keys.total}件で緊急解放`:`キー ${keys.cleared}/${keys.total} · 次の緊急クエストは未追加`}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
         <div class="guild-board">
           <div class="guild-list" data-scroll-key="${scrollKey}" role="group" aria-label="クエスト一覧">
             ${available.length===0?'<p>このマッチランクのクエストは今後追加予定。</p>':''}
@@ -504,7 +510,7 @@ export class Interface {
             ${quest?`<div class="guild-detail-tabs" role="group" aria-label="依頼詳細の表示">
                 <button class="secondary" data-guild-view="info" aria-controls="guild-info" aria-pressed="true">基本情報</button>
                 <button class="secondary" data-guild-view="brief" aria-controls="guild-brief" aria-pressed="false">依頼文</button>
-                ${quest.hunt.monster.id==='bird-d'?'<button class="secondary" data-guild-view="book" aria-controls="guild-book" aria-pressed="false">図鑑</button>':''}
+                ${(quest.hunt.monster.id==='bird-d'||quest.hunt.monster.id===infectedKogobon.id)?'<button class="secondary" data-guild-view="book" aria-controls="guild-book" aria-pressed="false">図鑑</button>':''}
               </div>
               <div class="guild-detail-copy">
                 <h3>${quest.title}</h3>
@@ -519,6 +525,17 @@ export class Interface {
                     ${quest.hunt.advice.map(tip=>`<p>${tip}</p>`).join('')}
                     <p>技ごとの威力 ／ 攻撃後の隙</p>
                     <dl>${Object.values(birdMoves).map(m=>`<div><dt>${m.label}</dt><dd>${m.damage.join('＋')||'吸収'} ／ ${m.rest}秒</dd></div>`).join('')}</dl>
+                  </div>`:''}
+                  ${quest.hunt.monster.id===infectedKogobon.id?`<div id="guild-book" data-guild-content="book" hidden>
+                    <strong>★4　${infectedKogobon.name}　HP ${infectedKogobon.hp.toLocaleString('ja-JP')}</strong>
+                    ${quest.hunt.advice.map(tip=>`<p>${tip}</p>`).join('')}
+                    <strong>威力 ／ 感染度 ／ 攻撃範囲</strong>
+                    <dl>${moveList.map(id=>{
+                      const m=infectedMove(id)
+                      return `<div><dt>${m.label}</dt><dd>${m.damage.join('＋')} ／ ${m.exposure.join('＋')}% ／ ${id==='wave'?'前後':m.half<Math.PI?'前方':'半径'}${m.radius}m<br>${m.hint}${m.cd?' · 再使用'+m.cd+'秒':''}</dd></div>`
+                    }).join('')}
+                      <div><dt>${strain.ultimate.label}</dt><dd>95 ／ 25% ／ 全域<br>ガード60、ジャスト30。溜め中に抑制すれば阻止できる。</dd></div>
+                    </dl>
                   </div>`:''}
                   <div id="guild-brief" data-guild-content="brief" hidden>
                     ${quest.brief.map(paragraph=>`<p>${paragraph}</p>`).join('')}
@@ -720,9 +737,47 @@ export class Interface {
     })
     details.append(form)
   }
+  private virusStatus(b?:Battle) {
+    const v=b?.virus,inf=b?.infection,h=this.dHud
+    if(!v||!inf||!b||b.outcome){
+      if(!h.host.hidden){
+        h.host.hidden=h.latent.hidden=h.banner.hidden=true
+        this.hud.classList.remove('d-active','d-charging','d-impact')
+        this.hp.style.removeProperty('--d-lock')
+        this.hp.removeAttribute('aria-valuetext')
+      }
+      return
+    }
+    if(h.host.hidden){
+      this.hud.classList.add('d-active')
+      h.host.hidden=h.latent.hidden=false
+    }
+    const remaining=Math.max(0,Math.ceil(v.remaining-1e-8))
+    const alarm=!v.suppressed&&remaining<=10
+    this.hud.classList.toggle('d-charging',v.charging)
+    this.hud.classList.toggle('d-impact',v.collapses>0 && !v.suppressed && v.now-v.activeSince<.42)
+    const cap=b.effectiveMaxHp, lock=String(1-cap/b.weapon.hp)
+    if(this.hp.style.getPropertyValue('--d-lock')!==lock)this.hp.style.setProperty('--d-lock',lock)
+    const value=Math.floor(inf.value*10+1e-7)/10
+    this.gauge(h.exposure,value,100)
+    this.write(h.level,`感染 ${value}% · ${['平常','Ⅰ','Ⅱ','Ⅲ','限界'][inf.level]}${b.elapsed<inf.noticeUntil?' ＋'+Number(inf.lastGain.toFixed(1)):''}`)
+    const hpLabel=`HP ${Math.ceil(b.hp)} / ${cap}`
+    if(h.cap.textContent!==hpLabel)this.hp.setAttribute('aria-valuetext',hpLabel)
+    this.write(h.cap,hpLabel)
+    this.gauge(h.pool,Math.ceil(v.latent),v.config.latent)
+    this.write(h.phase,v.suppressed?'抑制中':(v.core?'D核出現中':v.preview?'D核予兆':'潜在HP')+' '+Math.ceil(v.latent))
+    this.write(h.time,(v.suppressed?'再活性 ':alarm?'臨界 ':'大崩壊 ')+remaining+'秒')
+    const tone=v.suppressed?'cool':alarm?'alarm':v.core?'core':'active'
+    if(h.latent.dataset.tone!==tone)h.latent.dataset.tone=tone
+    const notice=v.now<v.noticeUntil?v.notice:''
+    const msg=v.charging?v.config.ultimate.label+(notice?' · '+notice:''):notice
+    if(h.banner.hidden===!!msg)h.banner.hidden=!msg
+    this.write(h.banner,msg)
+  }
   status(b: Battle, lock: boolean) {
     if (this.current && this.current!=='paused' && this.current!=='layout') return
     this.gauge(this.hp,b.hp,b.weapon.hp)
+    if(b.virus||!this.dHud.host.hidden)this.virusStatus(this.current==='layout'?undefined:b)
     this.gauge(this.stamina,Math.floor(b.stamina),b.weapon.stamina)
     const drinking=this.current!=='layout' && b.drinking
     const potionLabel=drinking?'服用中':'回復薬'

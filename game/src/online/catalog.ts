@@ -29,6 +29,7 @@ export function catalog(mode:Mode,grade:string,all=false){
   }
   const linked=new Set<string>()
   const add=(q:typeof quests[number])=>{
+    if(q.monster.virus)return // Requires per-seat infection and synchronized suppression.
     if((grade==='all'||grade===String(q.difficulty))&&!sequentialMembers(q.monster)&&!q.companionIcon)
       pool.set(q.monster.id,q.monster)
   }

@@ -70,6 +70,11 @@ export type SequentialCarry = Readonly<{
 }>
 
 export class Battle {
+  readonly virus?:import('./d-virus/runtime').Virus
+  readonly infection?:import('./d-virus/infection').Infection
+  get effectiveMaxHp(){return this.infection?.cap(this.weapon.hp)??this.weapon.hp}
+  protected onSuppression() {}
+
   private spaceMoveTempo=1
   /** Reservation wins over field attacks, including ones already telegraphed. */
   get spaceReserved(){return this.weatherStatus.major}
@@ -399,7 +404,7 @@ export class Battle {
   get skillCooldown() { return this.mimic?.cooldown(this.elapsed)??Math.max(0,this.skillReadyAt-this.elapsed) }
   get drinking() { return this.playerState==='drink' }
   get canDrinkPotion() {
-    return !this.outcome && !this.tamaFatigue && !this.tamaFieldFollowing && this.playerState==='free' && this.hp<this.weapon.hp && this.remainingPotions>0
+    return !this.outcome && !this.tamaFatigue && !this.tamaFieldFollowing && this.playerState==='free' && this.hp<this.effectiveMaxHp && this.remainingPotions>0
   }
   get flare() { return this.flareModel ? this.magic : undefined }
   get weapon() { return this.tachi ? tachiWeapon : this.naganotama ? naganotamaWeapon : this.sniper ? sniperWeapon : this.mimic ? mimicWeapon : this.prankster ? pranksterWeapon : this.baseWeapon }
@@ -627,7 +632,7 @@ export class Battle {
     this.recentlyStaggered=Math.max(0,this.recentlyStaggered-dt)
     if (!this.staminaDelay) {
       const rate=this.elapsed<this.guardRecoveryUntil?staminaRecovery.guardRate:staminaRecovery.normalRate
-      this.stamina=Math.min(this.weapon.stamina,this.stamina+rate*this.staminaRecoveryScale*dt)
+      this.stamina=Math.min(this.weapon.stamina,this.stamina+rate*this.staminaRecoveryScale*(this.infection?.stage.stamina??1)*dt)
     }
     this.reverseMovement=Math.max(0,this.reverseMovement-dt)
     this.prankster?.update(this.elapsed,this.reticleTargets)
@@ -829,7 +834,7 @@ export class Battle {
   protected bossPartEnabled(_part:MonsterModel['parts'][number]) { return true }
   protected strikeRangedObstacle(a:Vector3,b:Vector3,damage:number) { return this.weather?.shoot?.(a,b,damage)??false }
   protected rangedBossDamage(damage:number,_ranged:boolean) { return damage }
-  protected get movementPenalty():number { return this.coop?.boss.coopTarget===this?this.coop.boss.movementPenalty:1 }
+  protected get movementPenalty():number { return this.coop?.boss.coopTarget===this?this.coop.boss.movementPenalty:(this.infection?.stage.walk??1) }
   protected get extraAttackTarget(): Vector3 | undefined { return undefined }
   protected get playerStateTime() { return this.playerHost?.pt??this.pt }
   protected get playerRolling(): boolean { return (this.playerHost ?? this).playerState==='dodge' }
@@ -1023,7 +1028,7 @@ export class Battle {
       input.clearCombatBuffer()
       if(reaper) input.cancelGestures()
       if (this.pt+1e-9>=healingPotion.duration) {
-        const restored=Math.min(healingPotion.hp,this.weapon.hp-this.hp)
+        const restored=Math.min(Math.round(healingPotion.hp*(this.infection?.stage.potion??1)),this.effectiveMaxHp-this.hp)
         this.hp+=restored
         this.setPlayer('free')
         this.coop?.heal()
@@ -2470,7 +2475,7 @@ export class Battle {
       this.hitTarget(shot.target,volume,burstDamage,'メガネ様・'+label,this.skillTargets,(target,_point,dealt)=>{
         if(shot.color==='green') {
           const cap=this.soloRiskEnabled&&target===this.soloRiskTarget?mimicHealRiskCap(this.soloBodyGap):meganeHealing.max
-          const restore=Math.min(this.weapon.hp-this.hp,cap,Math.round(dealt*meganeHealing.fraction))
+          const restore=Math.min(this.effectiveMaxHp-this.hp,cap,Math.round(dealt*meganeHealing.fraction))
           if(restore>0) {
             if(!this.controls?.legacyMimic)this.fx.mote(position,this.hunter.mimic?.mouth.getWorldPosition(mimic.mouth)??this.p,megane.green.color,.24,2.3)
             this.hp+=restore
@@ -2776,7 +2781,7 @@ export class Battle {
     if(primary+secondary<=0) return
     const heal=reaper.onDamage()
     const siphon=this.soloRiskEnabled&&strike===soulSiphon&&heal>0?soloRiskUtility.siphonHeal:heal
-    const restored=Math.min(this.weapon.hp-this.hp,this.weapon.hp*(siphon+markHeal))
+    const restored=Math.min(this.effectiveMaxHp-this.hp,this.weapon.hp*(siphon+markHeal))
     if(restored>0) {
       this.hp+=restored
       this.fx.heal(this.p,Math.round(restored*10)/10)
@@ -2904,6 +2909,11 @@ export class Battle {
     damage=this.finalBossDamage(best,this.preserveBossHealth(Math.min(maxDamage,factor===1?stock:Math.round(stock*factor))))
     if(damage<=0) return 0
     if(this.party&&this.playerHost?.coop)damage=this.playerHost.coop.modify(damage,periodic||name==='メガネ様・毒')
+    if(this.virus){
+      const active=!this.virus.suppressed
+      damage=this.virus.strike(damage*((this.playerHost?.infection??this.infection)?.stage.power??1))
+      if(active && this.virus.suppressed && damage<this.bossHp)this.onSuppression()
+    }
     const dealt=Math.min(this.bossHp,damage)
     this.bossHp=Math.max(0,this.bossHp-damage)
     const stagger=(factor===1?damage:Math.min(damage,stock,maxDamage))*best.config.stagger*staggerScale
@@ -3235,7 +3245,7 @@ export class Battle {
   }
 
   protected resolvePlayerDamage(
-    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number; guardDamage?: number; unblockable?: boolean; nonDamaging?: boolean; foresight?: boolean; fixedImpact?: boolean; ignoreDodge?:boolean; soloImpact?: SoloImpactTier }, source: Vector3,
+    a: Pick<Attack,'damage' | 'knockdown'> & { lightReaction?: { stun: number; immunity: number }; guardDamageRatio?: number; guardDamage?: number; unblockable?: boolean; nonDamaging?: boolean; foresight?: boolean; fixedImpact?: boolean; ignoreDodge?:boolean; exposure?:number; ignoreCounter?:boolean; perfectDamage?:number; soloImpact?: SoloImpactTier }, source: Vector3,
     multiplier = this.attackDamageMultiplier, damageScale = 1,
     guardEffect?: { push: number } | 'ignore-hit-immunity' | 'status-expiry',
     sourceLabel = '',
@@ -3276,7 +3286,7 @@ export class Battle {
     }
     // Guarding is omnidirectional; the source direction still controls knockback.
     const toward=yawTo(this.p,source)
-    const counter=!statusExpiry && !a.unblockable && this.playerState==='brace' &&
+    const counter=!a.ignoreCounter && !statusExpiry && !a.unblockable && this.playerState==='brace' &&
       this.pt+1e-9>=this.braceStartup && this.pt<this.braceStartup+counterTiming.active
     const guarded=counter || !statusExpiry && !a.unblockable && this.guard && this.stamina>0
     const precise=!counter && guarded && this.elapsed<=this.justGuardUntil+1e-9
@@ -3297,7 +3307,7 @@ export class Battle {
     const nominal=tuned??Math.max(1,Math.round(a.damage*multiplier*vulnerability))*damageScale
     const impactDamage=this.coop?Math.round(nominal*this.coop.damageScale):nominal
     const chip=a.guardDamage??Math.max(1,Math.round(impactDamage*(a.guardDamageRatio??.24)))
-    const damage=statusExpiry?tuned??a.damage:a.nonDamaging?0:precise?Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
+    const damage=statusExpiry?tuned??a.damage:a.nonDamaging?0:precise?a.perfectDamage??Math.max(a.guardDamage===0?0:1,Math.floor(chip*justGuard.damageFactor)):guarded?chip:impactDamage
     if(this.isGreatsword && !guarded && damage>0) {
       this.controls?.clearCombatBuffer()
       this.sword.origin=undefined
@@ -3307,6 +3317,11 @@ export class Battle {
     const previousHP=this.hp
     if(damage>0)this.flare?.cancelCombo()
     this.hp=Math.max(0,this.hp-damage)
+    // Only a resolved hit can transmit. The precise flag survives stamina depletion.
+    if(a.exposure && this.infection && !precise && !this.virus?.suppressed){
+      this.infection.expose(a.exposure*(guarded?.5:1),this.elapsed)
+      this.hp=Math.min(this.hp,this.effectiveMaxHp)
+    }
     this.coop?.taken(previousHP-this.hp)
     if(this.prankster && damage>0 && !guarded) {
       this.prankster.forget()

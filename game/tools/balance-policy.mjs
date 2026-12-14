@@ -71,6 +71,19 @@ function policy({b,id,profile,dummy,rand,q,walking}){
     let enemy=b, danger=Infinity
     if(!dummy&&!walking) for(const e of enemies){
       if(e.outcome)continue
+      if(e.virus){
+        const c=e.cast
+        if(e.virus.charging)danger=e.virus.remaining
+        else if(c && c.hit<c.spec.damage.length){
+          if(distance(e.impactPoint,p)<c.spec.radius+.2)danger=(c.hit?c.second:c.first)-c.age
+        }
+        else if(e.attackId && e.bossState!=='recovery'){
+          const [wind,impact]=({scream:[2.4,.25],slam:[2,.35],jump:[2,.8]})[e.attackId]
+          const eta=(e.bossState==='windup'?wind:0)+impact-e.bt
+          if(eta>0)danger=eta
+        }
+        continue
+      }
       if(bird){
         if(b.bossState==='recovery'||bird.id==='absorb')continue
         const age=bird.time-bird.wind
@@ -127,6 +140,10 @@ function policy({b,id,profile,dummy,rand,q,walking}){
       if(!b.field.blocksGround(p.x+vz*.73*side,p.z-vx*.73*side,.44)){const xx=vx;vx=vz*side;vz=-xx*side}
       else{const xx=vx;vx=-vz*side;vz=xx*side}
     }
+    if(b.virus && id==='sniper' && b.cast?.spec.base==='jump' && b.bossState==='windup' && danger<2){
+      // Walk sideways out of the marked circle rather than backing up into the next stomp.
+      vx=-uz*side;vz=ux*side
+    }
     if(imminent&&needDodge&&s!=='charge'){vx=-uz*side;vz=ux*side}
     if(walking){
       const track=walking()
@@ -142,15 +159,34 @@ function policy({b,id,profile,dummy,rand,q,walking}){
     // Release charged skills at the chosen level or safe reaction point.
     if(q.held('charge') && chargeStart>=0){
       let limit=id==='sniper'?(dummy?3.02:(lv===3?2.26:2.3)):id==='mimic'?.79:id==='prankster'?(b.prankster?.mark?.quickCharge?.51:b.prankster?.quickDraw?.76:1.02):b.sword.pose==='linked'||b.sword.pose==='rushCharge'?.97:1.14
-      if(id==='sniper'&&bird&&remaining<.36)limit=0
+      // Take the ranged shot before the leap closes the gap (visible launch).
+      if(id==='sniper'&&b.virus&&b.cast?.spec.base==='jump'&&b.bossState==='attack'&&willRead&&d>=5.7&&b.sniperCharge>.48)limit=0
+      else if(id==='sniper'&&bird&&remaining<.36)limit=0
       else if(id==='sniper'&&!dummy&&inRange(d,5.75,8.6)&&!imminent&&lv>1)limit=3.02
       if(!dummy&&s==='charge'&&danger<.18&&id==='sniper'&&t-chargeStart>.7&&lv>1&&b.sniperCharge>=.73)limit=0
       if((s==='charge'&&b.pt>=limit)||(s!=='charge'&&s!=='swing'&&t-chargeStart>.25)){q.up('charge');chargeStart=-1}
     }
     if(id==='naganotama'&&q.held('attack')&&s==='charge'&&(b.pt>=(skill?.86:.86)||imminent&&b.pt>.28))q.up('attack')
     if(id==='naganotama'&&q.held('skill')&&(b.tamaFieldFollowing&&t-holdField>1.65||t-holdField>2.5||imminent&&!b.tamaFieldFollowing&&t-holdField>.35))q.up('skill')
+    if(b.virus && lv>=2 && !dummy && willRead && t-threatSince>=rule.reaction){
+      // Use visible tells to avoid overcommitting and keep an escape route on landing.
+      if(danger<.55 && s==='charge' && id==='sniper' && !b.virus.charging && !b.skillCooldown && b.sniperCharge>.32){
+        q.tap('skill');q.up('charge');return
+      }
+      if(danger<.22 && !b.virus.charging && id==='tachi' && full && free && !b.skillCooldown && st>=16){
+        q.up('guard');last=t;return q.tap('skill')
+      }
+      if(danger<.20 && !incapacitated.has(s)){
+        if(!b.virus.charging && st>=20 && b.playerEvadeDelay<.04 && (s!=='free'||st<32||b.cast?.spec.base==='jump') && t-lastDodge>1.5){
+          q.up('attack');q.up('guard');q.move(ux,uz);q.tap('dodge');lastDodge=t;return
+        }
+        if(free&&!q.held('guard')&&st>0){q.up('attack');q.down('guard');guardAction=t}
+        return
+      }
+      if(danger<.75 && free){q.up('guard');return}
+    }
     if(q.held('guard')&&(!imminent || needDodge || t-guardAction>.46))q.up('guard')
-    if((!bird||b.bossState==='recovery'&&remaining>1.1||bird.id==='absorb')&&(!walking||!forcedMove)&&!dummy&&free&&b.canDrinkPotion&&b.hp<rule.heal&&(safe||b.hp<35&&danger>.18)){
+    if((!b.virus||danger>1.52)&&(!bird||b.bossState==='recovery'&&remaining>1.1||bird.id==='absorb')&&(!walking||!forcedMove)&&!dummy&&free&&b.canDrinkPotion&&b.hp<rule.heal&&(safe||b.hp<35&&danger>.18)){
       q.up('guard');q.up('attack');return q.tap('potion')
     }
     if(b.monster.data.id==='bird-d'&&lv>1&&!bird)return
@@ -208,7 +244,7 @@ function policy({b,id,profile,dummy,rand,q,walking}){
       else if(skill && free&&!b.skillCooldown&&d<target.data.radius+4.6&&(!ready||core||b.swordRoute('skill'))){a='skill'}
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.19))a='attack'
     }else if(id==='flare'){
-      if(skill&&b.flare.available&&d<target.data.radius+b.flare.available.radius-.15&&(free||full&&b.flare.open(t)))a='charge'
+      if(skill&&b.flare.available&&(!b.virus||b.flare.energy>=180)&&d<target.data.radius+b.flare.available.radius-.15&&(free||full&&b.flare.open(t)))a='charge'
       else if(full&&t>=b.flare.focusReady&&d<8&&(free||b.flare.open(t)))a='focus'
       else if(full&&!b.skillCooldown&&!dummy&&d<target.data.radius+1.4&&b.flare.open(t)&&b.flare.available===undefined)a='skill'
       else if(ready&&free)a='attack'
@@ -239,7 +275,10 @@ function policy({b,id,profile,dummy,rand,q,walking}){
       else if((!walking||walking.remaining()>1.25)&&skill&&free&&ready&&st>=20&&(danger>.45||dummy)&&t-interrupted>2.6){a='charge';hold=true;interrupted=t}
       else if(ready&&(free||s==='swing'&&b.combo<2&&b.pt>b.strike.windup+b.strike.active+b.strike.recovery-.17))a='attack'
     }else if(id==='sniper'){
-      if(bird&&s==='charge'&&danger<.5&&b.sniperCharge>.35&&!b.skillCooldown)a='skill'
+      if(b.virus && free && d<5.7 && !b.sniperNeedsReload && !b.skillCooldown && b.sniperChain==='quick')a='skill'
+      else if(b.virus && free && d<5.7 && !b.sniperNeedsReload && st>=23 && b.sniperReload<.6)return
+      else if(b.virus && skill && free && b.cast?.spec.base==='jump' && danger<1.4 && d>=5.7 && !b.sniperNeedsReload && !b.sniperReload)return
+      else if(bird&&s==='charge'&&danger<.5&&b.sniperCharge>.35&&!b.skillCooldown)a='skill'
       else if(skill&&b.sniperNeedsReload&&(free||s==='swing'&&b.pt>.38))a='charge'
       else if(full&&free&&!b.scanCooldown&&b.sniperChain==='quick'&&d<9.8)a='analyze'
       else if(full&&free&&!b.skillCooldown&&b.sniperChain==='quick'&&d<5.35&&!dummy)a='skill'
@@ -253,8 +292,8 @@ function policy({b,id,profile,dummy,rand,q,walking}){
     }else if(id==='naganotama'){
       if(full&&!b.tamaFatigue&&(b.tamaMarked||b.tamaWindow('line')||b.tamaWindow('repel'))&&b.tamaCooldown('condense')<=0&&st>=18&&d<9)a='condense'
       else if(full&&!b.tamaFatigue&&b.tamaCooldown('charge')<=0&&st>=16&&d<9&&(free||b.tamaWindow('double')))a='charge'
-      else if(skill&&free&&!b.tamaFieldCooldown&&!b.tamaFieldSeconds&&!b.tamaFatigue&&d<target.data.radius+2.8&&st>=24&&safe){a='skill';hold=true;holdField=t}
-      else if(free&&ready&&!b.tamaFieldFollowing&&!b.tamaFatigue&&st>=9){a='attack';hold=true}
+      else if(skill&&free&&(!b.virus||danger>2)&&!b.tamaFieldCooldown&&!b.tamaFieldSeconds&&!b.tamaFatigue&&d<target.data.radius+2.8&&st>=24&&safe){a='skill';hold=true;holdField=t}
+      else if(free&&ready&&(!b.virus||danger>1.18)&&!b.tamaFieldFollowing&&!b.tamaFatigue&&st>=9){a='attack';hold=true}
     }else if(id==='tachi'){
       const src=b.tachiSource
       if(skill && b.tachi.ki>=60 && ready && (free||full&&(src==='Slash3'||src==='Riposte')))a='charge'
@@ -380,6 +419,7 @@ export async function runBatch({id,profile,seeds,limit=150,trace=false,walkOnly=
         b.resolvePlayerDamage=enemyDmg;fx.hit=oldFxHit
         all.forEach((e,i)=>{e.applyMonsterHit=oldApply[i];e.updateBoss=oldBoss[i]})
       }
+      if(b.virus)Object.assign(stats,{maxInfection:round(b.infection.peak),suppressions:b.virus.breaks,collapses:b.virus.collapses,latent:b.virus.latent})
       stats.attempts=attacks.length
       stats.hits=attacks.filter(a=>a.hit).length
       const burst=dummy?Object.fromEntries(windows.map(w=>{
