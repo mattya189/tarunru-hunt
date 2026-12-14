@@ -1,8 +1,16 @@
-# メガネハント　オンライン討伐の試験版
+# メガネハント　オンライン討伐
 
-2026年12月14日時点。GitHub Pages の公開ルートは従来のまま。既存の Supabase に部屋管理とシグナリングの RPC、短期 TURN 資格情報を発行する Edge Function を導入。TURN 発行用の秘密情報が未設定で、外部回線・実機の受入試験が残っている。
+2026年12月14日版。 [メガネハント](https://mattya189.github.io/tarunru-hunt/) のタイトルから「オンライン討伐」を選択。部屋管理と接続情報の交換には既存の Supabase を使い、直接接続が難しい場合は Cloudflare TURN で中継する。中継用の一時認証情報は部屋の参加者にだけ発行する。
 
-## 公開用ビルドからの記録
+## 本番サービスの試験
+
+- [2人の招待リンク試験](https://github.com/mattya189/tarunru-hunt/actions/runs/49201016726) では、実際の部屋管理と発行関数を使った。Chrome の選択済み候補ペアの両端が relay、events と state の両経路が open であることを確認。試験個体を32.63秒で討伐し、与ダメージ928と1,067の合計が1,995に一致した。途中で各プレイヤーが1回ずつ倒れた。両者の戦績は一致した。開発ビルドで描画を省く設定を使用した。
+- [3人の招待・再接続試験](https://github.com/mattya189/tarunru-hunt/actions/runs/49201357868) では本番中継を強制し、1人のゲストの接続を意図的に切断。新しい接続で同じ戦闘に復帰し32秒で討伐。3人の保存結果が一致した。2人の試験と同じく、開発ビルドで描画を省いた。
+- [4人の自動マッチング試験](https://github.com/mattya189/tarunru-hunt/actions/runs/49201286187) では、2台の独立したGitHub Actions実行マシンで各2人が参加し、4人とも発行成功。公開用ビルドで描画を有効にした。全接続で両端 relay、2経路の開通を確認。パーティーが3回倒れて15.97秒で討伐失敗。与ダメージ650、605、653、667と4画面の戦績データ全体が一致した。
+- [4人用の試験コード](tools/test-online-distributed.py) は実際のビルドに対して、公開参加者と混ざらないようテスト用の識別子を追加し、テスト側だけで中継を強制。通常のゲームでは使用可能な経路を WebRTC が選択する。
+- 試験は指定の回線と自動入力による結果。ゲームが公開されても、実機や全技で確認できていない範囲は末尾の「残件」を参照。
+
+## 戦闘画面とリザルトの例
 
 同じPC上の独立したChromiumブラウザコンテキストで、大剣同士の2人プレイを実行。Supabaseの実際の部屋に招待リンクで参加し、events と state の両方を開いた。ブラウザからの部屋APIは試験環境のネットワーク制約に合わせてHTTPを転送し、STUNはローカルの試験用を指定。試験個体のHP1,995に対して984と1,011ダメージで討伐した。WebGLの描画を有効にした記録。
 
@@ -48,10 +56,10 @@
 ## 本番設定
 
 1. 既存の Supabase プロジェクト shiosai-hunt-rankings に上記のSQLと hunt-turn は適用済み。適用済みの作成SQLを再実行しない。部屋と参加者は45秒、接続情報は30秒有効。期限切れは参照時に無効にし、古い行は後続の参加処理などで掃除する。
-2. [Cloudflare Realtime TURN の手順](https://developers.cloudflare.com/realtime/turn/generate-credentials/) でTURNキーを作る。付与された uid と secret をそれぞれ TURN_KEY_ID と TURN_KEY_API_TOKEN として [Supabase の Secrets](https://supabase.com/dashboard/project/rncgojznjoreexjcpgwq/functions/secrets) に登録。管理用の値をクライアント、VITE_ 変数、Git、チャットに入れない。
-3. 発行関数は参加用トークンを RPC で確認し、2人以上の部屋に最長30分の一時資格情報を返す。JWTの事前検証は無効にし、関数内で参加者を照合する。未設定時はHTTP 503。認証情報が取得できない場合はSTUN経由の直接接続を試す。
+2. 既存プロジェクトでは設定済み。再設定が必要な場合は [Cloudflare Realtime TURN の手順](https://developers.cloudflare.com/realtime/turn/generate-credentials/) でTURNキーを作る。付与された uid と secret をそれぞれ TURN_KEY_ID と TURN_KEY_API_TOKEN として [Supabase の Secrets](https://supabase.com/dashboard/project/rncgojznjoreexjcpgwq/functions/secrets) に登録。管理用の値をクライアント、VITE_ 変数、Git、チャットに入れない。
+3. 発行関数は参加用トークンを RPC で確認し、2人以上の部屋に最長30分の一時資格情報を返す。JWTの事前検証は無効にし、関数内で参加者を照合する。有効な参加者からの要求でも、鍵が未設定または形式不正ならHTTP 503、発行元の拒否などは502となる。認証情報が取得できない場合はSTUN経由の直接接続を試す。
 4. 異なる実回線の試験部屋で招待・自動募集の双方を確認。WebRTCの統計から選択された候補ペアの candidateType を確認し、relay を強制した検証用ビルドでも成功・失敗・復帰を試す。iPhone SafariとPC間、Wi-Fiと携帯回線の変更、アプリ切り替え、連戦、メモリと発熱を確認する。
-5. 実機試験と下記の未対応箇所を確認後に、従来の手順で game/dist の内容を Pages ルートへ反映する。このブランチでは公開ルートを変更していない。
+5. 更新時は game/dist の内容を Pages の公開ルートに配置。旧ビルドのキャッシュが残る場合は参加者全員がページを再読み込みする。
 
 [Cloudflare 料金](https://developers.cloudflare.com/realtime/sfu/platform/pricing/) はSFUとTURN合算で毎月の最初の1,000GBまで無料、以降は送信1GBあたり0.05米ドル。例として合算1,200GBなら超過分は10米ドル。[Supabase の転送枠](https://supabase.com/kb/faqs/platform/egress-cost) はFreeで通常の送信が月5GB。既存ランキングとプロジェクト枠を共有する。料金プランは変更していない。大量接続前に招待乱用、発行回数、転送量、DB負荷を監視する。
 
@@ -98,9 +106,9 @@ HEADLESS_FAST はモデルのロード後にWebGL描画を省いてCPU負荷を�
 | ソロ | 既存の test-balance-smoke.mjs で8キャラのタッチHUDと入力が通過。オンライン試験中に従来のランキング用RPCへの送信を検出せず |
 | ビルド | TypeScript検査、Viteの本番ビルド成功。メインのJavaScriptにサイズ警告あり。テスト用TURN資格情報と開発者用の操作窓口は本番のJSに含めていない |
 
-## 正式公開までの残件
+## 残件
 
-- Cloudflare の本番TURN発行と外部リレー、本物のiPhone Safari・PC間、別回線、Wi-Fi切替、長時間バックグラウンド、端末の60FPS・発熱・消費メモリは未確認。同一ホスト上のブラウザ試験からは判定できない。
+- iPhone Safari とPCの実機間、家庭回線と携帯回線の組合せ、Wi-Fi切替、長時間バックグラウンド、端末の60FPS・発熱・消費メモリは未確認。
 - 全技・派生・スキン・ボイス・ボス固有の演出と当たり判定に対する網羅試験は未完。独自AIの一部は主対象中心で、召喚物ごとの別対象選択、個別の状態保持、複数部位やバリア耐久の共通補正は追加対応が必要。ゲストで予告・投射物・特殊ゲージの一部を簡略表示している。
 - 専用モンスターは試験用の1体。正式モデルや個別アニメーション・ボイス等の自動読み込みは未対応。将来のレイド、連戦、怪物異変調査、報酬、ホスト移行は未実装。
 - 参加後のRTT・欠落を計測して警告・送信頻度を調整。接続前の品質による最適な部屋の割当や全国規模の負荷試験は未実施。資格情報の有効期限・発行頻度の制限だけでは大量利用による転送費のリスクが残る。
