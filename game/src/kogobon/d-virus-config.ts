@@ -3,7 +3,7 @@ import { attacks, kogobon, type KogobonAttack } from './config'
 
 export const strain={...standardVirus,hpScale:2.7,speed:1.25,breath:1.5,jumpRange:12}
 export const infectedKogobon={
-  ...kogobon,id:'kogobon-d-infected',name:'D感染体 コウゴボン',fieldId:'FIELD_001',
+  ...kogobon,id:'kogobon-d-infected',name:'D感染体 コウゴボン',fieldId:'FIELD_006',
   hp:Math.round(3000*strain.hpScale),soloImpactTuned:true,virus:strain,
 } as const
 

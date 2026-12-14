@@ -28,6 +28,7 @@ try {
   await tap('[data-story=earth-invasion]')
   await tap('[data-guild-quest=earth_invasion_009]')
   assert.match(await page.locator('.guild-row').innerText(),/★4.*D感染体 コウゴボン/)
+  assert.match(await page.locator("#guild-info").innerText(),/シネマワールド/)
   await snap('guild')
   await tap('[data-guild-view=book]')
   assert.equal(await page.locator('#guild-book dt').count(),9)

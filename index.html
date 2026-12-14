@@ -8,10 +8,10 @@
   <link rel="manifest" href="./manifest.webmanifest">
   <link rel="apple-touch-icon" href="./icons/app-touch-180.png">
   <title>メガネハント</title>
-  <script type="module" crossorigin src="./assets/index-BCpbsLOX.js"></script>
+  <script type="module" crossorigin src="./assets/index-DPMUwgpM.js"></script>
   <link rel="modulepreload" crossorigin href="./assets/three-TR28VU1K.js">
-  <link rel="stylesheet" crossorigin href="./assets/index-BJVnM7EW.css">
-  <meta name="game-build" content="mxmobn7p">
+  <link rel="stylesheet" crossorigin href="./assets/index-BpabAKGG.css">
+  <meta name="game-build" content="mxmt354e">
 </head>
 <body>
   <div id="game">
@@ -21,6 +21,9 @@
         <div class="battle-gauges">
           <div class="gauge life" id="hp" role="meter" aria-label="体力"><i></i></div>
           <div class="gauge stamina" id="stamina" role="meter" aria-label="スタミナ"><i></i></div>
+          <div id="d-host" class="d-line" hidden>
+            <span id="d-level"></span><div class="gauge" id="d-exposure" role="meter" aria-label="D感染度"><i></i></div><span id="d-cap"></span>
+          </div>
           <div id="flare-status" hidden>
             <div class="gauge energy" id="energy" role="meter" aria-label="エネルギー"><i></i></div>
             <span id="energy-value"></span>
@@ -28,6 +31,9 @@
           <div class="boss-status">
             <span id="boss-name"></span> <small id="relay-progress" aria-live="polite" hidden></small>
             <div class="gauge boss-health" id="boss-hp" role="meter" aria-label="敵の体力"><i></i></div>
+          </div>
+          <div id="d-latent" class="d-line" hidden>
+            <span id="d-phase"></span><div class="gauge" id="d-pool" role="meter" aria-label="ウイルス潜在HP"><i></i></div><span id="d-time"></span>
           </div>
           <div id="makua-hud" hidden><span id="makua-form"></span><div class="gauge" id="makua-pride" role="meter" aria-label="自尊心崩壊ゲージ"><i></i></div><span id="makua-value"></span></div>
           <div id="mascute-hud" hidden>
@@ -51,6 +57,7 @@
           </div>
         </div>
       </div>
+      <div id="d-banner" hidden role="status"></div>
       <div class="battle-alerts">
         <span id="rage" hidden>怒り</span>
         <span id="mud-dirty" hidden><i aria-hidden="true"></i><span id="mud-time"></span></span>
