@@ -1,0 +1,33 @@
+name: Check 4-player relay on independent machines
+on:
+  push:
+    branches: [ci/online-four]
+permissions:
+  contents: read
+jobs:
+  match:
+    strategy:
+      fail-fast: false
+      matrix:
+        side: [0, 1]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Prepare browser
+        run: |
+          python3 -m venv "$RUNNER_TEMP/env"
+          "$RUNNER_TEMP/env/bin/pip" install playwright==1.55.0
+          google-chrome --version
+      - name: Test compiled game with four players
+        env:
+          SIDE: ${{ matrix.side }}
+          TEST_QUEUE: ${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          python3 -m http.server 6161 --bind 127.0.0.1 > /dev/null 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          sleep 2
+          "$RUNNER_TEMP/env/bin/python" -u game/tools/test-online-distributed.py
