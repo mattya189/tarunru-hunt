@@ -214,7 +214,7 @@ export const tutorialQuest: HuntQuest = {
   monster:{...kogobon,id:tutorialId}, name:'チュートリアルクエスト', difficulty:1, icon:'kogobon', event:true,
   clearCondition:'コウゴボン1体の討伐',
   attacks:'咆哮、叩きつけ、跳び込み',
-  advice:['咆哮の扇形に入ってガードを練習しよう。体が大きく膨らんだら、ジャストガードの合図を待とう。'],
+  advice:['咆哮の扇形に入ってガードを練習しよう。ジャストガードは説明だけで、そのまま討伐に進めるよ。'],
 }
 
 const schoolQuest: HuntQuest = {

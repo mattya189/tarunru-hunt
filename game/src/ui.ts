@@ -498,6 +498,11 @@ export class Interface {
         <p class="guild-progress">${emergencyCleared?'緊急クエスト クリア済み':emergency?'緊急クエスト解放':hasEmergency?`キー ${keys.cleared}/${keys.total} · キー${keys.total}件で緊急解放`:`キー ${keys.cleared}/${keys.total} · 次の緊急クエストは未追加`}${!earth&&rank===1&&state.extraWon?' · 称号「歴戦の翼を越えし者」':''}</p>
         <div class="guild-board">
           <div class="guild-list" data-scroll-key="${scrollKey}" role="group" aria-label="クエスト一覧">
+            ${story.id==='emperor-rule' && rank===1?`<button class="secondary guild-row" data-event-quest="${tutorialQuest.monster.id}">
+              <span class="guild-row-heading"><strong>${tutorialQuest.name}</strong><span>${tutorialQuest.monster.name}</span><small>任意</small></span>
+              ${icon(tutorialQuest)}
+              <span class="guild-row-record"><span>基本操作を練習</span><span>キー対象外</span></span>
+            </button>`:''}
             ${available.length===0?'<p>このマッチランクのクエストは今後追加予定。</p>':''}
             ${available.map(item=>`<button class="secondary guild-row" data-guild-quest="${item.id}" data-boss="${item.hunt.monster.id}" aria-pressed="${item===quest}">
               <span class="guild-row-heading"><strong>${item.title}</strong><span>${targets(item)}</span>
@@ -575,14 +580,14 @@ export class Interface {
         ['攻撃','斬撃など','J','近づいて通常攻撃を当てよう。大剣なら「斬撃」だよ。'],
         ['回避','方向 ＋ 回避','方向 ＋ Space','横に転がって攻撃範囲から出よう。方向を入れないと後ろに下がるよ。'],
         ['ガード','ガード長押し','L 長押し','構えを見たら押し続けよう。スタミナを40％使ってダメージを減らすよ。'],
-        ['ジャストガード','ガード','L','当たる直前に押そう。被ダメージは通常ガードの約半分、スタミナ消費は10％。'],
+        ['ジャストガード','ガード','L','説明のみ。攻撃の直前に押すと、通常ガードの約半分のダメージでスタミナ消費は10％。'],
       ]
       this.panel.innerHTML=`
         <header class="practice-heading">${icon(selected)}<div><h2>${selected.name}</h2>
           <span>★1　${fieldFor(selected.monster.fieldId).name}　／　${selected.clearCondition}</span></div></header>
         <ol class="practice-list">${lessons.map(([name,mobile,pc,description],i)=>`
           <li><strong><b>0${i+1}</b>${name}</strong><kbd>${this.coarse?mobile:pc}</kbd><span>${description}</span></li>`).join('')}</ol>
-        <footer class="first-controls-footer">${button('event','戻る')}${button('start','キャラ選択へ',true)}</footer>`
+        <footer class="first-controls-footer">${button(state.guildStory?'guild':'event','戻る')}${button('start','キャラ選択へ',true)}</footer>`
       return
     }
     if (screen==='quest') {
@@ -617,7 +622,8 @@ export class Interface {
         content.innerHTML=pages[start]
       })
     }
-    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('basic-controls','基本操作の画像')}${button('help','操作方法')}${extra?'':button('retry','再挑戦')}${state.guildQuest?button('guild','集会所へ'):''}${button('title','タイトルへ')}${button('settings','オプション')}</div>`
+    const returnToGuild=state.guildQuest || (state.guildStory && selected===tutorialQuest)
+    if (screen==='paused') this.panel.innerHTML=`<h2>一時停止</h2>${event?'':`<dl><div><dt>経過時間</dt><dd>${clock(battle?.elapsed??0)}</dd></div></dl>`}<div class="menu-actions">${button('resume','狩りに戻る',true)}${button('basic-controls','基本操作の画像')}${button('help','操作方法')}${extra?'':button('retry','再挑戦')}${returnToGuild?button('guild','集会所へ'):''}${button('title','タイトルへ')}${button('settings','オプション')}</div>`
     if (screen==='settings') this.panel.innerHTML=`<h2>オプション</h2>${settings}<div class="menu-actions">${button('back','戻る')}</div>`
     if (screen==='control-menu') {
       this.panel.innerHTML=`<h2 tabindex="-1">操作配置</h2>
@@ -650,7 +656,7 @@ export class Interface {
         ${victory && state.guildResult?`<p class="result-record">${state.guildResult}</p>` :''}
         ${extra && !victory?`<p class="result-record">${extra==='dark-flare'?'闇堕ちフレアは去った。「魔の手が迫る」を再クリアして出現を待とう。':'歴戦のレボテンシは去った。MR1緊急クエストをクリアして再出現を待とう。'}</p>`:''}
         ${victory && !extra && state.guildQuest?.report?`<p class="result-record">${state.guildQuest.report}</p>`:''}
-        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${state.guildQuest?button('guild','集会場へ'):onslaught?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&ranked?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
+        <div class="menu-actions compact-actions">${extra?'':button('retry','再戦',true)}${returnToGuild?button('guild','集会場へ'):onslaught?button('onslaught','絶望襲来へ'):button('quest-menu','選択へ')}${victory&&ranked?button('boss-rankings','ランキング'):''}${button('title','タイトルへ')}</div>
         ${victory&&ranked?'<div id="ranking-result"></div>':''}`
     }
     if (screen==='victory' && ranked) void this.showRankingResult(select('ranking-result'),run,result)

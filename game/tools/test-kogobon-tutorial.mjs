@@ -42,6 +42,16 @@ try {
       assert.ok(overflow.flat().every(n=>n<=1),width+' '+JSON.stringify(overflow))
     }
     await press(cmd('event'));await press(row)
+    if(touch){
+      await press(cmd('event'));await press(cmd('quest-menu'));await press(cmd('normal-entry'))
+      await press(page.locator('[data-story="emperor-rule"]'))
+      const first=page.locator('.guild-list button').first()
+      assert.equal(await first.getAttribute('data-event-quest'),'event-kogobon-tutorial')
+      await press(page.locator('[data-guild-quest]').first())
+      await press(first);await screen('quest')
+      await press(cmd('guild'));await screen('guild')
+      await press(first)
+    }
     await press(cmd('start'));await screen('hunters')
     await press(cmd('deploy'));await screen('battle')
     assert.equal(await page.locator('#touch').getAttribute('data-practice'),'move')
@@ -81,13 +91,9 @@ try {
       until(()=>b.bossState==='windup')
       key('KeyL',true);until(()=>b.bossState==='recovery');key('KeyL',false)
       check('just')
-      // A second early hold must not count as a perfect guard.
-      until(()=>b.bossState==='windup')
-      key('KeyL',true);until(()=>b.bossState==='recovery');key('KeyL',false)
-      check('just')
-      until(()=>b.practice.cue)
-      if(!touch)for(let i=0;i<9;i++)tick()
-      key('KeyL',true);until(()=>b.bossState==='recovery');key('KeyL',false)
+      if(b.practice.control || b.practice.drill)throw Error('Unexpected guard drill')
+      until(()=>b.practice.prompt(touch).includes('説明のみ'))
+      until(()=>b.practice.step==='hunt')
       check('hunt')
       // Finish with real attacks and check the event save path.
       b.selectLockTarget(b.monster,true)

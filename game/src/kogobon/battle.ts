@@ -63,7 +63,7 @@ export class KogobonBattle extends Battle {
     const practice=this.practice
     if(practice) {
       practice.update(this.elapsed,this.p,this.bossHp<this.monster.data.hp)
-      if(practice.waiting) {
+      if(practice.waiting && !this.attackId) {
         this.monster.animate('idle',dt)
         return
       }
@@ -171,7 +171,6 @@ export class KogobonBattle extends Battle {
     if (this.bossState === 'windup') {
       const progress = clamp(this.bt / (this.lesson ? fundamentals[id].windup : attack.windup), 0, 1)
       this.telegraph.pulse(progress)
-      if(id==='scream' && this.practice && fundamentals[id].windup-this.bt+attack.impact<=this.justGuardWindow)this.practice.signal()
       this.monster.animate(attack.charge, dt, progress)
       if (progress >= 1 - 1e-6) {
         this.setBoss('attack')
@@ -183,7 +182,6 @@ export class KogobonBattle extends Battle {
 
     if (this.bossState === 'attack') {
       const progress = clamp(this.bt / attack.duration, 0, 1)
-      if(!this.resolved && id==='scream' && this.practice && attack.impact-this.bt<=this.justGuardWindow)this.practice.signal()
       if (id === 'jump') {
         const travel=this.lesson ? smooth(clamp((progress-.045)/.955,0,1)) : smooth(progress)
         this.m.lerpVectors(this.origin, this.impactCenter, travel)
@@ -241,12 +239,11 @@ export class KogobonBattle extends Battle {
     const source = distance < .01
       ? this.ground.copy(this.impactCenter).add(forward(this.bossYaw + Math.PI, this.heading))
       : this.impactCenter
-    const precise=this.playerJustGuarding
     const result=this.resolvePlayerDamage(
       { damage: this.practice?.drill ? 8 : this.lesson ? fundamentals[id].damage : Math.round(this.weapon.hp * attack.damagePercent / 100),
         knockdown: false, ...(this.lesson?{soloImpact:'fixed' as const}:{}) },
       source, 1, 1, { push: attack.push }, this.lesson ? attack.label : undefined,
     )
-    this.practice?.impact(this.elapsed,result,precise)
+    this.practice?.impact(this.elapsed,result)
   }
 }

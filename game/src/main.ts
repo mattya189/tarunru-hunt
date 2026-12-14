@@ -771,9 +771,12 @@ function chooseHunter(value:string) {
 }
 function chooseSpecialQuest(id:string) {
   const available=screen==='onslaughts'?onslaughtQuests.filter(q=>onslaughtUnlocked(q,extraQuestWon(),darkFlareWon())):
-    screen==='events'?visibleEvents:[]
+    screen==='events'?visibleEvents:
+    screen==='guild' && guildStory?.id==='emperor-rule' && guildRank===1?[tutorialQuest]:[]
   const quest=available.find(candidate=>candidate.monster.id===id)
   if(!quest) return
+  guildQuest=undefined
+  if(screen!=='guild') guildStory=undefined
   selectedMonster=quest.monster
   ui.selectMonster(selectedMonster)
   switchTo('quest')
@@ -1362,7 +1365,9 @@ function command(action: Command) {
       break
     case 'guild':
       leaveExtra()
-      if(guildQuest) {
+      if(guildStory && selectedMonster===tutorialQuest.monster) {
+        switchTo('guild')
+      } else if(guildQuest) {
         if(guildQuest.rank!==guildRank) guildQuest=undefined
         switchTo('guild')
       }
