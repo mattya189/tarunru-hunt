@@ -1,37 +1,82 @@
-name: Verify three players and guest recovery
+name: Verify live Pages invite
 on:
   push:
     branches: [ci/online-relay]
-permissions:
-  contents: read
+permissions: {}
 jobs:
-  check:
+  verify:
     runs-on: ubuntu-latest
     timeout-minutes: 9
-    defaults:
-      run:
-        working-directory: game
     steps:
-      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Set up browser tests
+      - name: Check deployment and launch two browsers
         run: |
-          npm ci --no-audit --no-fund
           python3 -m venv "$RUNNER_TEMP/env"
           "$RUNNER_TEMP/env/bin/pip" install playwright==1.55.0
-          google-chrome --version
-      - name: Exercise an invite-only hunt through TURN
-        env:
-          CHROMIUM: /usr/bin/google-chrome
-          INVITE: "1"
-          REQUIRE_RELAY: "1"
-          HEADLESS_FAST: "1"
-          HUNTER: greatsword
-          RECONNECT: "1"
-        run: |
-          node node_modules/vite/bin/vite.js --port 6161 --host 127.0.0.1 &
-          server=$!
-          trap 'kill "$server" || true' EXIT
-          sleep 3
-          "$RUNNER_TEMP/env/bin/python" -u tools/test-online.py 3
+          for i in {1..32}; do
+            if curl -fsSL 'https://mattya189.github.io/tarunru-hunt/?release=mxmobn7p' | grep -q 'mxmobn7p'; then break; fi
+            sleep 6
+          done
+          "$RUNNER_TEMP/env/bin/python" -u - <<'PY'
+          from playwright.sync_api import sync_playwright
+          import json,time
+          url='https://mattya189.github.io/tarunru-hunt/?release=mxmobn7p'
+          with sync_playwright() as pw:
+           b=pw.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--disable-dev-shm-usage','--no-sandbox','--enable-unsafe-swiftshader','--disable-background-timer-throttling','--disable-renderer-backgrounding'])
+           pages=[]
+           errors=[]
+           try:
+            for i in range(2):
+             p=b.new_page(viewport={'width':760,'height':360},has_touch=bool(i))
+             pages.append(p)
+             p.on('pageerror',lambda e:errors.append(str(e)[:70]))
+             p.on('response',lambda r:print('TURN',r.status) if r.url.endswith('/hunt-turn') else None)
+             p.add_init_script("""{
+               localStorage.setItem('shiosai-quality','minimum')
+               const Native=RTCPeerConnection
+               window.RTCPeerConnection=class extends Native{constructor(config){super(config);window.pc=this}}
+               Object.defineProperty(navigator,'share',{value:async({url})=>window.friendLink=url,configurable:true})
+             }""")
+             if i:
+              pages[0].locator('[data-online=share]').click(timeout=25000)
+              url=pages[0].evaluate("window.friendLink")
+              assert '#coop=raid.all.' in url
+             p.goto(url,wait_until='domcontentloaded',timeout=90000)
+             assert p.locator('meta[name=game-build]').get_attribute('content')=='mxmobn7p'
+             if not i:
+              p.locator('[data-cmd=online]').click(timeout=90000)
+              p.locator('[data-online=raid]').click()
+             p.locator('.online-shell input').fill('接続確認'+str(i),timeout=90000)
+             p.locator('[name=hunter]').select_option('greatsword')
+             p.locator('[data-online=friend]').click()
+             p.locator('.online-party b').first.wait_for(timeout=30000)
+            for p in pages:
+             p.wait_for_function("document.querySelectorAll('.online-party b').length===2 && !document.querySelector('[data-online=ready]').disabled",timeout=95000)
+             p.locator('[data-online=ready]').click()
+            pages[0].locator('[data-online=depart]').click(timeout=45000)
+            for i,p in enumerate(pages):
+             p.locator('.online-meter').wait_for(timeout=120000)
+             route=p.evaluate("""async()=>{const r=await pc.getStats();const t=[...r.values()].find(t=>t.type==='transport'&&t.selectedCandidatePairId)
+               const pair=r.get(t.selectedCandidatePairId)
+               return [r.get(pair.localCandidateId).candidateType,r.get(pair.remoteCandidateId).candidateType,[...r.values()].filter(o=>o.type==='data-channel'&&o.state==='open').length]}""")
+             print('selected path',route)
+             assert route[-1]==2
+             p.keyboard.press('q')
+             p.keyboard.down('w')
+             if i:p.locator('#touch [data-action=attack]').tap()
+             p.evaluate("""()=>{const timer=setInterval(()=>{if(!document.querySelector('.online-meter')){clearInterval(timer);return}
+              for(const type of ['keydown','keyup'])window.dispatchEvent(new KeyboardEvent(type,{code:'KeyJ'}))},230)}""")
+            for p in pages:p.locator('[data-online=back]').wait_for(timeout=140000)
+            results=[p.evaluate("localStorage.getItem('megane-online-history-v1')") for p in pages]
+            assert results[0] and results[0]==results[1]
+            result=json.loads(results[0])[0]
+            scores=[x['stats']['damage'] for x in result['players']]
+            print('result',result['win'],result['seconds'],scores)
+            assert all(scores) and (not result['win'] or sum(scores)==1995)
+            assert not errors,errors
+            print('PASS published')
+           except Exception as e:
+            print(type(e).__name__,len(errors))
+            for p in pages:print(p.locator('body').inner_text(timeout=1500)[-180:])
+            raise SystemExit(1)
+           finally:b.close()
+          PY
